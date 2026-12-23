@@ -261,33 +261,6 @@ replace("GPU/GPUState.cpp",
     '\t\t(gstate_c.cameraHacksActive && (g_Config.fFieldOfViewPercentage != 100.0f || g_Config.fProjectionAspectRatio != 1.0f)) ||\n'
     '\t\tfabsf(g_Config.fRenderDistance - 1.0f) > 0.0001f;')
 
-# Ensure cached projection uniforms are refreshed when the distance slider changes.
-replace("GPU/Common/ShaderUniforms.cpp",
-    '\tstatic int lastDeviceOrientation = -1;',
-    '\tstatic int lastDeviceOrientation = -1;\n'
-    '\tstatic float lastRenderDistance = -1.0f;')
-replace("GPU/Common/ShaderUniforms.cpp",
-    '\t\tlastDeviceOrientation != deviceOrientation) {',
-    '\t\tlastDeviceOrientation != deviceOrientation ||\n'
-    '\t\tfabsf(lastRenderDistance - g_Config.fRenderDistance) > 0.0001f) {')
-replace("GPU/Common/ShaderUniforms.cpp",
-    '\t\tlastDeviceOrientation = deviceOrientation;',
-    '\t\tlastDeviceOrientation = deviceOrientation;\n'
-    '\t\tlastRenderDistance = g_Config.fRenderDistance;')
-
-replace("GPU/GLES/ShaderManagerGLES.h",
-    '\tint lastDeviceOrientation_ = -1;',
-    '\tint lastDeviceOrientation_ = -1;\n'
-    '\tfloat lastRenderDistance_ = -1.0f;')
-replace("GPU/GLES/ShaderManagerGLES.cpp",
-    '\t\tlastDeviceOrientation_ != deviceOrientation) {',
-    '\t\tlastDeviceOrientation_ != deviceOrientation ||\n'
-    '\t\tfabsf(lastRenderDistance_ - g_Config.fRenderDistance) > 0.0001f) {')
-replace("GPU/GLES/ShaderManagerGLES.cpp",
-    '\t\tlastDeviceOrientation_ = deviceOrientation;',
-    '\t\tlastDeviceOrientation_ = deviceOrientation;\n'
-    '\t\tlastRenderDistance_ = g_Config.fRenderDistance;')
-
 # Match the final presentation rectangle to the selected output ratio without stretching pixels.
 replace("GPU/Common/PresentationCommon.cpp",
     '\tbool stretch = config.bDisplayStretch && !config.bDisplayIntegerScale;',
@@ -333,19 +306,22 @@ replace("GPU/Common/ShaderUniforms.cpp",
     '\tstatic float lastProjectionAspect = -1.0f;\n'
     '\tstatic float lastDisplayAspect = -1.0f;\n'
     '\tstatic int lastDeviceOrientation = -1;\n'
+    '\tstatic float lastRenderDistance = -1.0f;\n'
     '\tconst float displayAspect = g_display.pixel_xres > 0 && g_display.pixel_yres > 0 ? (float)g_display.pixel_xres / (float)g_display.pixel_yres : 0.0f;\n'
     '\tconst int deviceOrientation = (int)g_display.GetDeviceOrientation();\n'
     '\tif (lastScreenAspectEnabled != g_Config.bScreenAspectEnabled ||\n'
     '\t\tlastScreenAspectMode != g_Config.iScreenAspectMode ||\n'
     '\t\tfabsf(lastProjectionAspect - g_Config.fProjectionAspectRatio) > 0.0001f ||\n'
     '\t\tfabsf(lastDisplayAspect - displayAspect) > 0.0001f ||\n'
-    '\t\tlastDeviceOrientation != deviceOrientation) {\n'
+    '\t\tlastDeviceOrientation != deviceOrientation ||\n'
+    '\t\tfabsf(lastRenderDistance - g_Config.fRenderDistance) > 0.0001f) {\n'
     '\t\tdirtyUniforms |= DIRTY_PROJMATRIX;\n'
     '\t\tlastScreenAspectEnabled = g_Config.bScreenAspectEnabled;\n'
     '\t\tlastScreenAspectMode = g_Config.iScreenAspectMode;\n'
     '\t\tlastProjectionAspect = g_Config.fProjectionAspectRatio;\n'
     '\t\tlastDisplayAspect = displayAspect;\n'
     '\t\tlastDeviceOrientation = deviceOrientation;\n'
+    '\t\tlastRenderDistance = g_Config.fRenderDistance;\n'
     '\t}\n'
     '\tif (dirtyUniforms & DIRTY_TEXENV) {');
 
@@ -356,7 +332,8 @@ replace("GPU/GLES/ShaderManagerGLES.h",
     '\tint lastScreenAspectMode_ = -1;\n'
     '\tfloat lastProjectionAspect_ = -1.0f;\n'
     '\tfloat lastDisplayAspect_ = -1.0f;\n'
-    '\tint lastDeviceOrientation_ = -1;')
+    '\tint lastDeviceOrientation_ = -1;\n'
+    '\tfloat lastRenderDistance_ = -1.0f;')
 
 replace("GPU/GLES/ShaderManagerGLES.cpp",
     '#include "Common/Math/lin/matrix4x4.h"',
@@ -372,13 +349,15 @@ replace("GPU/GLES/ShaderManagerGLES.cpp",
     '\t\tlastScreenAspectMode_ != g_Config.iScreenAspectMode ||\n'
     '\t\tfabsf(lastProjectionAspect_ - g_Config.fProjectionAspectRatio) > 0.0001f ||\n'
     '\t\tfabsf(lastDisplayAspect_ - displayAspect) > 0.0001f ||\n'
-    '\t\tlastDeviceOrientation_ != deviceOrientation) {\n'
+    '\t\tlastDeviceOrientation_ != deviceOrientation ||\n'
+    '\t\tfabsf(lastRenderDistance_ - g_Config.fRenderDistance) > 0.0001f) {\n'
     '\t\tdirty |= DIRTY_PROJMATRIX & availableUniforms;\n'
     '\t\tlastScreenAspectEnabled_ = g_Config.bScreenAspectEnabled;\n'
     '\t\tlastScreenAspectMode_ = g_Config.iScreenAspectMode;\n'
     '\t\tlastProjectionAspect_ = g_Config.fProjectionAspectRatio;\n'
     '\t\tlastDisplayAspect_ = displayAspect;\n'
     '\t\tlastDeviceOrientation_ = deviceOrientation;\n'
+    '\t\tlastRenderDistance_ = g_Config.fRenderDistance;\n'
     '\t}\n'
     '\tdirtyUniforms = 0;')
 
