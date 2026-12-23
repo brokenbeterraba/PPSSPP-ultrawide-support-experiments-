@@ -734,3 +734,7 @@ class GPUInterface;
 class GPUCommon;
 
 extern GPUStateCache gstate_c;
+
+// Returns the game's projection matrix with optional screen-aspect and far-plane adjustments.
+// The caller supplies temporary storage; the original matrix is never modified.
+const float *GetRenderProjMatrix(float temp[16]);
