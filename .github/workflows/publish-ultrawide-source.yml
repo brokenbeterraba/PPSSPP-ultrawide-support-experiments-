@@ -6,13 +6,17 @@ on:
     paths:
       - "screen_aspect_ratio_port.py"
       - ".github/workflows/publish-ultrawide-source.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "screen_aspect_ratio_port.py"
+      - ".github/workflows/publish-ultrawide-source.yml"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   publish:
-    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout the port script from the successful build
