@@ -1,13 +1,16 @@
 name: Manual Generate Android APK
 
 on:
+  push:
+    branches:
+      - experiments/unlimited-fps-render-distance
   workflow_dispatch:
     inputs:
       buildVariant:
         type: choice
         description: Build Variant
         required: true
-        default: NormalOptimized
+        default: LegacyOptimized
         options:
           - NormalOptimized
           - NormalDebug
@@ -20,7 +23,7 @@ permissions:
 
 jobs:
   apk:
-    name: Generate ${{ github.event.inputs.buildVariant || 'NormalOptimized' }} APK
+    name: Generate ${{ github.event.inputs.buildVariant || 'LegacyOptimized' }} APK
     runs-on: ubuntu-24.04
     timeout-minutes: 120
 
@@ -31,7 +34,26 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
-      - name: Fetch official PPSSPP version tags
+      - name: Apply graphics experiments to PPSSPP source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 screen_aspect_ratio_port.py
+          git diff --check
+
+          # Fail before Gradle if any requested feature was not actually applied.
+          grep -q 'bScreenAspectEnabled' Core/Config.h
+          grep -q 'fRenderDistance' Core/Config.h
+          grep -q 'Automatic screen aspect ratio' Core/Config.cpp
+          grep -q 'FPS limit' Core/Config.cpp
+          grep -q 'Render distance' Core/Config.cpp
+          grep -q 'ZeroLabel("Unlimited")' Core/Config.cpp
+          grep -q 'adjustDistance' GPU/GPUState.cpp
+          grep -q 'automaticAspect' GPU/GPUState.cpp
+          echo "All three graphics experiments are present in the source to be compiled."
+          git diff --stat
+
+      - name: Prepare official version base
         shell: bash
         run: |
           set -euo pipefail
@@ -40,44 +62,40 @@ jobs:
             git remote add upstream https://github.com/hrydgard/ppsspp.git
           fi
 
-          # Atualiza as tags oficiais somente no checkout temporario do runner.
-          git fetch --no-recurse-submodules --force upstream \
-            '+refs/tags/v*:refs/tags/v*'
+          # Fetch official tags. Experimental tags are excluded by strict validation.
+          git fetch --no-recurse-submodules --force upstream '+refs/tags/v*:refs/tags/v*'
 
-          TAG="$(git describe --tags --match 'v[0-9]*' --abbrev=0)"
+          TAG=""
+          while IFS= read -r candidate; do
+            if [[ "$candidate" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              TAG="$candidate"
+              break
+            fi
+          done < <(git tag --list 'v*' --sort=-version:refname)
 
           if [ -z "$TAG" ]; then
-            echo "::error::Nenhuma tag oficial v* alcancavel pelo commit."
+            echo "::error::Nenhuma tag oficial semver válida foi encontrada."
             exit 1
           fi
 
-          COUNT="$(git rev-list "${TAG}..HEAD" --count)"
+          # Fork branches may contain commits not directly descended from the tag.
+          # Anchor a synthetic version tag at the common ancestor so Gradle can
+          # calculate the commit count without requiring the official tag itself
+          # to be an ancestor of this fork's HEAD.
+          BASE="$(git merge-base HEAD "$TAG" || true)"
+          if [ -z "$BASE" ]; then
+            echo "::error::Não foi possível encontrar um ancestral comum com $TAG."
+            exit 1
+          fi
 
           VERSION="${TAG#v}"
-          VERSION="${VERSION%%-*}"
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          BUILD_TAG="v${VERSION}.0-buildbase"
+          git tag -f "$BUILD_TAG" "$BASE"
 
-          if ! [[ "$MAJOR" =~ ^[0-9]+$ &&
-                  "$MINOR" =~ ^[0-9]+$ &&
-                  "$PATCH" =~ ^[0-9]+$ &&
-                  "$COUNT" =~ ^[0-9]+$ ]]; then
-            echo "::error::Versao Git invalida: $TAG"
-            exit 1
-          fi
-
-          CODE=$((MAJOR * 100000000 +
-                  MINOR * 1000000 +
-                  PATCH * 10000 +
-                  COUNT))
-
-          if [ "$CODE" -le 0 ]; then
-            echo "::error::versionCode invalido: $CODE"
-            exit 1
-          fi
-
-          echo "Tag oficial: $TAG"
-          echo "Commits desde a tag: $COUNT"
-          echo "versionCode previsto: $CODE"
+          echo "Tag oficial de referência: $TAG"
+          echo "Base comum: $BASE"
+          echo "Tag local de build: $BUILD_TAG"
+          echo "Gradle calculará a contagem de commits a partir dessa base."
 
       - name: Setup JDK
         uses: actions/setup-java@v6.3.0
@@ -85,6 +103,16 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+
+      # Preserve CMake/NDK intermediates between runs. This is the largest
+      # repeat-build cost; Gradle's own dependency cache is handled above.
+      - name: Cache Android native build intermediates
+        uses: actions/cache@v4
+        with:
+          path: android/.cxx
+          key: ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'LegacyOptimized' }}-${{ hashFiles('android/build.gradle*', 'android/*.gradle*', 'build.gradle*', 'settings.gradle*', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'LegacyOptimized' }}-
 
       - name: Validate Android version
         shell: bash
@@ -113,11 +141,11 @@ jobs:
         run: |
           set -euo pipefail
 
-          VARIANT="${{ github.event.inputs.buildVariant || 'NormalOptimized' }}"
+          VARIANT="${{ github.event.inputs.buildVariant || 'LegacyOptimized' }}"
 
           echo "Compilando variante: $VARIANT"
 
-          ./gradlew --no-daemon \
+          ./gradlew --no-daemon --parallel --build-cache \
             "assemble${VARIANT}" \
             --stacktrace
 
@@ -150,7 +178,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-build
+          name: android-${{ github.event.inputs.buildVariant || 'LegacyOptimized' }}-build
           path: ppsspp/*.apk
           if-no-files-found: error
           retention-days: 14
