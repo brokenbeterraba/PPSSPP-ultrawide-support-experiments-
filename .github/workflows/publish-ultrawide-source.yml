@@ -2,7 +2,7 @@ name: Generate PPSSPP graphics-experiments source patch
 
 on:
   push:
-    branches: [main, experiments/buildbot-2.0.1-162-auto-screen-aspect]
+    branches: [main, experiments/buildbot-2.0.1-162-auto-screen-aspect, experiments/unlimited-fps-render-distance]
     paths:
       - "screen_aspect_ratio_port.py"
       - ".github/workflows/publish-ultrawide-source.yml"
@@ -19,7 +19,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout the port script from the successful build
+      - name: Checkout this branch's source-port script
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
@@ -50,7 +50,7 @@ jobs:
             GPU/GLES/ShaderManagerGLES.cpp GPU/GLES/ShaderManagerGLES.h
           git diff --cached --check
           git commit -m "Implement PPSSPP graphics experiments"
-          git format-patch -1 --stdout > ../port/PPSSPP-Automatic-Screen-Aspect-Ratio.patch
+          git format-patch -1 --stdout > ../port/PPSSPP-Graphics-Experiments.patch
 
       - name: Upload reproducible source patch
         uses: actions/upload-artifact@v7
