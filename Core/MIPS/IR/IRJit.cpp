@@ -326,7 +326,7 @@ public:
 
 	void StoreBlock(u32 address, u64 context, const Memory::AddressSpace *space, u32 mipsBytes,
 		const std::vector<IRInst> &instructions, const IRPersistentCacheState &outputState) {
-		if (!space || g_breakpoints.HasMemChecks() || !Memory::IsValidRange(address, mipsBytes) ||
+		if (writeDisabled_ || !space || g_breakpoints.HasMemChecks() || !Memory::IsValidRange(address, mipsBytes) ||
 			g_breakpoints.RangeContainsBreakPoint(address, mipsBytes) || mipsBytes < 4 ||
 			(mipsBytes & 3) != 0 || mipsBytes > 0x10000 || !IsPersistentIRBlockSafe(instructions) ||
 			!IsPersistentIRCacheStateSafe(outputState))
@@ -347,10 +347,14 @@ public:
 	}
 
 	void Flush() {
+		if (writeDisabled_)
+			return;
 		if (pendingBlocks_.empty() && !needsRewrite_)
 			return;
 		if (!headerValid_ || needsRewrite_) {
 			RewriteAll();
+			if (needsRewrite_)
+				DisableWrites();
 			return;
 		}
 
@@ -365,6 +369,8 @@ public:
 			WARN_LOG(Log::JIT, "Persistent IR cache: couldn't open '%s' for append", path_.c_str());
 			needsRewrite_ = true;
 			RewriteAll();
+			if (needsRewrite_)
+				DisableWrites();
 			return;
 		}
 
@@ -378,6 +384,8 @@ public:
 				file.Close();
 				needsRewrite_ = true;
 				RewriteAll();
+				if (needsRewrite_)
+					DisableWrites();
 				return;
 			}
 			index_[key] = MakeIndexEntry(recordOffset, record.size(), it->second);
@@ -389,6 +397,8 @@ public:
 			WARN_LOG(Log::JIT, "Persistent IR cache: failed to flush '%s'", path_.c_str());
 			needsRewrite_ = true;
 			RewriteAll();
+			if (needsRewrite_)
+				DisableWrites();
 			return;
 		}
 		pending_.clear();
@@ -623,6 +633,16 @@ private:
 		readFile_.Open(path_, "rb");
 	}
 
+	void DisableWrites() {
+		if (!writeDisabled_) {
+			WARN_LOG(Log::JIT, "Persistent IR cache for %s is read-only after a storage error; normal JIT remains enabled",
+				gameID_.c_str());
+			writeDisabled_ = true;
+			pending_.clear();
+			pendingBlocks_.clear();
+		}
+	}
+
 	void RecoverTemporaryFiles() {
 		const Path temporaryPath(path_.ToString() + ".tmp");
 		const Path backupPath(path_.ToString() + ".bak");
@@ -798,6 +818,7 @@ private:
 	u64 cacheHits_ = 0;
 	bool headerValid_ = false;
 	bool needsRewrite_ = false;
+	bool writeDisabled_ = false;
 };
 
 bool ClearPersistentJitCacheForGame(const std::string &gameID) {
