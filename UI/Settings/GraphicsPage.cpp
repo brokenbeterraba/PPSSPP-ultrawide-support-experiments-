@@ -273,7 +273,7 @@ void BuildGraphicsSettings(SettingsPage *page) {
 	page->Setting(&g_Config.iScreenAspectMode).LiveUpdate().Enabled(&g_Config.bScreenAspectEnabled);
 	page->Setting(&g_Config.fScreenAspectRatio).LiveUpdate().EnabledFunc([] { return g_Config.bScreenAspectEnabled && g_Config.iScreenAspectMode == 1; });
 	page->Header("Render distance");
-	page->Setting(&g_Config.fRenderDistance).LiveUpdate().Hint("Scales the far clipping plane of perspective projections. Games may still apply their own object-distance limits.");
+	page->Setting(&g_Config.fRenderDistance).LiveUpdate().Hint("Scales the far clipping plane of perspective projections. Lower values can reduce distant rasterization and pixel work, but do not eliminate draw calls or all vertex processing. Games may still apply their own object-distance limits.");
 
 	// Fullscreen mode
 	if (deviceType != DEVICE_TYPE_VR) {
@@ -315,7 +315,7 @@ void BuildGraphicsSettings(SettingsPage *page) {
 	}
 	page->Setting(&g_Config.bRenderDuplicateFrames).EnabledFunc([] {
 		return !g_Config.bSkipBufferEffects && g_Config.iFrameSkip == 0;
-	}).Hint({I18NCat::GRAPHICS, "RenderDuplicateFrames Tip", "Can make framerate smoother in games that run at lower framerates"});
+	}).Hint({I18NCat::GRAPHICS, "RenderDuplicateFrames Tip", "Re-presents the last completed framebuffer at each emulated refresh even when the game has not drawn a new one. This can smooth lower-FPS games, but adds presentation work and does not create new game simulation frames."});
 
 	page->Header("Frame Rate Control");
 
@@ -325,7 +325,7 @@ void BuildGraphicsSettings(SettingsPage *page) {
 		page->Setting(&g_Config.iAnalogAltSpeedPercent);
 	}
 	page->Setting(&g_Config.iLimitFrameRateTo30).Hint({I18NCat::GRAPHICS, "LimitFrameRateTo30 Tip", "Some games run better if limited to 30 fps. Auto is recommended, Always can cause problems in some games."});
-	page->Setting(&g_Config.iFPSLimit).Hint({I18NCat::GRAPHICS, "FPSLimit Tip", "Caps how often the graphics engine can complete a new frame. 0 disables this extra cap. It does not change the emulated PSP refresh rate or increase the game's native frame rate."});
+	page->Setting(&g_Config.iFPSLimit).Hint({I18NCat::GRAPHICS, "FPSLimit Tip", "GPU frame-completion ceiling from 1 to 1000 FPS; 0 means unlimited. It does not change the emulated PSP refresh or create new game frames. To try higher game frame rates, change Display refresh rate in Developer Tools; games tied to VBlank may speed up or behave incorrectly at nonstandard rates."});
 
 	page->Header();
 	page->Link({I18NCat::GRAPHICS, "Speed Hacks"}, I18NCat::GRAPHICS, &BuildSpeedHacksPage).Hint({I18NCat::GRAPHICS, "SpeedHacksHint", "These settings can cause rendering errors"});

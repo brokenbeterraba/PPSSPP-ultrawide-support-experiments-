@@ -482,7 +482,7 @@ const float *GetRenderProjMatrix(float temp[16]) {
 	if (!std::isfinite(distanceScale) || distanceScale <= 0.0f) {
 		distanceScale = 1.0f;
 	}
-	distanceScale = std::clamp(distanceScale, 0.01f, 5.0f);
+	distanceScale = std::clamp(distanceScale, 0.001f, 5.0f);
 	const bool adjustDistance = std::fabs(distanceScale - 1.0f) > 0.0001f;
 	const bool adjustXY = std::fabs(xScale - 1.0f) > 0.0001f || std::fabs(yScale - 1.0f) > 0.0001f;
 

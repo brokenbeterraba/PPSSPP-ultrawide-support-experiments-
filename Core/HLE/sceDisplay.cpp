@@ -1271,7 +1271,7 @@ u64 __DisplayPaceFrameEnd(u64 listStartTicks, u64 doneTicks) {
 	const bool limitTo30FPS = __DisplayLimitTo30FPS();
 	// The configurable FPS limit is a frame-completion ceiling, not an emulation-speed
 	// control. Values at or above the emulated refresh rate cannot create extra game frames.
-	const int customFPSLimit = g_Config.iFPSLimit;
+	const int customFPSLimit = std::clamp(g_Config.iFPSLimit, 0, 1000);
 	const bool useCustomFPSLimit = !limitTo30FPS &&
 		!PSP_CoreParameter().fastForward &&
 		PSP_CoreParameter().fpsLimit == FPSLimit::NORMAL &&

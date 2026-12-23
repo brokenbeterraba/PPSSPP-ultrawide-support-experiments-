@@ -984,7 +984,7 @@ static constexpr ConfigSetting graphicsSettings[] = {
 	ConfigSetting("ScreenAspectRatio", SETTING(g_Config, fScreenAspectRatio), 1.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Custom screen aspect ratio").Range(0.5f, 2.0f, 0.05f).Units("x").OnChanged(&OnProjectionSettingsChanged),
 	ConfigSetting("RenderDistance", SETTING(g_Config, fRenderDistance), 1.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
-		.Label(I18NCat::GRAPHICS, "Render distance").Range(0.01f, 5.0f, 0.01f).Units("x").OnChanged(&OnProjectionSettingsChanged),
+		.Label(I18NCat::GRAPHICS, "Render distance").Range(0.001f, 5.0f, 0.001f).Units("x").OnChanged(&OnProjectionSettingsChanged),
 	ConfigSetting("VendorBugChecksEnabled", SETTING(g_Config, bVendorBugChecksEnabled), true, CfgFlag::DONT_SAVE)
 		.Label(I18NCat::DEVELOPER, "Enable driver bug workarounds"),
 	ConfigSetting("SkipBufferEffects", SETTING(g_Config, bSkipBufferEffects), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
@@ -1088,7 +1088,7 @@ static constexpr ConfigSetting graphicsSettings[] = {
 	ConfigSetting("InflightFrames", SETTING(g_Config, iInflightFrames), 2, CfgFlag::DEFAULT)
 		.Label(I18NCat::GRAPHICS, "Buffer graphics commands").Choices(inflightFramesNames, 1),
 	ConfigSetting("RenderDuplicateFrames", SETTING(g_Config, bRenderDuplicateFrames), false, CfgFlag::PER_GAME)
-		.Label(I18NCat::GRAPHICS, "Render duplicate frames to 60hz"),
+		.Label(I18NCat::GRAPHICS, "Render duplicate frames at refresh rate"),
 	ConfigSetting("LimitFrameRateTo30", SETTING(g_Config, iLimitFrameRateTo30), (int)FrameRateLimit30::AUTO, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Limit framerate to 30 fps").Choices(frameRateLimit30Names),
 
@@ -1105,7 +1105,7 @@ static constexpr ConfigSetting graphicsSettings[] = {
 
 	ConfigSetting("DisplayRefreshRate", SETTING(g_Config, iDisplayRefreshRate), 60, CfgFlag::PER_GAME)
 		.Label(I18NCat::DEVELOPER, "Display refresh rate").Range(60, 1000).Units("Hz"),
-	ConfigSetting("FPSLimit", SETTING(g_Config, iFPSLimit), 60, CfgFlag::PER_GAME | CfgFlag::REPORT)
+	ConfigSetting("FPSLimit", SETTING(g_Config, iFPSLimit), 0, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "FPS limit").Range(0, 1000, 1).Units("FPS").ZeroLabel("Unlimited"),
 };
 

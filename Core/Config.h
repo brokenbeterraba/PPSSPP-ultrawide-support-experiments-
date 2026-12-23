@@ -327,8 +327,8 @@ public:
 	bool bCameraMirrorHorizontal;
 	int iDisplayFramerateMode;  // enum DisplayFramerateMode. Android-only.
 	int iDisplayRefreshRate = 60;  // Emulated PSP display refresh rate.
-	int iFPSLimit = 60;  // Host frame pacing limit; zero means unlimited.
-	// Host frame pacing. Zero disables host-side FPS limiting while PSP VBlank stays at 60 Hz.
+	int iFPSLimit = 0;  // Host frame pacing limit; zero means no extra cap.
+	// Host frame pacing is separate from the emulated PSP VBlank clock.
 	bool bScreenAspectEnabled = false;
 	int iScreenAspectMode = 0;  // 0 = automatic, 1 = custom.
 	float fScreenAspectRatio = 1.0f;  // Relative to the PSP's native 480:272 ratio.
