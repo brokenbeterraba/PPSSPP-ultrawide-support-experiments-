@@ -278,6 +278,7 @@ public:
 		if (entry.payloadOffset > (u64)INT64_MAX ||
 			!readFile_.Seek((int64_t)entry.payloadOffset, SEEK_SET)) {
 			WARN_LOG(Log::JIT, "Persistent IR cache: couldn't seek to cached block %08x", address);
+			readFile_.Close();
 			return false;
 		}
 
@@ -382,7 +383,9 @@ public:
 			index_[key] = MakeIndexEntry(recordOffset, record.size(), it->second);
 		}
 
-		if (!file.Flush() || !file.Close()) {
+		const bool appendFlushed = file.Flush();
+		const bool appendClosed = file.Close();
+		if (!appendFlushed || !appendClosed) {
 			WARN_LOG(Log::JIT, "Persistent IR cache: failed to flush '%s'", path_.c_str());
 			needsRewrite_ = true;
 			RewriteAll();
@@ -743,8 +746,9 @@ private:
 			rewrittenIndex[key] = MakeIndexEntry(newOffset, record.size(), it->second);
 		}
 
-		if (!output.Flush() || !output.Close()) {
-			output.Close();
+		const bool rewriteFlushed = output.Flush();
+		const bool rewriteClosed = output.Close();
+		if (!rewriteFlushed || !rewriteClosed) {
 			File::Delete(temporaryPath, true);
 			needsRewrite_ = true;
 			readFile_.Open(path_, "rb");

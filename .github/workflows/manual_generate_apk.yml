@@ -113,6 +113,10 @@ jobs:
           grep -q 'RecoverTemporaryFiles' Core/MIPS/IR/IRJit.cpp
           grep -q 'XXH3_64bits(recordData.data(), recordData.size())' Core/MIPS/IR/IRJit.cpp
           grep -q 'CacheKeyHash' Core/MIPS/IR/IRJit.cpp
+          grep -q 'CacheIndexEntry' Core/MIPS/IR/IRJit.cpp
+          grep -q 'pendingBlocks_' Core/MIPS/IR/IRJit.cpp
+          grep -q 'payloadOffset = recordOffset + 56' Core/MIPS/IR/IRJit.cpp
+          ! grep -q 'unordered_map<CacheKey, CachedBlock' Core/MIPS/IR/IRJit.cpp
           grep -q 'IRPersistentCacheState' Core/MIPS/IR/IRFrontend.h
           grep -q 'SetPersistentCacheState(cachedOutputState)' Core/MIPS/IR/IRJit.cpp
           grep -q 'outputState.prefixS' Core/MIPS/IR/IRJit.cpp
