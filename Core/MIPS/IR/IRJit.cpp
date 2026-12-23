@@ -210,9 +210,6 @@ private:
 		u64 sourceHash = 0;
 		u64 irHash = 0;
 		u64 recordOffset = 0;
-		u64 payloadOffset = 0;
-		u64 recordSize = 0;
-		IRPersistentCacheState outputState{};
 	};
 
 public:
@@ -277,9 +274,10 @@ public:
 		}
 
 		const size_t payloadSize = (size_t)entry.instructionCount * 8;
+		const u64 recordSize = 64 + payloadSize;
 		if (entry.instructionCount == 0 || entry.instructionCount > PERSISTENT_IR_CACHE_MAX_INSTRUCTIONS ||
-			entry.recordSize != 64 + payloadSize || entry.payloadOffset != entry.recordOffset + 56 ||
-			entry.recordOffset > (u64)INT64_MAX) {
+			entry.recordOffset > (u64)INT64_MAX ||
+			recordSize > (u64)INT64_MAX - entry.recordOffset) {
 			index_.erase(key);
 			needsRewrite_ = true;
 			return false;
@@ -295,7 +293,7 @@ public:
 		}
 
 		// Validate the complete record only when the emulator requests this block.
-		std::string recordData((size_t)entry.recordSize - 8, '\0');
+		std::string recordData((size_t)recordSize - 8, '\0');
 		std::string checksumData(8, '\0');
 		if (!readFile_.ReadBytes(recordData.data(), recordData.size()) ||
 			!readFile_.ReadBytes(checksumData.data(), checksumData.size())) {
@@ -338,10 +336,6 @@ public:
 			recordMagic != 0x334B4C42 || recordAddress != key.address || recordContext != key.context ||
 			recordMipsBytes != entry.mipsBytes || recordInstructionCount != entry.instructionCount ||
 			recordSourceHash != entry.sourceHash || recordIRHash != entry.irHash ||
-			recordOutputState.flags != entry.outputState.flags ||
-			recordOutputState.prefixS != entry.outputState.prefixS ||
-			recordOutputState.prefixT != entry.outputState.prefixT ||
-			recordOutputState.prefixD != entry.outputState.prefixD ||
 			!IsPersistentIRCacheStateSafe(recordOutputState)) {
 			readFile_.Close();
 			index_.erase(key);
@@ -450,7 +444,7 @@ public:
 					DisableWrites();
 				return;
 			}
-			index_[key] = MakeIndexEntry(recordOffset, record.size(), it->second);
+			index_[key] = MakeIndexEntry(recordOffset, it->second);
 		}
 
 		const bool appendFlushed = file.Flush();
@@ -650,9 +644,6 @@ private:
 			entry.sourceHash = sourceHash;
 			entry.irHash = irHash;
 			entry.recordOffset = recordOffset;
-			entry.payloadOffset = recordOffset + 56;
-			entry.recordSize = recordSize;
-			entry.outputState = outputState;
 			index_[CacheKey{ address, context }] = entry;
 		}
 
@@ -738,7 +729,8 @@ private:
 				readFile_.Open(path_, "rb");
 				return;
 			}
-			std::string record((size_t)it->second.recordSize, '\0');
+			const u64 recordSize = 64 + (u64)it->second.instructionCount * 8;
+			std::string record((size_t)recordSize, '\0');
 			if (!input.ReadBytes(record.data(), record.size())) {
 				output.Close();
 				input.Close();
@@ -758,7 +750,6 @@ private:
 			}
 			CacheIndexEntry copied = it->second;
 			copied.recordOffset = newOffset;
-			copied.payloadOffset = newOffset + 56;
 			rewrittenIndex[key] = copied;
 		}
 		input.Close();
@@ -780,7 +771,7 @@ private:
 				readFile_.Open(path_, "rb");
 				return;
 			}
-			rewrittenIndex[key] = MakeIndexEntry(newOffset, record.size(), it->second);
+			rewrittenIndex[key] = MakeIndexEntry(newOffset, it->second);
 		}
 
 		const bool rewriteFlushed = output.Flush();
@@ -823,16 +814,13 @@ private:
 		readFile_.Open(path_, "rb");
 	}
 
-	CacheIndexEntry MakeIndexEntry(u64 recordOffset, u64 recordSize, const CachedBlock &block) const {
+	CacheIndexEntry MakeIndexEntry(u64 recordOffset, const CachedBlock &block) const {
 		CacheIndexEntry entry{};
 		entry.mipsBytes = block.mipsBytes;
 		entry.instructionCount = (u32)block.instructions.size();
 		entry.sourceHash = block.sourceHash;
 		entry.irHash = block.irHash;
 		entry.recordOffset = recordOffset;
-		entry.payloadOffset = recordOffset + 56;
-		entry.recordSize = recordSize;
-		entry.outputState = block.outputState;
 		return entry;
 	}
 
