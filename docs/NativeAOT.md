@@ -105,8 +105,9 @@ the hashes, target architecture, Game ID, and exact build revision match.
 
 ## First native source-emission slice
 
-`Core/MIPS/AOT/AOTSourceEmitter` converts PPSSPP's already-lowered IR blocks into
-editable C++ functions. The initial strict subset handles common integer-register
+`Core/MIPS/AOT/AOTSourceEmitter` can now compile a block directly from the live PSP
+memory image by invoking PPSSPP's own `IRFrontend`, then convert the resulting already-lowered
+IR into editable C++ functions. The initial strict subset handles common integer-register
 operations, integer comparisons/branches, and guest cycle accounting. It deliberately
 rejects memory, FPU, VFPU, syscall, replacement, debugger, and other IR operations that
 do not yet have a proven standalone native lowering. The entire block is rejected rather

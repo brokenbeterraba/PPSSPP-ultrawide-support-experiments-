@@ -5,6 +5,10 @@
 // the Free Software Foundation, version 2.0 or later versions.
 
 #include "Core/MIPS/AOT/AOTSourceEmitter.h"
+#include "Core/MIPS/AOT/AOTModule.h"
+
+#include "Core/MIPS/IR/IRFrontend.h"
+#include "Core/MIPS/MIPS.h"
 
 #include <iomanip>
 #include <sstream>
@@ -177,7 +181,7 @@ AOTSourceEmitResult EmitAOTBlockSource(u32 guestAddress, u32 variantIndex, const
 
 	std::ostringstream body;
 	body << "// Guest PSP block 0x" << std::hex << guestAddress << ". Generated from PPSSPP IR.\n";
-	body << "static s32 " << FunctionName(guestAddress, variantIndex)
+	body << "s32 " << FunctionName(guestAddress, variantIndex)
 		<< "(MIPSState *mips, const MIPSComp::AOTHostAPI *host, u32 *nextPC) {\n";
 	body << "\t(void)host;\n\tif (!mips || !nextPC) return 0;\n";
 	body << "\tu32 guestCycles = 0;\n";
@@ -229,6 +233,36 @@ AOTSourceEmitResult EmitAOTBlockSource(u32 guestAddress, u32 variantIndex, const
 	body << "\treturn 0; // Unreachable after the terminal exit.\n}\n";
 	result.source = body.str();
 	result.supported = true;
+	return result;
+}
+
+AOTSourceEmitResult EmitAOTBlockSourceFromMemory(MIPSState *mips, u32 guestAddress, u32 variantIndex) {
+	AOTSourceEmitResult result{};
+	if (!mips || !mips->space) {
+		result.reason = "PSP memory address space is unavailable";
+		return result;
+	}
+	if (mips->IsMediaEngine()) {
+		result.reason = "Media Engine AOT source emission is not supported yet";
+		return result;
+	}
+	if (!mips->space->IsValid4AlignedAddress(guestAddress)) {
+		result.reason = "guest address is not a valid aligned PSP code address";
+		return result;
+	}
+
+	IRFrontend frontend(true);
+	frontend.SetAddressSpace(mips->space);
+	std::vector<IRInst> instructions;
+	u32 guestBytes = 0;
+	frontend.DoJit(guestAddress, instructions, guestBytes);
+	if (guestBytes < 4 || guestBytes > AOT_MAX_BLOCK_SIZE || instructions.empty()) {
+		result.reason = "IRFrontend did not produce a bounded executable block";
+		return result;
+	}
+
+	result = EmitAOTBlockSource(guestAddress, variantIndex, instructions);
+	result.guestBytes = guestBytes;
 	return result;
 }
 
