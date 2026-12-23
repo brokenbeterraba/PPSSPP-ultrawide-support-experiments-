@@ -4466,6 +4466,7 @@ bool TestRiscVEmitter();
 bool TestLoongArch64Emitter();
 bool TestShaderGenerators();
 bool TestIRPassSimplify();
+bool TestAOTSourceEmitter();
 bool TestThreadManager();
 bool TestVFS();
 bool TestZipSlip();
@@ -5330,6 +5331,7 @@ TestItem availableTests[] = {
 	TEST_ITEM(Utf8),
 	TEST_ITEM(TextDecoders),
 	TEST_ITEM(IRPassSimplify),
+	TEST_ITEM(AOTSourceEmitter),
 	TEST_ITEM(Jit),
 	TEST_ITEM(JitDotBench),
 	TEST_ITEM(JitReplacementHooks),

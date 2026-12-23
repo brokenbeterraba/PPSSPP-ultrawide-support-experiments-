@@ -175,6 +175,7 @@ bool EmitInstruction(std::ostringstream &out, const IRInst &inst, const IRInst *
 
 AOTSourceEmitResult EmitAOTBlockSource(u32 guestAddress, u32 variantIndex, const std::vector<IRInst> &instructions) {
 	AOTSourceEmitResult result{};
+	InitIR();
 	if (instructions.empty()) {
 		result.reason = "empty IR block";
 		return result;
@@ -198,6 +199,24 @@ AOTSourceEmitResult EmitAOTBlockSource(u32 guestAddress, u32 variantIndex, const
 	for (size_t i = 0; i < instructions.size(); ++i) {
 		const IRInst &inst = instructions[i];
 		const IRInst *next = i + 1 < instructions.size() ? &instructions[i + 1] : nullptr;
+
+		// IR GPR operands can also refer to PPSSPP's internal temporaries and
+		// pseudo-registers. This first emitter maps only the 32 real Allegrex GPRs.
+		const IRMeta *meta = GetIRMeta(inst.op);
+		if (!meta) {
+			result.reason = "IR metadata is unavailable";
+			return result;
+		}
+		for (int operand = 0; operand < 3; ++operand) {
+			if (meta->types[operand] != 'G')
+				continue;
+			const IRReg reg = operand == 0 ? inst.dest : operand == 1 ? inst.src1 : inst.src2;
+			if (reg >= 32) {
+				result.reason = "IR operand uses a non-GPR pseudo-register or temporary";
+				return result;
+			}
+		}
+
 		if (inst.op == IROp::Downcount)
 			hasDowncount = true;
 		const bool isExit = inst.op == IROp::ExitToConst || inst.op == IROp::ExitToReg ||
@@ -257,6 +276,10 @@ AOTSourceEmitResult EmitAOTBlockSourceFromMemory(MIPSState *mips, u32 guestAddre
 	std::vector<IRInst> instructions;
 	u32 guestBytes = 0;
 	frontend.DoJit(guestAddress, instructions, guestBytes);
+	if (frontend.LastBlockHadBreakpoints()) {
+		result.reason = "block contains debugger breakpoints and cannot be exported";
+		return result;
+	}
 	if (guestBytes < 4 || guestBytes > AOT_MAX_BLOCK_SIZE || instructions.empty()) {
 		result.reason = "IRFrontend did not produce a bounded executable block";
 		return result;

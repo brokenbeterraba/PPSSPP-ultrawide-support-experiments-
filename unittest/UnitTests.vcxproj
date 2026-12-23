@@ -284,6 +284,7 @@
     <ClCompile Include="TestArm64Disasm.cpp" />
     <ClCompile Include="TestCrossSIMD.cpp" />
     <ClCompile Include="TestIRPassSimplify.cpp" />
+    <ClCompile Include="TestAOTSourceEmitter.cpp" />
     <ClCompile Include="TestLoongArch64Emitter.cpp" />
     <ClCompile Include="TestRiscVEmitter.cpp" />
     <ClCompile Include="TestShaderGenerators.cpp" />
