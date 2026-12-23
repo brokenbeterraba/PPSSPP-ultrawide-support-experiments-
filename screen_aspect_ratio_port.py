@@ -30,20 +30,12 @@ replace("Core/Config.cpp",
     '\tConfigSetting("ScreenAspectMode", SETTING(g_Config, iScreenAspectMode), 0, CfgFlag::PER_GAME)\n'
     '\t\t.Label(I18NCat::GRAPHICS, "Screen aspect mode").Choices(screenAspectModeNames),')
 
-# Keep everything in the upstream 3D projection section; the official FOV setting is untouched.
+# Keep the official camera controls intact, but expose the screen-aspect switch independently.
 replace("UI/Settings/GraphicsPage.cpp",
-    '\tpage->Setting(&g_Config.fProjectionAspectRatio);',
-    '\tpage->Setting(&g_Config.fProjectionAspectRatio).EnabledFunc([] {\n'
-    '\t\treturn !g_Config.bScreenAspectEnabled || g_Config.iScreenAspectMode == 1;\n'
-    '\t});\n'
-    '\tpage->Setting(&g_Config.bScreenAspectEnabled).OnChange([](UI::EventParams &) {\n'
-    '\t\tSystem_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);\n'
-    '\t\tSystem_PostUIMessage(UIMessage::GPU_RENDER_RESIZED);\n'
-    '\t});\n'
-    '\tpage->Setting(&g_Config.iScreenAspectMode).Enabled(&g_Config.bScreenAspectEnabled).OnChange([](UI::EventParams &) {\n'
-    '\t\tSystem_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);\n'
-    '\t\tSystem_PostUIMessage(UIMessage::GPU_RENDER_RESIZED);\n'
-    '\t});')
+    '\t\tpage->Setting(&g_Config.fProjectionAspectRatio).LiveUpdate().Enabled(&g_Config.b3DCameraHacks);',
+    '\t\tpage->Setting(&g_Config.fProjectionAspectRatio).LiveUpdate().Enabled(&g_Config.b3DCameraHacks);\n'
+    '\t\tpage->Setting(&g_Config.bScreenAspectEnabled).LiveUpdate();\n'
+    '\t\tpage->Setting(&g_Config.iScreenAspectMode).LiveUpdate().Enabled(&g_Config.bScreenAspectEnabled);')
 
 # Apply aspect expansion in PPSSPP's shared projection-matrix path. This preserves the official
 # FOV scale and aspect control, works for Vulkan and OpenGL/GLES, and leaves orthographic HUD
@@ -58,11 +50,11 @@ replace("GPU/GPUState.cpp",
     '\tconst float percent = g_Config.fFieldOfViewPercentage;\n'
     '\tconst float aspect = g_Config.fProjectionAspectRatio;\n'
     '\t// Only perspective projections (Z feeds W). Orthographic ones are usually 2D, like a HUD.\n'
-    '\tif ((percent == 100.0f && aspect == 1.0f) || percent <= 0.0f || aspect <= 0.0f || m[11] == 0.0f || gstate_c.projectionHacksSuspended) {\n'
+    '\tif ((percent == 100.0f && aspect == 1.0f) || percent <= 0.0f || aspect <= 0.0f || m[11] == 0.0f || !gstate_c.cameraHacksActive) {\n'
     '\t\treturn m;\n'
     '\t}\n'
-    '\t// Scaling clip X and Y by 1/k looks the same as scaling W by k (what the VR camera\'s field of view\n'
-    '\t// setting does), but leaves depth alone. The aspect ratio, relative to 480:272, widens X only.\n'
+    '\t// Scaling clip X and Y by 1/k looks the same as scaling W by k (what VR\'s field of view setting\n'
+    '\t// does), but leaves depth alone. The aspect ratio, relative to 480:272, widens X only.\n'
     '\tconst float yScale = 100.0f / percent;\n'
     '\tconst float xScale = yScale / aspect;\n'
     '\tfor (int i = 0; i < 16; i += 4) {\n'
@@ -79,11 +71,11 @@ replace("GPU/GPUState.cpp",
     '\tconst float aspect = g_Config.fProjectionAspectRatio;\n'
     '\tconst bool automaticAspect = g_Config.bScreenAspectEnabled && g_Config.iScreenAspectMode == 0;\n'
     '\t// Only perspective projections (Z feeds W). Orthographic ones are usually 2D, like a HUD.\n'
-    '\tif ((!automaticAspect && percent == 100.0f && aspect == 1.0f) || percent <= 0.0f || aspect <= 0.0f || m[11] == 0.0f || gstate_c.projectionHacksSuspended) {\n'
+    '\tif ((!automaticAspect && percent == 100.0f && aspect == 1.0f) || percent <= 0.0f || (!automaticAspect && aspect <= 0.0f) || m[11] == 0.0f || (!automaticAspect && !gstate_c.cameraHacksActive)) {\n'
     '\t\treturn m;\n'
     '\t}\n'
     '\tconst float fovScale = 100.0f / percent;\n'
-    '\tfloat xScale = fovScale / aspect;\n'
+    '\tfloat xScale = automaticAspect ? fovScale : fovScale / aspect;\n'
     '\tfloat yScale = fovScale;\n'
     '\tif (automaticAspect && g_display.pixel_xres > 0 && g_display.pixel_yres > 0) {\n'
     '\t\tconst float displayAspect = (float)g_display.pixel_xres / (float)g_display.pixel_yres;\n'
@@ -91,9 +83,9 @@ replace("GPU/GPUState.cpp",
     '\t\tconst float nativeAspect = layout.InternalRotationIsPortrait() ? (272.0f / 480.0f) : (480.0f / 272.0f);\n'
     '\t\tconst float aspectScale = displayAspect / nativeAspect;\n'
     '\t\tif (aspectScale > 1.0001f) {\n'
-    '\t\t\txScale = fovScale / aspectScale;  // Reveal more of the scene horizontally.\n'
+    '\t\t\txScale = fovScale / aspectScale;\n'
     '\t\t} else if (aspectScale < 0.9999f) {\n'
-    '\t\t\tyScale = fovScale * aspectScale;  // Reveal more of the scene vertically.\n'
+    '\t\t\tyScale = fovScale * aspectScale;\n'
     '\t\t}\n'
     '\t}\n'
     '\tfor (int i = 0; i < 16; i += 4) {\n'
