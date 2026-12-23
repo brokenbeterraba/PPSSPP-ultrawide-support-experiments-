@@ -1112,7 +1112,7 @@ static constexpr ConfigSetting graphicsSettings[] = {
 		.Label(I18NCat::DEVELOPER, "Vertex"),
 
 	ConfigSetting("DisplayRefreshRate", SETTING(g_Config, iDisplayRefreshRate), 60, CfgFlag::PER_GAME)
-		.Label(I18NCat::DEVELOPER, "Display refresh rate").Range(60, 1000).Units("Hz"),
+		.Label(I18NCat::DEVELOPER, "Display refresh rate").Range(1, 1000).Units("Hz"),
 	ConfigSetting("FPSLimit", SETTING(g_Config, iFPSLimit), 0, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "FPS limit").Range(0, 1000, 1).Units("FPS").ZeroLabel("Unlimited").OnChanged(&OnFPSLimitChanged),
 };

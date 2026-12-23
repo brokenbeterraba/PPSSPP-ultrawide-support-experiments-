@@ -299,6 +299,8 @@ static void SetVblankHandlerCosts(int wakeUs) {
 }
 
 void __DisplayInit() {
+	// FPSLimit is the user-facing control; zero maps to the maximum refresh rate.
+	g_Config.iDisplayRefreshRate = g_Config.iFPSLimit == 0 ? 1000 : std::clamp(g_Config.iFPSLimit, 1, 1000);
 	__DisplaySetFramerate();
 	SetVblankHandlerCosts(0);
 	hasSetMode = false;
