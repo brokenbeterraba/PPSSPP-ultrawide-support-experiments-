@@ -2,7 +2,7 @@ name: Generate PPSSPP automatic screen-aspect source patch
 
 on:
   push:
-    branches: [main]
+    branches: [main, update/ppsspp-2.0.2-screen-aspect-only]
     paths:
       - "screen_aspect_ratio_port.py"
       - ".github/workflows/publish-ultrawide-source.yml"
@@ -25,7 +25,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: hrydgard/ppsspp
-          ref: 135de238777ca3f5dc7019d9a2571bfde22e6d4d
+          ref: facf1f401c5fe1cf56c66463352c80ec1f2f7419
           fetch-depth: 0
           path: ppsspp
 
