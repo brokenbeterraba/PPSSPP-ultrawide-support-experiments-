@@ -113,15 +113,6 @@ static void AppendCacheString(std::string &out, std::string_view value) {
 	out.append(value.data(), value.size());
 }
 
-static bool ReadCacheString(std::string_view data, size_t *pos, std::string *value) {
-	u32 length = 0;
-	if (!ReadCacheU32(data, pos, &length) || length > 256 || *pos > data.size() || data.size() - *pos < length)
-		return false;
-	value->assign(data.data() + *pos, length);
-	*pos += length;
-	return true;
-}
-
 static std::string SerializeIRInstructions(const std::vector<IRInst> &instructions) {
 	std::string payload;
 	payload.reserve(instructions.size() * 8);
@@ -306,7 +297,6 @@ private:
 		std::vector<IRInst> instructions;
 	};
 
-	std::string MakeHeader() const {
 	std::string MakeHeader() const {
 		std::string header(PERSISTENT_IR_CACHE_MAGIC, sizeof(PERSISTENT_IR_CACHE_MAGIC) - 1);
 		AppendCacheU32(header, PERSISTENT_IR_CACHE_VERSION);
