@@ -271,22 +271,81 @@ public:
 			return false;
 		}
 
+		const size_t payloadSize = (size_t)entry.instructionCount * 8;
+		if (entry.instructionCount == 0 || entry.instructionCount > PERSISTENT_IR_CACHE_MAX_INSTRUCTIONS ||
+			entry.recordSize != 64 + payloadSize || entry.payloadOffset != entry.recordOffset + 56 ||
+			entry.recordOffset > (u64)INT64_MAX) {
+			index_.erase(key);
+			needsRewrite_ = true;
+			return false;
+		}
 		if (!readFile_.IsOpen() && !readFile_.Open(path_, "rb")) {
 			WARN_LOG(Log::JIT, "Persistent IR cache: couldn't reopen '%s' for block lookup", path_.c_str());
 			return false;
 		}
-		if (entry.payloadOffset > (u64)INT64_MAX ||
-			!readFile_.Seek((int64_t)entry.payloadOffset, SEEK_SET)) {
+		if (!readFile_.Seek((int64_t)entry.recordOffset, SEEK_SET)) {
 			WARN_LOG(Log::JIT, "Persistent IR cache: couldn't seek to cached block %08x", address);
 			readFile_.Close();
 			return false;
 		}
 
-		const size_t payloadSize = (size_t)entry.instructionCount * 8;
-		std::string payload(payloadSize, '\0');
-		if (!readFile_.ReadBytes(payload.data(), payload.size()) ||
-			XXH3_64bits(payload.data(), payload.size()) != entry.irHash) {
-			WARN_LOG(Log::JIT, "Persistent IR cache: cached IR payload failed validation at %08x", address);
+		// Validate the complete record only when the emulator requests this block.
+		std::string recordData((size_t)entry.recordSize - 8, '\0');
+		std::string checksumData(8, '\0');
+		if (!readFile_.ReadBytes(recordData.data(), recordData.size()) ||
+			!readFile_.ReadBytes(checksumData.data(), checksumData.size())) {
+			readFile_.Close();
+			index_.erase(key);
+			needsRewrite_ = true;
+			return false;
+		}
+
+		u64 recordChecksum = 0;
+		size_t checksumPos = 0;
+		if (!ReadCacheU64(checksumData, &checksumPos, &recordChecksum) ||
+			XXH3_64bits(recordData.data(), recordData.size()) != recordChecksum) {
+			readFile_.Close();
+			index_.erase(key);
+			needsRewrite_ = true;
+			return false;
+		}
+
+		size_t pos = 0;
+		u32 recordMagic = 0;
+		u32 recordAddress = 0;
+		u32 recordMipsBytes = 0;
+		u64 recordContext = 0;
+		u32 recordInstructionCount = 0;
+		u64 recordSourceHash = 0;
+		u64 recordIRHash = 0;
+		IRPersistentCacheState recordOutputState{};
+		if (!ReadCacheU32(recordData, &pos, &recordMagic) ||
+			!ReadCacheU32(recordData, &pos, &recordAddress) ||
+			!ReadCacheU32(recordData, &pos, &recordMipsBytes) ||
+			!ReadCacheU64(recordData, &pos, &recordContext) ||
+			!ReadCacheU32(recordData, &pos, &recordInstructionCount) ||
+			!ReadCacheU64(recordData, &pos, &recordSourceHash) ||
+			!ReadCacheU64(recordData, &pos, &recordIRHash) ||
+			!ReadCacheU32(recordData, &pos, &recordOutputState.flags) ||
+			!ReadCacheU32(recordData, &pos, &recordOutputState.prefixS) ||
+			!ReadCacheU32(recordData, &pos, &recordOutputState.prefixT) ||
+			!ReadCacheU32(recordData, &pos, &recordOutputState.prefixD) ||
+			recordMagic != 0x334B4C42 || recordAddress != key.address || recordContext != key.context ||
+			recordMipsBytes != entry.mipsBytes || recordInstructionCount != entry.instructionCount ||
+			recordSourceHash != entry.sourceHash || recordIRHash != entry.irHash ||
+			recordOutputState.flags != entry.outputState.flags ||
+			recordOutputState.prefixS != entry.outputState.prefixS ||
+			recordOutputState.prefixT != entry.outputState.prefixT ||
+			recordOutputState.prefixD != entry.outputState.prefixD ||
+			!IsPersistentIRCacheStateSafe(recordOutputState)) {
+			readFile_.Close();
+			index_.erase(key);
+			needsRewrite_ = true;
+			return false;
+		}
+
+		const std::string_view payload(recordData.data() + 56, payloadSize);
+		if (XXH3_64bits(payload.data(), payload.size()) != recordIRHash) {
 			readFile_.Close();
 			index_.erase(key);
 			needsRewrite_ = true;
@@ -295,23 +354,21 @@ public:
 
 		std::vector<IRInst> loadedInstructions;
 		loadedInstructions.reserve(entry.instructionCount);
-		size_t pos = 0;
+		size_t irPos = 0;
 		for (u32 i = 0; i < entry.instructionCount; ++i) {
 			IRInst inst{};
-			inst.op = (IROp)(u8)payload[pos++];
-			inst.dest = (IRReg)(u8)payload[pos++];
-			inst.src1 = (IRReg)(u8)payload[pos++];
-			inst.src2 = (IRReg)(u8)payload[pos++];
-			if (!ReadCacheU32(payload, &pos, &inst.constant)) {
-				readFile_.Close();
+			inst.op = (IROp)(u8)payload[irPos++];
+			inst.dest = (IRReg)(u8)payload[irPos++];
+			inst.src1 = (IRReg)(u8)payload[irPos++];
+			inst.src2 = (IRReg)(u8)payload[irPos++];
+			if (!ReadCacheU32(payload, &irPos, &inst.constant)) {
 				index_.erase(key);
 				needsRewrite_ = true;
 				return false;
 			}
 			loadedInstructions.push_back(inst);
 		}
-		if (!IsPersistentIRBlockSafe(loadedInstructions) ||
-			!IsPersistentIRCacheStateSafe(entry.outputState)) {
+		if (!IsPersistentIRBlockSafe(loadedInstructions)) {
 			index_.erase(key);
 			needsRewrite_ = true;
 			return false;
@@ -319,7 +376,7 @@ public:
 
 		*mipsBytes = entry.mipsBytes;
 		*instructions = std::move(loadedInstructions);
-		*outputState = entry.outputState;
+		*outputState = recordOutputState;
 		++cacheHits_;
 		return true;
 	}
@@ -567,52 +624,19 @@ private:
 			}
 
 			const size_t payloadSize = (size_t)instructionCount * 8;
-			if (file.Tell() > fileSize || payloadSize > fileSize - file.Tell() ||
-				fileSize - file.Tell() - payloadSize < 8) {
-				needsRewrite_ = true;
-				break;
-			}
-
-			std::string payload(payloadSize, '\0');
-			if (!file.ReadBytes(payload.data(), payload.size())) {
-				needsRewrite_ = true;
-				break;
-			}
-			recordData.append(payload);
-
-			std::string recordChecksumBytes(8, '\0');
-			if (!file.ReadBytes(recordChecksumBytes.data(), recordChecksumBytes.size())) {
-				needsRewrite_ = true;
-				break;
-			}
-			u64 recordChecksum = 0;
-			size_t recordChecksumPos = 0;
-			if (!ReadCacheU64(recordChecksumBytes, &recordChecksumPos, &recordChecksum) ||
-				XXH3_64bits(recordData.data(), recordData.size()) != recordChecksum ||
-				XXH3_64bits(payload.data(), payload.size()) != irHash) {
-				needsRewrite_ = true;
-				continue;
-			}
-
-			std::vector<IRInst> validationInstructions;
-			validationInstructions.reserve(instructionCount);
-			size_t irPos = 0;
-			for (u32 i = 0; i < instructionCount; ++i) {
-				IRInst inst{};
-				inst.op = (IROp)(u8)payload[irPos++];
-				inst.dest = (IRReg)(u8)payload[irPos++];
-				inst.src1 = (IRReg)(u8)payload[irPos++];
-				inst.src2 = (IRReg)(u8)payload[irPos++];
-				if (!ReadCacheU32(payload, &irPos, &inst.constant)) {
-					validationInstructions.clear();
-					break;
-				}
-				validationInstructions.push_back(inst);
-			}
-			if (!IsPersistentIRBlockSafe(validationInstructions) ||
+			const u64 recordSize = 64 + payloadSize;
+			if (file.Tell() > fileSize || recordSize > fileSize - recordOffset ||
+				recordOffset + recordSize > (u64)INT64_MAX ||
 				!IsPersistentIRCacheStateSafe(outputState)) {
 				needsRewrite_ = true;
-				continue;
+				break;
+			}
+
+			// Index the record header and skip its IR payload. Full validation is deferred
+			// until LoadBlock() is asked to reuse this specific block.
+			if (!file.Seek((int64_t)(recordOffset + recordSize), SEEK_SET)) {
+				needsRewrite_ = true;
+				break;
 			}
 
 			CacheIndexEntry entry{};
@@ -622,7 +646,7 @@ private:
 			entry.irHash = irHash;
 			entry.recordOffset = recordOffset;
 			entry.payloadOffset = recordOffset + 56;
-			entry.recordSize = file.Tell() - recordOffset;
+			entry.recordSize = recordSize;
 			entry.outputState = outputState;
 			index_[CacheKey{ address, context }] = entry;
 		}
