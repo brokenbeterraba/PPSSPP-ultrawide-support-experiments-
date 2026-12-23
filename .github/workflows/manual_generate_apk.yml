@@ -51,7 +51,7 @@ jobs:
           # Ex.: v2.0.2; rejeita v2.0-186-automatic-screen-aspect.
           TAG="$(git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --abbrev=0)"
 
-          if [ -z "$TAG" ] || ! [[ "$TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+          if [ -z "$TAG" ] || ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Nenhuma tag oficial semver vMAJOR.MINOR.PATCH alcancavel pelo commit."
             echo "Tags candidatas encontradas:"
             git tag --list 'v*' --merged HEAD | tail -n 30
