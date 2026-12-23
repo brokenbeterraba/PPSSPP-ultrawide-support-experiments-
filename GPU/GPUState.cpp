@@ -16,10 +16,15 @@
 // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
 
 #include "ppsspp_config.h"
+
+#include <algorithm>
+#include <cmath>
 #include "Common/Common.h"
 #include "Common/Math/SIMDHeaders.h"
 #include "Common/Serialize/Serializer.h"
 #include "Common/Serialize/SerializeFuncs.h"
+#include "Common/System/Display.h"
+#include "Core/Config.h"
 #include "Common/Math/CrossSIMD.h"
 #include "Core/MemMap.h"
 #include "GPU/ge_constants.h"
@@ -441,3 +446,77 @@ bool GPUStateCache::SetUseFlags(const u32 newFlags) {
 	}
 	return useFlagsChanged;
 }
+ 
+// Build a render-only projection matrix. PSP state and save states keep the original matrix,
+// while every renderer and CPU transform path can consume the same adjusted result.
+const float *GetRenderProjMatrix(float temp[16]) {
+	const float *m = gstate.projMatrix;
+	if (gstate_c.Use(GPU_USE_VIRTUAL_REALITY)) {
+		return m;
+	}
+
+	const bool automaticAspect = g_Config.bScreenAspectEnabled && g_Config.iScreenAspectMode == 0;
+	const bool customAspect = g_Config.bScreenAspectEnabled && g_Config.iScreenAspectMode == 1;
+	float xScale = 1.0f;
+	float yScale = 1.0f;
+
+	float aspectScale = 1.0f;
+	if (automaticAspect && g_display.pixel_xres > 0 && g_display.pixel_yres > 0) {
+		const float displayAspect = (float)g_display.pixel_xres / (float)g_display.pixel_yres;
+		const DisplayLayoutConfig &layout = g_Config.GetDisplayLayoutConfig(g_display.GetDeviceOrientation());
+		const float nativeAspect = layout.InternalRotationIsPortrait() ? (272.0f / 480.0f) : (480.0f / 272.0f);
+		aspectScale = displayAspect / nativeAspect;
+	} else if (customAspect) {
+		aspectScale = g_Config.fScreenAspectRatio;
+	}
+	if (!std::isfinite(aspectScale) || aspectScale <= 0.0f) {
+		aspectScale = 1.0f;
+	}
+	if (aspectScale > 1.0001f) {
+		xScale = 1.0f / aspectScale;
+	} else if (aspectScale < 0.9999f) {
+		yScale = aspectScale;
+	}
+
+	float distanceScale = g_Config.fRenderDistance;
+	if (!std::isfinite(distanceScale) || distanceScale <= 0.0f) {
+		distanceScale = 1.0f;
+	}
+	distanceScale = std::clamp(distanceScale, 0.1f, 5.0f);
+	const bool adjustDistance = std::fabs(distanceScale - 1.0f) > 0.0001f;
+	const bool adjustXY = std::fabs(xScale - 1.0f) > 0.0001f || std::fabs(yScale - 1.0f) > 0.0001f;
+
+	// Orthographic matrices (used by 2D and HUD drawing) have no perspective W term.
+	if (std::fabs(m[11]) < 0.000001f || (!adjustXY && !adjustDistance)) {
+		return m;
+	}
+
+	for (int i = 0; i < 16; i += 4) {
+		temp[i] = m[i] * xScale;
+		temp[i + 1] = m[i + 1] * yScale;
+		temp[i + 2] = m[i + 2];
+		temp[i + 3] = m[i + 3];
+	}
+
+	// Standard PSP perspective matrices use OpenGL's -1..1 clip-depth convention.
+	// Keep the near plane fixed and scale only the far plane.
+	if (adjustDistance && std::fabs(m[15]) < 0.000001f) {
+		const float nearNdc = -1.0f;
+		const float a = m[10] / m[11];
+		const float b = m[14] / m[11];
+		const float nearPlane = b / (a - nearNdc);
+		const float farPlane = b / (a - 1.0f);
+		if (std::isfinite(nearPlane) && std::isfinite(farPlane) && nearPlane > 0.0f && farPlane > nearPlane + 0.0001f) {
+			const float newFar = nearPlane + (farPlane - nearPlane) * distanceScale;
+			const float denominator = newFar - nearPlane;
+			const float newZScale = m[11] * (newFar - nearPlane * nearNdc) / denominator;
+			const float newZOffset = newFar * (newZScale - m[11]);
+			if (std::isfinite(newZScale) && std::isfinite(newZOffset)) {
+				temp[10] = newZScale;
+				temp[14] = newZOffset;
+			}
+		}
+	}
+	return temp;
+}
+
