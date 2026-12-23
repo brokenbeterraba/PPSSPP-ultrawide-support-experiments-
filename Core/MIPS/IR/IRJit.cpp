@@ -61,7 +61,8 @@ namespace {
 static constexpr char PERSISTENT_IR_CACHE_MAGIC[] = "PPSSIR03";
 static constexpr u32 PERSISTENT_IR_CACHE_VERSION = 3;
 static constexpr u32 PERSISTENT_IR_CACHE_MAX_INSTRUCTIONS = 8192;
-static const std::string PERSISTENT_IR_CACHE_BUILD_ID = StringFromFormat("%s %s %s", PPSSPP_GIT_VERSION, __DATE__, __TIME__);
+// Keep the cache reusable across repeated builds of the same source revision.
+static const std::string PERSISTENT_IR_CACHE_BUILD_ID = StringFromFormat("%s", PPSSPP_GIT_VERSION);
 static_assert(sizeof(IRInst) == 8, "Persistent IR cache serialization expects 64-bit IR instructions");
 
 static u32 PersistentIRCacheArchitecture() {
