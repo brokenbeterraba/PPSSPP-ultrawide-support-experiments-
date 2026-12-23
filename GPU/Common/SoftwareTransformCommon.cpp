@@ -274,13 +274,15 @@ SoftwareTransformAction RunSoftwareTransform(SoftwareTransformParams &params, in
 		};
 		const float zScale = gstate.getViewportZScale();
 		const float zCenter = gstate.getViewportZCenter();
+		float renderProjection[16];
+		const float *projection = GetRenderProjMatrix(renderProjection);
 		float geMatrix[16];
 		if (checkGEDepth) {
 			float world[16], view[16], worldView[16];
 			ConvertMatrix4x3To4x4(world, gstate.worldMatrix);
 			ConvertMatrix4x3To4x4(view, gstate.viewMatrix);
 			GECombineMatrices(worldView, world, view);
-			GECombineMatrices(geMatrix, worldView, gstate.projMatrix);
+			GECombineMatrices(geMatrix, worldView, projection);
 		}
 
 		// Okay, need to actually perform the full transform.
@@ -417,7 +419,7 @@ SoftwareTransformAction RunSoftwareTransform(SoftwareTransformParams &params, in
 			fogCoef = (v[2] + fog_end) * fog_slope;
 
 			// Then transform by the projection.
-			Vec3ByMatrix44(transformed[index].pos, v, gstate.projMatrix);
+			Vec3ByMatrix44(transformed[index].pos, v, projection);
 			if (checkGEDepth) {
 				TransformedVertex &t = transformed[index];
 				const Vec3f modelPos(pos[0], pos[1], pos[2]);
