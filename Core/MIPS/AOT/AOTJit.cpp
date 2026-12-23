@@ -26,6 +26,7 @@
 #include "Common/Log.h"
 #include "Common/File/FileUtil.h"
 #include "Core/Config.h"
+#include "Core/Debugger/Breakpoints.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
 #include "Core/MemMap.h"
@@ -356,6 +357,12 @@ private:
 			bool executedNative = false;
 			for (auto it = first; it != last; ++it) {
 				RuntimeBlock &block = *it;
+				// Native blocks do not yet contain dynamic debugger instrumentation.
+				// Keep single-step, memory-watchpoint, register-watchpoint and breakpoint
+				// behavior correct by routing those sessions through the interpreter.
+				if (g_breakpoints.HasMemChecks() || g_breakpoints.HasRegBreakpoints() ||
+					g_breakpoints.RangeContainsBreakPoint(block.record.guestAddress, block.record.guestSize))
+					continue;
 				if (HasReplacementHook(block) || !ValidateBlock(block))
 					continue;
 
