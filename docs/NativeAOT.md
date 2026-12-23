@@ -107,8 +107,9 @@ the hashes, target architecture, Game ID, and exact build revision match.
 - Modules are loaded only from the per-game PPSSPP cache directory, never from a path
   supplied by game data or the ISO.
 - The descriptor ABI, game ID, PPSSPP revision, host architecture, block count, block
-  alignment, sizes, and nondecreasing address ordering are validated before use. Duplicate
-  start addresses are supported for overlay variants.
+  alignment, sizes, address ordering, and overlaps between distinct block starts are validated
+  before use. Duplicate start addresses are supported for overlay variants; variants at one
+  address may have different lengths, and the next distinct block must begin after the longest.
 - Guest code hashes are checked before native dispatch and rechecked after code-cache
   invalidation. Dynamically loaded overlays can therefore use the same guest addresses with
   different code: the module may contain multiple records at that address, and the runtime

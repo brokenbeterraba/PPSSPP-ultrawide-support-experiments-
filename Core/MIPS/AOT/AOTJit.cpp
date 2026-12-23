@@ -481,22 +481,25 @@ private:
 		}
 
 		u32 previousAddress = 0;
+		u64 previousEnd = 0;
 		for (u32 i = 0; i < descriptor->blockCount; ++i) {
 			const AOTBlockRecord &block = descriptor->blocks[i];
 			const u64 start = block.guestAddress;
 			const u64 end = start + block.guestSize;
+			const bool sameAddressVariant = i != 0 && start == previousAddress;
 			if ((block.guestAddress & 0x3) != 0 ||
 				block.guestAddress != NormalizeGuestAddress(block.guestAddress) ||
 				block.guestSize < 4 || block.guestSize > AOT_MAX_BLOCK_SIZE ||
 				(block.guestSize & 0x3) != 0 || end > 0x40000000ull ||
-				!block.execute || (i != 0 && start < previousAddress)) {
-				WARN_LOG(Log::JIT, "AOT: invalid or unsorted block record at index %u", i);
+				!block.execute || (i != 0 && (start < previousAddress || (!sameAddressVariant && start < previousEnd)))) {
+				WARN_LOG(Log::JIT, "AOT: invalid, overlapping, or unsorted block record at index %u", i);
 				return false;
 			}
 			// Duplicate guest addresses are intentional: one PSP address may host
 			// different PRX/overlay versions over the lifetime of a game session.
 			// Dispatch tests their guest-code hashes against the currently loaded image.
 			previousAddress = block.guestAddress;
+			previousEnd = sameAddressVariant ? std::max(previousEnd, end) : end;
 		}
 		return true;
 	}
