@@ -103,7 +103,9 @@ jobs:
           grep -q 'GetRenderProjMatrix' GPU/Software/TransformUnit.cpp
           grep -q 'GetRenderProjMatrix' GPU/Common/SoftwareTransformCommon.cpp
           grep -q 'GetRenderProjMatrix' GPU/Common/DrawEngineCommon.cpp
-          grep -q 'iDisplayRefreshRate <= 0' Core/HLE/sceDisplay.cpp
+          grep -q 'iFPSLimit' Core/HLE/sceDisplay.cpp
+          grep -q 'iFPSLimit' Core/Config.h
+          grep -q 'Display refresh rate' Core/Config.cpp
           ! grep -q 'screen_aspect_ratio_port.py' .github/workflows/manual_generate_apk.yml
           echo "All graphics features are part of the native C++ source; no patch script is used."
 
