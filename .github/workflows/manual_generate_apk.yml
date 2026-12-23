@@ -10,7 +10,7 @@ on:
         type: choice
         description: Build Variant
         required: true
-        default: NormalOptimized
+        default: LegacyOptimized
         options:
           - NormalOptimized
           - NormalDebug
