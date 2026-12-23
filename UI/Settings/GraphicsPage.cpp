@@ -269,11 +269,11 @@ void BuildGraphicsSettings(SettingsPage *page) {
 	});
 
 	page->Header("Screen aspect");
-	page->Setting(&g_Config.bScreenAspectEnabled).Hint("Expands perspective game views to use the available screen area without stretching the final image.");
-	page->Setting(&g_Config.iScreenAspectMode).Enabled(&g_Config.bScreenAspectEnabled);
-	page->Setting(&g_Config.fScreenAspectRatio).EnabledFunc([] { return g_Config.bScreenAspectEnabled && g_Config.iScreenAspectMode == 1; });
+	page->Setting(&g_Config.bScreenAspectEnabled).LiveUpdate().Hint("Expands perspective game views to use the available screen area without stretching the final image.");
+	page->Setting(&g_Config.iScreenAspectMode).LiveUpdate().Enabled(&g_Config.bScreenAspectEnabled);
+	page->Setting(&g_Config.fScreenAspectRatio).LiveUpdate().EnabledFunc([] { return g_Config.bScreenAspectEnabled && g_Config.iScreenAspectMode == 1; });
 	page->Header("Render distance");
-	page->Setting(&g_Config.fRenderDistance).Hint("Scales the far clipping plane of perspective projections. Games may still apply their own object-distance limits.");
+	page->Setting(&g_Config.fRenderDistance).LiveUpdate().Hint("Scales the far clipping plane of perspective projections. Games may still apply their own object-distance limits.");
 
 	// Fullscreen mode
 	if (deviceType != DEVICE_TYPE_VR) {
