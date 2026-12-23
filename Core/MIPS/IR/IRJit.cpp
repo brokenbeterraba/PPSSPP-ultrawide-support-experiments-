@@ -428,18 +428,6 @@ private:
 		return record;
 	}
 
-	CacheIndexEntry MakeIndexEntry(u64 recordOffset, u64 recordSize, const CachedBlock &block) const {
-		CacheIndexEntry entry{};
-		entry.mipsBytes = block.mipsBytes;
-		entry.instructionCount = (u32)block.instructions.size();
-		entry.sourceHash = block.sourceHash;
-		entry.irHash = block.irHash;
-		entry.recordOffset = recordOffset;
-		entry.payloadOffset = recordOffset + 56;
-		entry.recordSize = recordSize;
-		entry.outputState = block.outputState;
-		return entry;
-	}
 
 	void Load() {
 		if (!File::Exists(path_)) {
