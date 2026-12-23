@@ -103,6 +103,20 @@ extern "C" const MIPSComp::AOTModuleDescriptor *ppsspp_aot_get_module_v1() {
 The example's hash and revision are placeholders. PPSSPP will reject the module until
 the hashes, target architecture, Game ID, and exact build revision match.
 
+## First native source-emission slice
+
+`Core/MIPS/AOT/AOTSourceEmitter` converts PPSSPP's already-lowered IR blocks into
+editable C++ functions. The initial strict subset handles common integer-register
+operations, integer comparisons/branches, and guest cycle accounting. It deliberately
+rejects memory, FPU, VFPU, syscall, replacement, debugger, and other IR operations that
+do not yet have a proven standalone native lowering. The entire block is rejected rather
+than emitting a partially correct function. A variant index is included in generated
+function names so different overlays at the same PSP address can coexist.
+
+This emitter is a first compiler component, not yet a complete project exporter: the
+game-memory scanner, block enumeration, module manifest/table generator, target-specific
+build packaging, import UI, and end-to-end game validation remain unfinished.
+
 ## Safety and correctness constraints
 
 - Modules are loaded only from the per-game PPSSPP cache directory, never from a path

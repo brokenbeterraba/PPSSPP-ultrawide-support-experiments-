@@ -4,6 +4,8 @@ list(APPEND CoreExtra
 	MIPS/AOT/AOTJit.cpp
 	MIPS/AOT/AOTJit.h
 	MIPS/AOT/AOTModule.h
+	MIPS/AOT/AOTSourceEmitter.cpp
+	MIPS/AOT/AOTSourceEmitter.h
 	MIPS/IR/IRAnalysis.cpp
 	MIPS/IR/IRAnalysis.h
 	MIPS/IR/IRCompALU.cpp
