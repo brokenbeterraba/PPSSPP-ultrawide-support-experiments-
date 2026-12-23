@@ -239,6 +239,8 @@ protected:
 	IRJitDebugInterface debugInterface_{ *this };
 
 	MIPSState *mips_;
+	bool compileToNative_ = false;
+	u64 persistentCacheOptionsHash_ = 0;
 
 	bool compilerEnabled_ = true;
 	// Set by --jit-profile. The IR interpreter times every block, the native JITs sample the host PC.

@@ -61,6 +61,7 @@ namespace {
 static constexpr char PERSISTENT_IR_CACHE_MAGIC[] = "PPSSIR01";
 static constexpr u32 PERSISTENT_IR_CACHE_VERSION = 1;
 static constexpr u64 PERSISTENT_IR_CACHE_MAX_SIZE = 64 * 1024 * 1024;
+static constexpr size_t PERSISTENT_IR_CACHE_MAX_BLOCKS = 32768;
 static constexpr u32 PERSISTENT_IR_CACHE_MAX_INSTRUCTIONS = 8192;
 static const std::string PERSISTENT_IR_CACHE_BUILD_ID = StringFromFormat("%s %s %s", PPSSPP_GIT_VERSION, __DATE__, __TIME__);
 static_assert(sizeof(IRInst) == 8, "Persistent IR cache serialization expects 64-bit IR instructions");
@@ -217,6 +218,15 @@ public:
 		if (!space || g_breakpoints.HasMemChecks() || !Memory::IsValidRange(address, mipsBytes) ||
 			g_breakpoints.RangeContainsBreakPoint(address, mipsBytes) || mipsBytes < 4 ||
 			(mipsBytes & 3) != 0 || mipsBytes > 0x10000 || !IsPersistentIRBlockSafe(instructions)) {
+			return;
+		}
+
+		if (blocks_.find(address) == blocks_.end() && blocks_.size() >= PERSISTENT_IR_CACHE_MAX_BLOCKS) {
+			if (!limitWarningLogged_) {
+				WARN_LOG(Log::JIT, "Persistent IR cache reached its %u block limit for '%s'; new blocks won't be cached",
+					(unsigned)PERSISTENT_IR_CACHE_MAX_BLOCKS, gameID_.c_str());
+				limitWarningLogged_ = true;
+			}
 			return;
 		}
 
@@ -416,6 +426,11 @@ private:
 				needsRewrite_ = true;
 				continue;
 			}
+			if (blocks_.find(address) == blocks_.end() && blocks_.size() >= PERSISTENT_IR_CACHE_MAX_BLOCKS) {
+				WARN_LOG(Log::JIT, "Persistent IR cache exceeds its block limit for '%s'; trimming remaining records", gameID_.c_str());
+				needsRewrite_ = true;
+				break;
+			}
 			blocks_[address] = std::move(block);
 		}
 	}
@@ -449,10 +464,12 @@ private:
 	std::vector<u32> pending_;
 	bool headerValid_ = false;
 	bool needsRewrite_ = false;
+	bool limitWarningLogged_ = false;
 };
 
 
-IRJit::IRJit(MIPSState *mipsState, bool compileToNative) : frontend_(mipsState->HasDefaultPrefix()), mips_(mipsState) {
+IRJit::IRJit(MIPSState *mipsState, bool compileToNative)
+	: frontend_(mipsState->HasDefaultPrefix()), mips_(mipsState), compileToNative_(compileToNative) {
 	// u32 size = 128 * 1024;
 	InitIR();
 
@@ -511,11 +528,8 @@ IRJit::IRJit(MIPSState *mipsState, bool compileToNative) : frontend_(mipsState->
 	blocks_.SetAddressSpace(mipsState->space);
 	frontend_.SetAddressSpace(mipsState->space);
 
-	// Only the native JIT uses this cache. The IR interpreter and Media Engine stay unchanged.
-	if (compileToNative && !mipsState->IsMediaEngine() && g_Config.bPersistentJitCache &&
-		g_Config.IsGameSpecific() && IsSafePathComponent(g_Config.GetGameID())) {
-		persistentCache_ = std::make_unique<PersistentIRCache>(g_Config.GetGameID(), PersistentIROptionsHash(frontend_.GetOptions()));
-	}
+	// The persistent cache is created lazily in CompileBlock. This also lets users toggle the
+	// per-game option while a game is running without restarting the emulation core.
 }
 
 IRJit::~IRJit() {
@@ -894,6 +908,19 @@ IRJit::CompileResult IRJit::CompileBlock(u32 em_address, std::vector<IRInst> &in
 	// Each phase ends where the next starts, to read the clock as little as possible.
 	const bool timePhases = benchmarking_ || g_Config.iDebugOverlay == (int)DebugOverlay::JIT_STATS;
 	const uint64_t start = timePhases ? 0 : time_now_fast_ticks();
+	const u64 cacheOptionsHash = PersistentIROptionsHash(frontend_.GetOptions());
+	if (persistentCache_ && persistentCacheOptionsHash_ != cacheOptionsHash) {
+		// JIT-affecting settings changed. The old cache flushes with its old header, and a
+		// new cache instance will reject it rather than reusing IR compiled for other options.
+		persistentCache_.reset();
+		persistentCacheOptionsHash_ = 0;
+	}
+	if (!persistentCache_ && compileToNative_ && !mips_->IsMediaEngine() &&
+		g_Config.bPersistentJitCache && g_Config.IsGameSpecific() && IsSafePathComponent(g_Config.GetGameID())) {
+		persistentCache_ = std::make_unique<PersistentIRCache>(g_Config.GetGameID(), cacheOptionsHash);
+		persistentCacheOptionsHash_ = cacheOptionsHash;
+	}
+
 	const u64 cacheContext = frontend_.GetPersistentCacheContext(em_address);
 	const bool cacheAllowed = persistentCache_ && g_Config.bPersistentJitCache && !mipsTracer.tracing_enabled &&
 		!g_breakpoints.HasMemChecks();

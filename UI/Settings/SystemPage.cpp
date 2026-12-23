@@ -260,6 +260,14 @@ void BuildSystemSettings(SettingsPage *page, SystemPageState *state) {
 	page->Setting(&g_Config.bFastMemory).OnChange([](UI::EventParams &e) {
 		OnJitAffectingSetting();
 	});
+	page->Setting(&g_Config.bPersistentJitCache)
+		.EnabledFunc([] {
+			return g_Config.IsGameSpecific() &&
+				System_GetPropertyBool(SYSPROP_CAN_JIT) &&
+				g_Config.iCpuCore == (int)CPUCore::JIT;
+		})
+		.Hint({I18NCat::SYSTEM, "Persistent JIT cache Tip",
+			"Compiles blocks as you play, saves optimized IR for this game, and reuses it on later launches. Uses extra storage. Only applies to the native JIT core."});
 	page->Setting(&g_Config.bIgnoreBadMemAccess);
 	if (System_GetPropertyBool(SYSPROP_ENOUGH_RAM_FOR_FULL_ISO)) {
 		page->Setting(&g_Config.bCacheFullIsoInRam).EnabledFunc([] {
