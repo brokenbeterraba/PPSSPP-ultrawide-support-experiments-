@@ -16,6 +16,7 @@
 // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
 
 #include "Common/Log.h"
+#include "ext/xxhash.h"
 #include "Common/Serialize/Serializer.h"
 #include "Common/Serialize/SerializeFuncs.h"
 #include "Core/Debugger/Breakpoints.h"
@@ -44,10 +45,20 @@ IRFrontend::IRFrontend(bool startDefaultPrefix) {
 	g_breakpoints.ClearSkipFirst();
 }
 
-u32 IRFrontend::GetPersistentCacheContext() const {
-	return (js.startDefaultPrefix ? 1u : 0u) |
+u64 IRFrontend::GetPersistentCacheContext(u32 em_address) const {
+	// The IR frontend carries VFPU prefix and rounding assumptions between blocks.
+	// Include that state and the kernel-mode decision so cached IR is only reused in an identical context.
+	const u32 state[] = {
+		(js.startDefaultPrefix ? 1u : 0u) |
 		(js.hasSetRounding ? 2u : 0u) |
-		(js.lastSetRounding ? 4u : 0u);
+		(js.lastSetRounding ? 4u : 0u) |
+		((u32)js.prefixSFlag << 8) | ((u32)js.prefixTFlag << 16) | ((u32)js.prefixDFlag << 24),
+		js.prefixS,
+		js.prefixT,
+		js.prefixD,
+		Memory::MayRunInKernelMode(em_address) ? 1u : 0u,
+	};
+	return XXH3_64bits(state, sizeof(state));
 }
 
 bool IRFrontend::DoState(PointerWrap &p) {

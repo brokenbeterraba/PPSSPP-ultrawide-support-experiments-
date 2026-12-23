@@ -119,7 +119,7 @@ public:
 		opts = o;
 	}
 	const IROptions &GetOptions() const { return opts; }
-	u32 GetPersistentCacheContext() const;
+	u64 GetPersistentCacheContext(u32 em_address) const;
 	bool LastBlockHadBreakpoints() const { return js.hadBreakpoints; }
 
 	// One lane of a Vec4VfpuDot operand: a reg, maybe negated, or a constant (reg < 0).

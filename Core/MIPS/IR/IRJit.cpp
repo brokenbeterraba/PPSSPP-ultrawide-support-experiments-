@@ -16,6 +16,7 @@
 // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
 
 #include <unordered_map>
+#include <string_view>
 #include "ppsspp_config.h"
 #include <set>
 #include <algorithm>
@@ -182,13 +183,13 @@ public:
 		Flush();
 	}
 
-	bool LoadBlock(u32 address, u32 context, const Memory::AddressSpace *space, u32 *mipsBytes,
+	bool LoadBlock(u32 address, u64 context, const Memory::AddressSpace *space, u32 *mipsBytes,
 		std::vector<IRInst> *instructions) {
 		if (!space || !Memory::IsValidAddress(address) || g_breakpoints.HasMemChecks())
 			return false;
 
-		auto it = blocks_.find(MakeKey(address, context));
-		if (it == blocks_.end())
+		auto it = blocks_.find(address);
+		if (it == blocks_.end() || it->second.context != context)
 			return false;
 
 		CachedBlock &block = it->second;
@@ -209,7 +210,7 @@ public:
 		return true;
 	}
 
-	void StoreBlock(u32 address, u32 context, const Memory::AddressSpace *space, u32 mipsBytes,
+	void StoreBlock(u32 address, u64 context, const Memory::AddressSpace *space, u32 mipsBytes,
 		const std::vector<IRInst> &instructions) {
 		if (!space || g_breakpoints.HasMemChecks() || !Memory::IsValidRange(address, mipsBytes) ||
 			g_breakpoints.RangeContainsBreakPoint(address, mipsBytes) || mipsBytes < 4 ||
@@ -220,12 +221,12 @@ public:
 		const std::string payload = SerializeIRInstructions(instructions);
 		CachedBlock block;
 		block.mipsBytes = mipsBytes;
+		block.context = context;
 		block.sourceHash = XXH3_64bits(space->GetPointerUnchecked(address), mipsBytes);
 		block.instructions = instructions;
 		block.irHash = XXH3_64bits(payload.data(), payload.size());
-		const u64 key = MakeKey(address, context);
-		blocks_[key] = std::move(block);
-		pending_.push_back(key);
+		blocks_[address] = std::move(block);
+		pending_.push_back(address);
 
 		if (pending_.size() >= 32)
 			Flush();
@@ -250,11 +251,11 @@ public:
 			return;
 		}
 
-		for (u64 key : pending_) {
-			auto it = blocks_.find(key);
+		for (u32 address : pending_) {
+			auto it = blocks_.find(address);
 			if (it == blocks_.end())
 				continue;
-			const std::string record = SerializeRecord(key, it->second);
+			const std::string record = SerializeRecord(address, it->second);
 			if (file.GetSize() + record.size() > PERSISTENT_IR_CACHE_MAX_SIZE || !file.WriteBytes(record.data(), record.size())) {
 				file.Close();
 				needsRewrite_ = true;
@@ -274,14 +275,13 @@ public:
 private:
 	struct CachedBlock {
 		u32 mipsBytes = 0;
+		u64 context = 0;
+		u64 context = 0;
 		u64 sourceHash = 0;
 		u64 irHash = 0;
 		std::vector<IRInst> instructions;
 	};
 
-	static u64 MakeKey(u32 address, u32 context) {
-		return ((u64)address << 32) | context;
-	}
 
 	std::string MakeHeader() const {
 		std::string header(PERSISTENT_IR_CACHE_MAGIC, sizeof(PERSISTENT_IR_CACHE_MAGIC) - 1);
@@ -293,14 +293,14 @@ private:
 		return header;
 	}
 
-	std::string SerializeRecord(u64 key, const CachedBlock &block) const {
+	std::string SerializeRecord(u32 address, const CachedBlock &block) const {
 		const std::string payload = SerializeIRInstructions(block.instructions);
 		std::string record;
-		record.reserve(36 + payload.size());
+		record.reserve(40 + payload.size());
 		AppendCacheU32(record, 0x314B4C42);  // "BLK1"
-		AppendCacheU32(record, (u32)(key >> 32));
+		AppendCacheU32(record, address);
 		AppendCacheU32(record, block.mipsBytes);
-		AppendCacheU32(record, (u32)key);
+		AppendCacheU64(record, block.context);
 		AppendCacheU32(record, (u32)block.instructions.size());
 		AppendCacheU64(record, block.sourceHash);
 		AppendCacheU64(record, XXH3_64bits(payload.data(), payload.size()));
@@ -365,12 +365,12 @@ private:
 			u32 recordMagic = 0;
 			u32 address = 0;
 			u32 mipsBytes = 0;
-			u32 context = 0;
+			u64 context = 0;
 			u32 instructionCount = 0;
 			u64 sourceHash = 0;
 			u64 irHash = 0;
 			if (!ReadCacheU32(view, &pos, &recordMagic) || !ReadCacheU32(view, &pos, &address) ||
-				!ReadCacheU32(view, &pos, &mipsBytes) || !ReadCacheU32(view, &pos, &context) ||
+				!ReadCacheU32(view, &pos, &mipsBytes) || !ReadCacheU64(view, &pos, &context) ||
 				!ReadCacheU32(view, &pos, &instructionCount) || !ReadCacheU64(view, &pos, &sourceHash) ||
 				!ReadCacheU64(view, &pos, &irHash) || recordMagic != 0x314B4C42 ||
 				mipsBytes < 4 || mipsBytes > 0x10000 || (mipsBytes & 3) != 0 ||
@@ -394,6 +394,7 @@ private:
 
 			CachedBlock block;
 			block.mipsBytes = mipsBytes;
+			block.context = context;
 			block.sourceHash = sourceHash;
 			block.irHash = irHash;
 			block.instructions.reserve(instructionCount);
@@ -414,14 +415,14 @@ private:
 				needsRewrite_ = true;
 				continue;
 			}
-			blocks_[MakeKey(address, context)] = std::move(block);
+			blocks_[address] = std::move(block);
 		}
 	}
 
 	void RewriteAll() {
 		std::string data = MakeHeader();
-		for (const auto &[key, block] : blocks_) {
-			const std::string record = SerializeRecord(key, block);
+		for (const auto &[address, block] : blocks_) {
+			const std::string record = SerializeRecord(address, block);
 			if (data.size() + record.size() > PERSISTENT_IR_CACHE_MAX_SIZE) {
 				WARN_LOG(Log::JIT, "Persistent IR cache reached its size limit for '%s'", path_.c_str());
 				return;
@@ -443,8 +444,8 @@ private:
 	std::string gameID_;
 	u64 optionsHash_ = 0;
 	Path path_;
-	std::unordered_map<u64, CachedBlock> blocks_;
-	std::vector<u64> pending_;
+	std::unordered_map<u32, CachedBlock> blocks_;
+	std::vector<u32> pending_;
 	bool headerValid_ = false;
 	bool needsRewrite_ = false;
 };
@@ -892,7 +893,7 @@ IRJit::CompileResult IRJit::CompileBlock(u32 em_address, std::vector<IRInst> &in
 	// Each phase ends where the next starts, to read the clock as little as possible.
 	const bool timePhases = benchmarking_ || g_Config.iDebugOverlay == (int)DebugOverlay::JIT_STATS;
 	const uint64_t start = timePhases ? 0 : time_now_fast_ticks();
-	const u32 cacheContext = frontend_.GetPersistentCacheContext();
+	const u64 cacheContext = frontend_.GetPersistentCacheContext(em_address);
 	const bool cacheAllowed = persistentCache_ && g_Config.bPersistentJitCache && !mipsTracer.tracing_enabled &&
 		!g_breakpoints.HasMemChecks();
 	const bool cacheHit = cacheAllowed && persistentCache_->LoadBlock(em_address, cacheContext, mips_->space, &mipsBytes, &instructions);
@@ -921,7 +922,7 @@ IRJit::CompileResult IRJit::CompileBlock(u32 em_address, std::vector<IRInst> &in
 		// Updates stats, also enters the block in the block shadow.
 		blocks_.FinalizeBlock(block_num);
 		FinalizeTargetBlock(block_num);
-		if (!cacheHit && cacheAllowed && frontend_.GetPersistentCacheContext() == cacheContext &&
+		if (!cacheHit && cacheAllowed && frontend_.GetPersistentCacheContext(em_address) == cacheContext &&
 			!frontend_.LastBlockHadBreakpoints()) {
 			persistentCache_->StoreBlock(em_address, cacheContext, mips_->space, mipsBytes, instructions);
 		}
