@@ -6,6 +6,8 @@ on:
     - master
     # For testing.
     - actions
+    # Persistent per-game native JIT cache development.
+    - native-jit-cache
     tags:
       - "v*.*"
     paths-ignore:
