@@ -45,20 +45,41 @@ IRFrontend::IRFrontend(bool startDefaultPrefix) {
 	g_breakpoints.ClearSkipFirst();
 }
 
-u64 IRFrontend::GetPersistentCacheContext(u32 em_address) const {
-	// The IR frontend carries VFPU prefix and rounding assumptions between blocks.
-	// Include that state and the kernel-mode decision so cached IR is only reused in an identical context.
-	const u32 state[] = {
+IRPersistentCacheState IRFrontend::GetPersistentCacheState(u32 em_address) const {
+	IRPersistentCacheState state{};
+	state.flags =
 		(js.startDefaultPrefix ? 1u : 0u) |
 		(js.hasSetRounding ? 2u : 0u) |
 		(js.lastSetRounding ? 4u : 0u) |
-		((u32)js.prefixSFlag << 8) | ((u32)js.prefixTFlag << 16) | ((u32)js.prefixDFlag << 24),
-		js.prefixS,
-		js.prefixT,
-		js.prefixD,
-		Memory::MayRunInKernelMode(em_address) ? 1u : 0u,
-	};
-	return XXH3_64bits(state, sizeof(state));
+		(Memory::MayRunInKernelMode(em_address) ? 8u : 0u) |
+		((u32)js.prefixSFlag << 8) |
+		((u32)js.prefixTFlag << 16) |
+		((u32)js.prefixDFlag << 24);
+
+	// Prefix values are irrelevant when their state is unknown. Zero them rather than
+	// reading potentially uninitialized values from JitState.
+	state.prefixS = (js.prefixSFlag & JitState::PREFIX_KNOWN) ? js.prefixS : 0;
+	state.prefixT = (js.prefixTFlag & JitState::PREFIX_KNOWN) ? js.prefixT : 0;
+	state.prefixD = (js.prefixDFlag & JitState::PREFIX_KNOWN) ? js.prefixD : 0;
+	return state;
+}
+
+void IRFrontend::SetPersistentCacheState(const IRPersistentCacheState &state) {
+	js.startDefaultPrefix = (state.flags & 1u) != 0;
+	js.hasSetRounding = (state.flags & 2u) != 0;
+	js.lastSetRounding = (state.flags & 4u) != 0;
+	js.kernelMode = (state.flags & 8u) != 0;
+	js.prefixSFlag = (JitState::PrefixState)((state.flags >> 8) & 0xFF);
+	js.prefixTFlag = (JitState::PrefixState)((state.flags >> 16) & 0xFF);
+	js.prefixDFlag = (JitState::PrefixState)((state.flags >> 24) & 0xFF);
+	js.prefixS = state.prefixS;
+	js.prefixT = state.prefixT;
+	js.prefixD = state.prefixD;
+}
+
+u64 IRFrontend::GetPersistentCacheContext(u32 em_address) const {
+	const IRPersistentCacheState state = GetPersistentCacheState(em_address);
+	return XXH3_64bits(&state, sizeof(state));
 }
 
 bool IRFrontend::DoState(PointerWrap &p) {

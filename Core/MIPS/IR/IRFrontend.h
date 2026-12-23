@@ -13,6 +13,13 @@ struct AddressSpace;
 
 namespace MIPSComp {
 
+struct IRPersistentCacheState {
+	u32 flags = 0;
+	u32 prefixS = 0;
+	u32 prefixT = 0;
+	u32 prefixD = 0;
+};
+
 class IRFrontend : public MIPSFrontendInterface {
 public:
 	IRFrontend(bool startDefaultPrefix);
@@ -120,6 +127,8 @@ public:
 	}
 	const IROptions &GetOptions() const { return opts; }
 	u64 GetPersistentCacheContext(u32 em_address) const;
+	IRPersistentCacheState GetPersistentCacheState(u32 em_address) const;
+	void SetPersistentCacheState(const IRPersistentCacheState &state);
 	bool LastBlockHadBreakpoints() const { return js.hadBreakpoints; }
 
 	// One lane of a Vec4VfpuDot operand: a reg, maybe negated, or a constant (reg < 0).

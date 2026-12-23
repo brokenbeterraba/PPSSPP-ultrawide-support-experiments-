@@ -245,6 +245,10 @@ protected:
 	MIPSState *mips_;
 	bool compileToNative_ = false;
 	u64 persistentCacheOptionsHash_ = 0;
+	bool persistentCacheStorePending_ = false;
+	u32 persistentCacheStoreAddress_ = 0;
+	u32 persistentCacheStoreMipsBytes_ = 0;
+	u64 persistentCacheStoreContext_ = 0;
 
 	bool compilerEnabled_ = true;
 	// Set by --jit-profile. The IR interpreter times every block, the native JITs sample the host PC.

@@ -58,8 +58,8 @@ namespace MIPSComp {
 
 namespace {
 
-static constexpr char PERSISTENT_IR_CACHE_MAGIC[] = "PPSSIR02";
-static constexpr u32 PERSISTENT_IR_CACHE_VERSION = 2;
+static constexpr char PERSISTENT_IR_CACHE_MAGIC[] = "PPSSIR03";
+static constexpr u32 PERSISTENT_IR_CACHE_VERSION = 3;
 static constexpr u32 PERSISTENT_IR_CACHE_MAX_INSTRUCTIONS = 8192;
 static const std::string PERSISTENT_IR_CACHE_BUILD_ID = StringFromFormat("%s %s %s", PPSSPP_GIT_VERSION, __DATE__, __TIME__);
 static_assert(sizeof(IRInst) == 8, "Persistent IR cache serialization expects 64-bit IR instructions");
@@ -124,6 +124,21 @@ static std::string SerializeIRInstructions(const std::vector<IRInst> &instructio
 		AppendCacheU32(payload, inst.constant);
 	}
 	return payload;
+}
+
+static bool IsPersistentIRCacheStateSafe(const IRPersistentCacheState &state) {
+	const u32 validPrefixFlags = JitState::PREFIX_KNOWN | JitState::PREFIX_DIRTY;
+	const u32 prefixS = (state.flags >> 8) & 0xFF;
+	const u32 prefixT = (state.flags >> 16) & 0xFF;
+	const u32 prefixD = (state.flags >> 24) & 0xFF;
+	const u32 knownBits = 0x0Fu | (0xFFu << 8) | (0xFFu << 16) | (0xFFu << 24);
+	return (state.flags & ~knownBits) == 0 &&
+		(prefixS & ~validPrefixFlags) == 0 &&
+		(prefixT & ~validPrefixFlags) == 0 &&
+		(prefixD & ~validPrefixFlags) == 0 &&
+		((prefixS & JitState::PREFIX_KNOWN) || state.prefixS == 0) &&
+		((prefixT & JitState::PREFIX_KNOWN) || state.prefixT == 0) &&
+		((prefixD & JitState::PREFIX_KNOWN) || state.prefixD == 0);
 }
 
 static bool IsPersistentIRBlockSafe(const std::vector<IRInst> &instructions) {
@@ -197,7 +212,7 @@ public:
 	}
 
 	bool LoadBlock(u32 address, u64 context, const Memory::AddressSpace *space, u32 *mipsBytes,
-		std::vector<IRInst> *instructions) {
+		std::vector<IRInst> *instructions, IRPersistentCacheState *outputState) {
 		if (!space || !Memory::IsValidAddress(address) || g_breakpoints.HasMemChecks())
 			return false;
 
@@ -221,15 +236,17 @@ public:
 
 		*mipsBytes = block.mipsBytes;
 		*instructions = block.instructions;
+		*outputState = block.outputState;
 		++cacheHits_;
 		return true;
 	}
 
 	void StoreBlock(u32 address, u64 context, const Memory::AddressSpace *space, u32 mipsBytes,
-		const std::vector<IRInst> &instructions) {
+		const std::vector<IRInst> &instructions, const IRPersistentCacheState &outputState) {
 		if (!space || g_breakpoints.HasMemChecks() || !Memory::IsValidRange(address, mipsBytes) ||
 			g_breakpoints.RangeContainsBreakPoint(address, mipsBytes) || mipsBytes < 4 ||
-			(mipsBytes & 3) != 0 || mipsBytes > 0x10000 || !IsPersistentIRBlockSafe(instructions)) {
+			(mipsBytes & 3) != 0 || mipsBytes > 0x10000 || !IsPersistentIRBlockSafe(instructions) ||
+			!IsPersistentIRCacheStateSafe(outputState)) {
 			return;
 		}
 
@@ -240,6 +257,7 @@ public:
 		block.sourceHash = XXH3_64bits(space->GetPointerUnchecked(address), mipsBytes);
 		block.instructions = instructions;
 		block.irHash = XXH3_64bits(payload.data(), payload.size());
+		block.outputState = outputState;
 		blocks_[key] = std::move(block);
 		pending_.push_back(key);
 
@@ -294,6 +312,7 @@ private:
 		u32 mipsBytes = 0;
 		u64 sourceHash = 0;
 		u64 irHash = 0;
+		IRPersistentCacheState outputState{};
 		std::vector<IRInst> instructions;
 	};
 
@@ -311,14 +330,18 @@ private:
 	std::string SerializeRecord(const CacheKey &key, const CachedBlock &block) const {
 		const std::string payload = SerializeIRInstructions(block.instructions);
 		std::string record;
-		record.reserve(48 + payload.size());
-		AppendCacheU32(record, 0x324B4C42);  // "BLK2"
+		record.reserve(64 + payload.size());
+		AppendCacheU32(record, 0x334B4C42);  // "BLK3"
 		AppendCacheU32(record, key.address);
 		AppendCacheU32(record, block.mipsBytes);
 		AppendCacheU64(record, key.context);
 		AppendCacheU32(record, (u32)block.instructions.size());
 		AppendCacheU64(record, block.sourceHash);
 		AppendCacheU64(record, XXH3_64bits(payload.data(), payload.size()));
+		AppendCacheU32(record, block.outputState.flags);
+		AppendCacheU32(record, block.outputState.prefixS);
+		AppendCacheU32(record, block.outputState.prefixT);
+		AppendCacheU32(record, block.outputState.prefixD);
 		record.append(payload);
 		AppendCacheU64(record, XXH3_64bits(record.data(), record.size()));
 		return record;
@@ -414,7 +437,7 @@ private:
 				break;
 			}
 
-			std::string recordData(40, '\0');
+			std::string recordData(56, '\0');
 			if (!file.ReadBytes(recordData.data(), recordData.size())) {
 				needsRewrite_ = true;
 				break;
@@ -428,6 +451,7 @@ private:
 			u32 instructionCount = 0;
 			u64 sourceHash = 0;
 			u64 irHash = 0;
+			IRPersistentCacheState outputState{};
 			if (!ReadCacheU32(recordData, &pos, &recordMagic) ||
 				!ReadCacheU32(recordData, &pos, &address) ||
 				!ReadCacheU32(recordData, &pos, &mipsBytes) ||
@@ -435,9 +459,14 @@ private:
 				!ReadCacheU32(recordData, &pos, &instructionCount) ||
 				!ReadCacheU64(recordData, &pos, &sourceHash) ||
 				!ReadCacheU64(recordData, &pos, &irHash) ||
-				recordMagic != 0x324B4C42 || (address & 3) != 0 ||
+				!ReadCacheU32(recordData, &pos, &outputState.flags) ||
+				!ReadCacheU32(recordData, &pos, &outputState.prefixS) ||
+				!ReadCacheU32(recordData, &pos, &outputState.prefixT) ||
+				!ReadCacheU32(recordData, &pos, &outputState.prefixD) ||
+				recordMagic != 0x334B4C42 || (address & 3) != 0 ||
 				mipsBytes < 4 || mipsBytes > 0x10000 || (mipsBytes & 3) != 0 ||
-				instructionCount == 0 || instructionCount > PERSISTENT_IR_CACHE_MAX_INSTRUCTIONS) {
+				instructionCount == 0 || instructionCount > PERSISTENT_IR_CACHE_MAX_INSTRUCTIONS ||
+				!IsPersistentIRCacheStateSafe(outputState)) {
 				needsRewrite_ = true;
 				break;
 			}
@@ -474,6 +503,7 @@ private:
 			block.mipsBytes = mipsBytes;
 			block.sourceHash = sourceHash;
 			block.irHash = irHash;
+			block.outputState = outputState;
 			block.instructions.reserve(instructionCount);
 			size_t irPos = 0;
 			for (u32 i = 0; i < instructionCount; ++i) {
@@ -947,6 +977,13 @@ void IRJit::Compile(u32 em_address) {
 		TimedClearCache();
 		CompileBlock(em_address, instructions, mipsBytes);
 	}
+
+	if (persistentCacheStorePending_ && persistentCache_ && g_Config.bPersistentJitCache &&
+		persistentCacheStoreAddress_ == em_address) {
+		persistentCache_->StoreBlock(persistentCacheStoreAddress_, persistentCacheStoreContext_, mips_->space,
+			persistentCacheStoreMipsBytes_, instructions, frontend_.GetPersistentCacheState(em_address));
+	}
+	persistentCacheStorePending_ = false;
 }
 
 void IRJit::BenchmarkCompile() {
@@ -1043,6 +1080,7 @@ void IRJit::TimedClearCache() {
 
 IRJit::CompileResult IRJit::CompileBlock(u32 em_address, std::vector<IRInst> &instructions, u32 &mipsBytes) {
 	_dbg_assert_(compilerEnabled_);
+	persistentCacheStorePending_ = false;
 
 	JitCompileTimes &times = g_jitCompileTimes;
 	// Each phase ends where the next starts, to read the clock as little as possible.
@@ -1064,9 +1102,14 @@ IRJit::CompileResult IRJit::CompileBlock(u32 em_address, std::vector<IRInst> &in
 	const u64 cacheContext = frontend_.GetPersistentCacheContext(em_address);
 	const bool cacheAllowed = persistentCache_ && g_Config.bPersistentJitCache && !mipsTracer.tracing_enabled &&
 		!g_breakpoints.HasMemChecks();
-	const bool cacheHit = cacheAllowed && persistentCache_->LoadBlock(em_address, cacheContext, mips_->space, &mipsBytes, &instructions);
-	if (!cacheHit)
+	IRPersistentCacheState cachedOutputState{};
+	const bool cacheHit = cacheAllowed && persistentCache_->LoadBlock(em_address, cacheContext, mips_->space,
+		&mipsBytes, &instructions, &cachedOutputState);
+	if (cacheHit) {
+		frontend_.SetPersistentCacheState(cachedOutputState);
+	} else {
 		frontend_.DoJit(em_address, instructions, mipsBytes, timePhases);
+	}
 	_dbg_assert_(!instructions.empty());
 	times.mipsInstructions += mipsBytes / 4;
 	times.irInstructions += instructions.size();
@@ -1092,7 +1135,10 @@ IRJit::CompileResult IRJit::CompileBlock(u32 em_address, std::vector<IRInst> &in
 		FinalizeTargetBlock(block_num);
 		if (!cacheHit && cacheAllowed && frontend_.GetPersistentCacheContext(em_address) == cacheContext &&
 			!frontend_.LastBlockHadBreakpoints()) {
-			persistentCache_->StoreBlock(em_address, cacheContext, mips_->space, mipsBytes, instructions);
+			persistentCacheStorePending_ = true;
+			persistentCacheStoreAddress_ = em_address;
+			persistentCacheStoreContext_ = cacheContext;
+			persistentCacheStoreMipsBytes_ = mipsBytes;
 		}
 	}
 	const uint64_t end = time_now_fast_ticks();
