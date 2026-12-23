@@ -184,6 +184,10 @@ public:
 
 	~PersistentIRCache() {
 		Flush();
+		if (cacheLookups_ > 0) {
+			INFO_LOG(Log::JIT, "Persistent IR cache for %s: %llu hits / %llu block lookups (%zu blocks kept)",
+				gameID_.c_str(), (unsigned long long)cacheHits_, (unsigned long long)cacheLookups_, blocks_.size());
+		}
 	}
 
 	bool LoadBlock(u32 address, u64 context, const Memory::AddressSpace *space, u32 *mipsBytes,
@@ -191,6 +195,7 @@ public:
 		if (!space || !Memory::IsValidAddress(address) || g_breakpoints.HasMemChecks())
 			return false;
 
+		++cacheLookups_;
 		auto it = blocks_.find(address);
 		if (it == blocks_.end() || it->second.context != context)
 			return false;
@@ -211,6 +216,7 @@ public:
 
 		*mipsBytes = block.mipsBytes;
 		*instructions = block.instructions;
+		++cacheHits_;
 		return true;
 	}
 
@@ -492,6 +498,8 @@ private:
 	std::unordered_map<u32, CachedBlock> blocks_;
 	std::vector<u32> pending_;
 	u64 cachedBytes_ = 0;
+	u64 cacheLookups_ = 0;
+	u64 cacheHits_ = 0;
 	bool headerValid_ = false;
 	bool needsRewrite_ = false;
 	bool limitWarningLogged_ = false;
