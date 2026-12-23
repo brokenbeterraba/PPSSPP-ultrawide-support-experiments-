@@ -2,17 +2,21 @@ name: Generate PPSSPP automatic screen-aspect source patch
 
 on:
   push:
+    branches: [main, experiments/buildbot-2.0.1-162-auto-screen-aspect]
+    paths:
+      - "screen_aspect_ratio_port.py"
+      - ".github/workflows/publish-ultrawide-source.yml"
+  pull_request:
     branches: [main]
     paths:
       - "screen_aspect_ratio_port.py"
       - ".github/workflows/publish-ultrawide-source.yml"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   publish:
-    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout the port script from the successful build
@@ -25,7 +29,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: hrydgard/ppsspp
-          ref: 135de238777ca3f5dc7019d9a2571bfde22e6d4d
+          ref: ee224a78aaec4f103eb1fc0cc41f6273b3336f10
           fetch-depth: 0
           path: ppsspp
 
