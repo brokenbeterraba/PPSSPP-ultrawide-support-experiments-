@@ -70,7 +70,7 @@ bool EmitInstruction(std::ostringstream &out, const IRInst &inst, const IRInst *
 		return true;
 	case IROp::XorConst: immediate("^"); return true;
 	case IROp::Neg:
-		out << "\t" << d << " = (u32)(-(s32)" << a << ");\n";
+		out << "\t" << d << " = 0u - " << a << ";\n";
 		return true;
 	case IROp::Not:
 		out << "\t" << d << " = ~" << a << ";\n";
@@ -183,8 +183,7 @@ AOTSourceEmitResult EmitAOTBlockSource(u32 guestAddress, u32 variantIndex, const
 	body << "\tu32 guestCycles = 0;\n";
 
 	const IROp terminal = instructions.back().op;
-	const bool hasTerminalExit = terminal == IROp::ExitToConst || terminal == IROp::ExitToReg ||
-		(terminal >= IROp::OptExitToConstIfEqElse && terminal <= IROp::OptExitToConstIfLeZElse);
+	const bool hasTerminalExit = terminal == IROp::ExitToConst || terminal == IROp::ExitToReg;
 	if (!hasTerminalExit) {
 		result.reason = "block does not end with a supported unconditional exit";
 		return result;
@@ -207,6 +206,11 @@ AOTSourceEmitResult EmitAOTBlockSource(u32 guestAddress, u32 variantIndex, const
 				result.reason = "control-flow exit appears before guest cycle accounting";
 				return result;
 			}
+		}
+		const bool optimizedExit = inst.op >= IROp::OptExitToConstIfEqElse && inst.op <= IROp::OptExitToConstIfLeZElse;
+		if (optimizedExit && (!next || next->op != IROp::ExitToConst)) {
+			result.reason = "optimized conditional exit is not followed by ExitToConst";
+			return result;
 		}
 		std::string reason;
 		if (!EmitInstruction(body, inst, next, &result.guestCycles, &reason)) {
