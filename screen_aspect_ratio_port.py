@@ -125,7 +125,7 @@ replace("UI/Settings/GraphicsPage.cpp",
 replace("UI/Settings/GraphicsPage.cpp",
     '\tpage->Header("Latency");',
     '\tpage->Header("Render distance");\n'
-    '\tpage->Setting(&g_Config.fRenderDistance).LiveUpdate().Hint({I18NCat::GRAPHICS, "RenderDistance Tip", "Scales the generic perspective far clipping plane. 1.0x preserves the game's original range; games may still hide objects themselves."});\n'
+    '\tpage->Setting(&g_Config.fRenderDistance).LiveUpdate().Hint({I18NCat::GRAPHICS, "RenderDistance Tip", "Scales the generic perspective far clipping plane. 1.0x preserves the game\'s original range; games may still hide objects themselves."});\n'
     '\n'
     '\tpage->Header("Latency");')
 
