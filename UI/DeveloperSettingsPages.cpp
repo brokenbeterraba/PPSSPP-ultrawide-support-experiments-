@@ -34,6 +34,7 @@
 #include "Core/MIPS/MIPSTracer.h"
 #include "Core/ELF/ParamSFO.h"
 #include "Core/Config.h"
+#include "Core/MIPS/AOT/AOTJit.h"
 #include "Core/HLE/HLE.h"
 #include "Core/Core.h"
 #include "Core/System.h"
@@ -143,6 +144,7 @@ static void BuildGeneralPage(SettingsPage *page) {
 	page->Header({ I18NCat::SYSTEM, "CPU Core" });
 
 	bool canUseJit = System_GetPropertyBool(SYSPROP_CAN_JIT);
+	bool canUseAOT = MIPSComp::AOTJitSupported();
 	// iOS can now use JIT on all modes, apparently.
 	// The bool may come in handy for future non-jit platforms though (UWP XB1?)
 	// In iOS App Store builds, we disable the JIT.
@@ -150,13 +152,15 @@ static void BuildGeneralPage(SettingsPage *page) {
 	page->Setting(&g_Config.iCpuCore).OnChange([](UI::EventParams &e) {
 		OnJitAffectingSetting(e);
 		g_Config.NotifyUpdatedCpuCore();
-	}).Setup([canUseJit](View *view) {
+	}).Setup([canUseJit, canUseAOT](View *view) {
 		PopupMultiChoice *core = static_cast<PopupMultiChoice *>(view);
 		if (!canUseJit) {
 			core->HideChoice(1);
 		}
 		// Every native JIT is IR-based, so "JIT using IR" is the same as "JIT".
 		core->HideChoice(3);
+		if (!canUseAOT)
+			core->HideChoice(4);
 	});
 
 	// Only the interpreter raises these, but don't hide it behind the CPU core choice - it'd just

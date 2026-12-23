@@ -53,6 +53,7 @@
 #include "Core/Config.h"
 #include "Core/ConfigSettings.h"
 #include "Core/ConfigValues.h"
+#include "Core/MIPS/AOT/AOTJit.h"
 #include "Core/KeyMap.h"
 #include "Core/Reporting.h"
 #include "Core/HLE/sceDisplay.h"
@@ -588,7 +589,7 @@ static constexpr ConfigSetting achievementSettings[] = {
 
 static constexpr const char *iOTimingMethodNames[] = { "Fast (lag on slow storage)", "Host (bugs, less lag)", "Simulate UMD delays", "Simulate UMD slow reading speed" };
 
-static constexpr const char *cPUCoreNames[] = { "Interpreter", "Dynarec/JIT (recommended)", "IR Interpreter", "JIT using IR" };
+static constexpr const char *cPUCoreNames[] = { "Interpreter", "Dynarec/JIT (recommended)", "IR Interpreter", "JIT using IR", "Static AOT (experimental)" };
 
 static constexpr ConfigSetting cpuSettings[] = {
 	ConfigSetting("CPUCore", SETTING(g_Config, iCpuCore), &DefaultCpuCore, CfgFlag::PER_GAME | CfgFlag::REPORT)
@@ -2189,6 +2190,11 @@ void Config::PostLoadCleanup() {
 	jitForcedOff = DefaultCpuCore() != (int)CPUCore::JIT && (g_Config.iCpuCore == (int)CPUCore::JIT || g_Config.iCpuCore == (int)CPUCore::JIT_IR);
 	if (jitForcedOff) {
 		iCpuCore = (int)CPUCore::IR_INTERPRETER;
+	}
+
+	if (iCpuCore == (int)CPUCore::AOT && !MIPSComp::AOTJitSupported()) {
+		WARN_LOG(Log::Config, "Static AOT CPU core is unavailable on this platform; using the default core");
+		iCpuCore = DefaultCpuCore();
 	}
 
 	// This caps the aniso level exponent to 4 (so 16x.). No hardware supports more anyway.

@@ -96,6 +96,7 @@ enum class CPUCore {
 	JIT = 1,
 	IR_INTERPRETER = 2,
 	JIT_IR = 3,
+	AOT = 4,
 };
 
 enum class AdhocServerRelayMode {

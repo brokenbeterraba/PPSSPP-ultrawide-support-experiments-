@@ -39,6 +39,7 @@
 #include "Core/MIPS/MIPSDebugInterface.h"
 #include "Core/MIPS/MIPSVFPUUtils.h"
 #include "Core/MIPS/IR/IRJit.h"
+#include "Core/MIPS/AOT/AOTJit.h"
 #include "Core/Reporting.h"
 #include "Core/Core.h"
 #include "Core/System.h"
@@ -348,6 +349,8 @@ void MIPSState::Init() {
 		jit = MIPSComp::CreateNativeJit(this);
 	} else if (PSP_CoreParameter().cpuCore == CPUCore::IR_INTERPRETER) {
 		jit = new MIPSComp::IRInterpreterJit(this);
+	} else if (PSP_CoreParameter().cpuCore == CPUCore::AOT) {
+		jit = MIPSComp::CreateAOTJit(this);
 	} else {
 		jit = nullptr;
 	}
@@ -420,6 +423,11 @@ void MIPSState::UpdateCore(CPUCore desired) {
 	case CPUCore::IR_INTERPRETER:
 		INFO_LOG(Log::CPU, "Switching to IR interpreter");
 		newjit = new MIPSComp::IRInterpreterJit(this);
+		break;
+
+	case CPUCore::AOT:
+		INFO_LOG(Log::CPU, "Switching to static AOT backend");
+		newjit = MIPSComp::CreateAOTJit(this);
 		break;
 
 	case CPUCore::INTERPRETER:
@@ -524,6 +532,7 @@ int MIPSState::RunLoopUntil(u64 globalTicks) {
 	case CPUCore::JIT:
 	case CPUCore::JIT_IR:
 	case CPUCore::IR_INTERPRETER:
+	case CPUCore::AOT:
 		while (inDelaySlot) {
 			// We must get out of the delay slot before going into jit.
 			// This normally should never take more than one step...
