@@ -122,6 +122,8 @@ struct RuntimeBlock {
 	std::string name;
 	bool checked = false;
 	bool sourceMatches = false;
+	bool hooksChecked = false;
+	bool hasReplacementHook = false;
 };
 
 class AOTJit final : public JitInterface {
@@ -173,8 +175,10 @@ public:
 		for (RuntimeBlock &block : blocks_) {
 			const u64 blockStart = block.record.guestAddress;
 			const u64 blockEnd = blockStart + block.record.guestSize;
-			if (start < blockEnd && blockStart < end)
+			if (start < blockEnd && blockStart < end) {
 				block.checked = false;
+				block.hooksChecked = false;
+			}
 		}
 	}
 
@@ -191,8 +195,10 @@ public:
 					break;
 				}
 			}
-			if (!preserved)
+			if (!preserved) {
 				block.checked = false;
+				block.hooksChecked = false;
+			}
 		}
 	}
 
@@ -290,8 +296,10 @@ private:
 	};
 
 	void InvalidateAll() {
-		for (RuntimeBlock &block : blocks_)
+		for (RuntimeBlock &block : blocks_) {
 			block.checked = false;
+			block.hooksChecked = false;
+		}
 	}
 
 	const RuntimeBlock *FindBlock(u32 address) const {
@@ -309,13 +317,22 @@ private:
 		return const_cast<RuntimeBlock *>(static_cast<const AOTJit *>(this)->FindBlock(address));
 	}
 
-	bool HasReplacementHook(const RuntimeBlock &block) const {
-		const u32 end = block.record.guestAddress + block.record.guestSize;
-		for (u32 address = block.record.guestAddress; address < end; address += 4) {
-			if (Replacement_IsHooked(address))
-				return true;
+	bool HasReplacementHook(RuntimeBlock &block) {
+		// Replacement installation/removal queues an I-cache invalidation at the hook
+		// address. Cache the scan so a large native block does not walk every instruction
+		// on every dispatch; the invalidation path resets this result before the next run.
+		if (!block.hooksChecked) {
+			block.hooksChecked = true;
+			block.hasReplacementHook = false;
+			const u32 end = block.record.guestAddress + block.record.guestSize;
+			for (u32 address = block.record.guestAddress; address < end; address += 4) {
+				if (Replacement_IsHooked(address)) {
+					block.hasReplacementHook = true;
+					break;
+				}
+			}
 		}
-		return false;
+		return block.hasReplacementHook;
 	}
 
 	bool ValidateBlock(RuntimeBlock &block) {
