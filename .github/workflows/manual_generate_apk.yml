@@ -47,7 +47,7 @@ jobs:
 
           TAG=""
           while IFS= read -r candidate; do
-            if [[ "$candidate" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+            if [[ "$candidate" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
               TAG="$candidate"
               break
             fi
@@ -135,7 +135,7 @@ jobs:
 
           echo "Compilando variante: $VARIANT"
 
-          ./gradlew --no-daemon \
+          ./gradlew --no-daemon --parallel --build-cache \
             "assemble${VARIANT}" \
             --stacktrace
 
