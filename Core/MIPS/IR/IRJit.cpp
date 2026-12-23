@@ -432,7 +432,7 @@ private:
 		headerValid_ = true;
 		while (file.Tell() < fileSize) {
 			const u64 remaining = fileSize - file.Tell();
-			if (remaining < 40) {
+			if (remaining < 56) {
 				needsRewrite_ = true;
 				break;
 			}
