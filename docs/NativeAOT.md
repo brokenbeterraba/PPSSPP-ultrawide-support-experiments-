@@ -67,6 +67,7 @@ game implementation:
 
 ```cpp
 #include "Core/MIPS/AOT/AOTModule.h"
+#include "Core/MIPS/MIPS.h"
 
 static s32 AddTwo(MIPSState *mips, const MIPSComp::AOTHostAPI *, u32 *nextPC) {
     mips->r[2] = mips->r[4] + mips->r[5];

@@ -10,9 +10,7 @@
 
 #pragma once
 
-#include "Common/CommonTypes.h"
-
-class MIPSState;
+#include "Core/MIPS/MIPS.h"
 
 namespace MIPSComp {
 

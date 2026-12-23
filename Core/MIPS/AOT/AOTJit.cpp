@@ -33,6 +33,7 @@
 #include "Core/MIPS/Interpreter.h"
 #include "Core/MIPS/MIPS.h"
 #include "Core/MIPS/JitCommon/JitCommon.h"
+#include "Core/MIPS/JitCommon/JitBlockCache.h"
 #include "Core/HLE/ReplaceTables.h"
 #include "Core/Reporting.h"
 #include "Core/Util/PathUtil.h"
@@ -143,6 +144,7 @@ public:
 	void GetStats(JitStats *stats) const override {
 		if (!stats)
 			return;
+		*stats = {};
 		stats->numBlocks = (int)blocks_.size();
 		stats->numValidBlocks = 0;
 		for (const RuntimeBlock &block : blocks_) {
@@ -317,7 +319,7 @@ private:
 	bool ValidateBlock(RuntimeBlock &block) {
 		if (!block.checked) {
 			block.checked = true;
-			block.sourceMatches = mips_->space->IsValidRange(block.record.guestAddress, block.record.guestSize) &&
+			block.sourceMatches = Memory::IsValidRange(block.record.guestAddress, block.record.guestSize) &&
 				HashGuestCode(*mips_->space, block.record.guestAddress, block.record.guestSize) == block.record.sourceHash;
 			if (!block.sourceMatches) {
 				WARN_LOG(Log::JIT, "AOT: guest code hash mismatch at %08x (%s); using interpreter",
