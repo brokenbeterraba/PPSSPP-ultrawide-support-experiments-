@@ -146,13 +146,39 @@ static bool IsPersistentIRCacheStateSafe(const IRPersistentCacheState &state) {
 		((prefixD & JitState::PREFIX_KNOWN) || state.prefixD == 0);
 }
 
+static bool IsPersistentIRRegisterSafe(char type, IRReg reg) {
+	// Register operands are encoded in one byte. 255 is the IR invalid-register
+	// sentinel and must never be passed to a native backend as a real operand.
+	switch (type) {
+	case 'G':
+	case 'F':
+	case 'M':
+	case 'T':
+	case 'V':
+	case '2':
+		return reg != IRREG_INVALID;
+	default:
+		// Constants, immediates, VFPU modes, shuffle masks, and replacement IDs
+		// are stored in these fields too, but are not IR register references.
+		return true;
+	}
+}
+
 static bool IsPersistentIRBlockSafe(const std::vector<IRInst> &instructions) {
 	if (instructions.empty() || instructions.size() > PERSISTENT_IR_CACHE_MAX_INSTRUCTIONS)
 		return false;
 	for (const IRInst &inst : instructions) {
 		const u8 op = (u8)inst.op;
-		if (metaIndex[op] == nullptr || inst.op == IROp::Bad ||
+		const IRMeta *meta = metaIndex[op];
+		if (meta == nullptr || inst.op == IROp::Bad ||
 			inst.op == IROp::CallReplacement || inst.op == IROp::LogIRBlock) {
+			return false;
+		}
+		// IRMeta describes which encoded fields are actual registers. Check all
+		// operands before either persisting or compiling a block read from disk.
+		if (!IsPersistentIRRegisterSafe(meta->types[0], inst.dest) ||
+			!IsPersistentIRRegisterSafe(meta->types[1], inst.src1) ||
+			!IsPersistentIRRegisterSafe(meta->types[2], inst.src2)) {
 			return false;
 		}
 	}

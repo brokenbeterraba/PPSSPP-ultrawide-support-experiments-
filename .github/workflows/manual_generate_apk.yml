@@ -114,6 +114,7 @@ jobs:
           grep -q 'XXH3_64bits(recordData.data(), recordData.size())' Core/MIPS/IR/IRJit.cpp
           grep -q 'CacheKeyHash' Core/MIPS/IR/IRJit.cpp
           grep -q 'CacheIndexEntry' Core/MIPS/IR/IRJit.cpp
+          grep -q 'IsPersistentIRRegisterSafe' Core/MIPS/IR/IRJit.cpp
           grep -q 'std::string(PPSSPP_GIT_VERSION) != "unknown"' Core/MIPS/IR/IRJit.cpp
           grep -q 'StringFromFormat("%s", PPSSPP_GIT_VERSION)' Core/MIPS/IR/IRJit.cpp
           grep -q 'PPSSPP_GIT_VERSION, __DATE__, __TIME__' Core/MIPS/IR/IRJit.cpp
