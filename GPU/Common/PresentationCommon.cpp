@@ -43,6 +43,7 @@
 #include "GPU/Common/PostShader.h"
 #include "GPU/Common/PresentationCommon.h"
 #include "GPU/GPUState.h"
+#include "GPU/GPUState.h"
 #include "Common/GPU/ShaderTranslation.h"
 
 struct Vertex {
@@ -128,7 +129,22 @@ void CalculateDisplayOutputRect(const DisplayLayoutConfig &config, FRect *rc, fl
 
 	bool rotated = rotation == ROTATION_LOCKED_VERTICAL || rotation == ROTATION_LOCKED_VERTICAL180;
 
-	bool stretch = config.bDisplayStretch && !config.bDisplayIntegerScale;
+	const bool screenAspectEnabled = g_Config.bScreenAspectEnabled;
+	const bool automaticAspect = screenAspectEnabled && g_Config.iScreenAspectMode == 0;
+	bool stretch = (config.bDisplayStretch || screenAspectEnabled) && (!config.bDisplayIntegerScale || screenAspectEnabled);
+	if (automaticAspect) {
+		// A display rotation or resolution change affects the shared projection matrix too.
+		static int lastDisplayWidth = -1;
+		static int lastDisplayHeight = -1;
+		static int lastDeviceOrientation = -1;
+		const int deviceOrientation = (int)g_display.GetDeviceOrientation();
+		if (lastDisplayWidth != g_display.pixel_xres || lastDisplayHeight != g_display.pixel_yres || lastDeviceOrientation != deviceOrientation) {
+			gstate_c.Dirty(DIRTY_PROJMATRIX | DIRTY_VIEW_PROJ_MATRIX | DIRTY_WORLD_VIEW_PROJ_MATRIX | DIRTY_CULL_MATRIX);
+			lastDisplayWidth = g_display.pixel_xres;
+			lastDisplayHeight = g_display.pixel_yres;
+			lastDeviceOrientation = deviceOrientation;
+		}
+	}
 
 	float offsetX = config.fDisplayOffsetX;
 	float offsetY = config.fDisplayOffsetY;
@@ -152,9 +168,13 @@ void CalculateDisplayOutputRect(const DisplayLayoutConfig &config, FRect *rc, fl
 	float frameRatio = frame.w / frame.h;
 
 	if (stretch) {
-		// Automatically set aspect ratio to match the display, IF the rotation matches the output display ratio! Otherwise, just
-		// ignore it because actually stretching will just look silly.
-		if (rotated == (outputOrientation == DeviceOrientation::Portrait)) {
+		if (screenAspectEnabled) {
+			if (g_Config.iScreenAspectMode == 0) {
+				origRatio = frameRatio;
+			} else {
+				origRatio *= g_Config.fScreenAspectRatio;
+			}
+		} else if (rotated == (outputOrientation == DeviceOrientation::Portrait)) {
 			origRatio = frameRatio;
 		} else {
 			origRatio *= aspectRatioAdjust;
