@@ -1103,7 +1103,9 @@ static constexpr ConfigSetting graphicsSettings[] = {
 	ConfigSetting("UberShaderVertex", SETTING(g_Config, bUberShaderVertex), true, CfgFlag::DEFAULT)
 		.Label(I18NCat::DEVELOPER, "Vertex"),
 
-	ConfigSetting("DisplayRefreshRate", SETTING(g_Config, iDisplayRefreshRate), 60, CfgFlag::PER_GAME | CfgFlag::REPORT)
+	ConfigSetting("DisplayRefreshRate", SETTING(g_Config, iDisplayRefreshRate), 60, CfgFlag::PER_GAME)
+		.Label(I18NCat::DEVELOPER, "Display refresh rate").Range(60, 1000).Units("Hz"),
+	ConfigSetting("FPSLimit", SETTING(g_Config, iFPSLimit), 60, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "FPS limit").Range(0, 1000, 1).Units("FPS").ZeroLabel("Unlimited"),
 };
 
