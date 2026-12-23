@@ -34,6 +34,25 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
+      - name: Apply graphics experiments to PPSSPP source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 screen_aspect_ratio_port.py
+          git diff --check
+
+          # Fail before Gradle if any requested feature was not actually applied.
+          grep -q 'bScreenAspectEnabled' Core/Config.h
+          grep -q 'fRenderDistance' Core/Config.h
+          grep -q 'Automatic screen aspect ratio' Core/Config.cpp
+          grep -q 'FPS limit' Core/Config.cpp
+          grep -q 'Render distance' Core/Config.cpp
+          grep -q 'ZeroLabel("Unlimited")' Core/Config.cpp
+          grep -q 'adjustDistance' GPU/GPUState.cpp
+          grep -q 'automaticAspect' GPU/GPUState.cpp
+          echo "All three graphics experiments are present in the source to be compiled."
+          git diff --stat
+
       - name: Prepare official version base
         shell: bash
         run: |
@@ -85,6 +104,16 @@ jobs:
           java-version: '17'
           cache: gradle
 
+      # Preserve CMake/NDK intermediates between runs. This is the largest
+      # repeat-build cost; Gradle's own dependency cache is handled above.
+      - name: Cache Android native build intermediates
+        uses: actions/cache@v4
+        with:
+          path: android/.cxx
+          key: ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'LegacyOptimized' }}-${{ hashFiles('android/build.gradle*', 'android/*.gradle*', 'build.gradle*', 'settings.gradle*', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'LegacyOptimized' }}-
+
       - name: Validate Android version
         shell: bash
         run: |
@@ -116,7 +145,7 @@ jobs:
 
           echo "Compilando variante: $VARIANT"
 
-          ./gradlew --no-daemon \
+          ./gradlew --no-daemon --parallel --build-cache \
             "assemble${VARIANT}" \
             --stacktrace
 
