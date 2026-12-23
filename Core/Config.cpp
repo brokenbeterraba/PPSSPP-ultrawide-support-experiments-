@@ -297,9 +297,9 @@ static void OnGPUConfigChanged() {
 }
 
 static void OnProjectionSettingsChanged() {
-\tgstate_c.Dirty(DIRTY_PROJMATRIX | DIRTY_VIEW_PROJ_MATRIX | DIRTY_WORLD_VIEW_PROJ_MATRIX | DIRTY_CULL_MATRIX);
-\tSystem_PostUIMessage(UIMessage::GPU_RENDER_RESIZED);
-\tSystem_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
+	gstate_c.Dirty(DIRTY_PROJMATRIX | DIRTY_VIEW_PROJ_MATRIX | DIRTY_WORLD_VIEW_PROJ_MATRIX | DIRTY_CULL_MATRIX);
+	System_PostUIMessage(UIMessage::GPU_RENDER_RESIZED);
+	System_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
 }
 
 static void OnFullscreenChanged() {
@@ -977,13 +977,13 @@ static constexpr ConfigSetting graphicsSettings[] = {
 		.Label(I18NCat::GRAPHICS, "Mirror camera image"),
 	ConfigSetting("AndroidFramerateMode", SETTING(g_Config, iDisplayFramerateMode), 1, CfgFlag::DEFAULT)
 		.Label(I18NCat::GRAPHICS, "Framerate mode").Choices(androidFramerateModeNames),
-ConfigSetting("ScreenAspectEnabled", SETTING(g_Config, bScreenAspectEnabled), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
+	ConfigSetting("ScreenAspectEnabled", SETTING(g_Config, bScreenAspectEnabled), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Screen aspect").OnChanged(&OnProjectionSettingsChanged),
-ConfigSetting("ScreenAspectMode", SETTING(g_Config, iScreenAspectMode), 0, CfgFlag::PER_GAME | CfgFlag::REPORT)
+	ConfigSetting("ScreenAspectMode", SETTING(g_Config, iScreenAspectMode), 0, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Screen aspect mode").Choices(screenAspectModeNames).OnChanged(&OnProjectionSettingsChanged),
-ConfigSetting("ScreenAspectRatio", SETTING(g_Config, fScreenAspectRatio), 1.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+	ConfigSetting("ScreenAspectRatio", SETTING(g_Config, fScreenAspectRatio), 1.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Custom screen aspect ratio").Range(0.5f, 2.0f, 0.05f).Units("x").OnChanged(&OnProjectionSettingsChanged),
-ConfigSetting("RenderDistance", SETTING(g_Config, fRenderDistance), 1.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+	ConfigSetting("RenderDistance", SETTING(g_Config, fRenderDistance), 1.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Render distance").Range(0.1f, 5.0f, 0.05f).Units("x").OnChanged(&OnProjectionSettingsChanged),
 	ConfigSetting("VendorBugChecksEnabled", SETTING(g_Config, bVendorBugChecksEnabled), true, CfgFlag::DONT_SAVE)
 		.Label(I18NCat::DEVELOPER, "Enable driver bug workarounds"),
