@@ -361,7 +361,7 @@ private:
 				// Keep single-step, memory-watchpoint, register-watchpoint and breakpoint
 				// behavior correct by routing those sessions through the interpreter.
 				if (g_breakpoints.HasMemChecks() || g_breakpoints.HasRegBreakpoints() ||
-					g_breakpoints.RangeContainsBreakPoint(block.record.guestAddress, block.record.guestSize))
+					g_breakpoints.RangeContainsBreakPoint(mips_->pc, block.record.guestSize))
 					continue;
 				if (HasReplacementHook(block) || !ValidateBlock(block))
 					continue;
