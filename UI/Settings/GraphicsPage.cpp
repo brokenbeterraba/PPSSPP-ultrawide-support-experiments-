@@ -268,12 +268,12 @@ void BuildGraphicsSettings(SettingsPage *page) {
 		host->PageScreenManager()->push(new DisplayLayoutScreen(host->PageGamePath()));
 	});
 
-page->Header("Screen aspect");
-page->Setting(&g_Config.bScreenAspectEnabled).Hint("Expands perspective game views to use the available screen area without stretching the final image.");
-page->Setting(&g_Config.iScreenAspectMode).Enabled(&g_Config.bScreenAspectEnabled);
-page->Setting(&g_Config.fScreenAspectRatio).EnabledFunc([] { return g_Config.bScreenAspectEnabled && g_Config.iScreenAspectMode == 1; });
-page->Header("Render distance");
-page->Setting(&g_Config.fRenderDistance).Hint("Scales the far clipping plane of perspective projections. Games may still apply their own object-distance limits.");
+	page->Header("Screen aspect");
+	page->Setting(&g_Config.bScreenAspectEnabled).Hint("Expands perspective game views to use the available screen area without stretching the final image.");
+	page->Setting(&g_Config.iScreenAspectMode).Enabled(&g_Config.bScreenAspectEnabled);
+	page->Setting(&g_Config.fScreenAspectRatio).EnabledFunc([] { return g_Config.bScreenAspectEnabled && g_Config.iScreenAspectMode == 1; });
+	page->Header("Render distance");
+	page->Setting(&g_Config.fRenderDistance).Hint("Scales the far clipping plane of perspective projections. Games may still apply their own object-distance limits.");
 
 	// Fullscreen mode
 	if (deviceType != DEVICE_TYPE_VR) {
@@ -325,7 +325,7 @@ page->Setting(&g_Config.fRenderDistance).Hint("Scales the far clipping plane of 
 		page->Setting(&g_Config.iAnalogAltSpeedPercent);
 	}
 	page->Setting(&g_Config.iLimitFrameRateTo30).Hint({I18NCat::GRAPHICS, "LimitFrameRateTo30 Tip", "Some games run better if limited to 30 fps. Auto is recommended, Always can cause problems in some games."});
-page->Setting(&g_Config.iDisplayRefreshRate).Hint({I18NCat::GRAPHICS, "DisplayRefreshRate Tip", "Set 1-1000 FPS, or choose Unlimited to remove host-side frame pacing. The PSP timing base remains 60 Hz when unlimited."});
+	page->Setting(&g_Config.iDisplayRefreshRate).Hint({I18NCat::GRAPHICS, "DisplayRefreshRate Tip", "Set 1-1000 FPS, or choose Unlimited to remove host-side frame pacing. The PSP timing base remains 60 Hz when unlimited."});
 
 	page->Header();
 	page->Link({I18NCat::GRAPHICS, "Speed Hacks"}, I18NCat::GRAPHICS, &BuildSpeedHacksPage).Hint({I18NCat::GRAPHICS, "SpeedHacksHint", "These settings can cause rendering errors"});
