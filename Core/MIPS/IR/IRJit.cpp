@@ -231,6 +231,7 @@ public:
 			return false;
 		}
 
+		block.lastUsed = ++accessCounter_;
 		*mipsBytes = block.mipsBytes;
 		*instructions = block.instructions;
 		++cacheHits_;
@@ -246,27 +247,17 @@ public:
 		}
 
 		const CacheKey key{ address, context };
-		auto existing = blocks_.find(key);
-		if (existing == blocks_.end() && blocks_.size() >= PERSISTENT_IR_CACHE_MAX_BLOCKS) {
-			if (!limitWarningLogged_) {
-				WARN_LOG(Log::JIT, "Persistent IR cache reached its %u block limit for '%s'; new blocks won't be cached",
-					(unsigned)PERSISTENT_IR_CACHE_MAX_BLOCKS, gameID_.c_str());
-				limitWarningLogged_ = true;
-			}
-			return;
-		}
-		const u64 oldRecordSize = existing == blocks_.end() ? 0 : 48 + (u64)existing->second.instructions.size() * 8;
 		const u64 newRecordSize = 48 + (u64)instructions.size() * 8;
-		const u64 maxRecordBytes = PERSISTENT_IR_CACHE_MAX_SIZE - 1024;
-		if (cachedBytes_ < oldRecordSize || newRecordSize > maxRecordBytes ||
-			cachedBytes_ - oldRecordSize > maxRecordBytes - newRecordSize) {
+		if (!MakeRoomForRecord(key, newRecordSize)) {
 			if (!capacityWarningLogged_) {
-				WARN_LOG(Log::JIT, "Persistent IR cache reached its storage budget for '%s'; new blocks won't be cached",
+				WARN_LOG(Log::JIT, "Persistent IR cache cannot fit another record for '%s'; keeping existing entries",
 					gameID_.c_str());
 				capacityWarningLogged_ = true;
 			}
 			return;
 		}
+		auto existing = blocks_.find(key);
+		const u64 oldRecordSize = existing == blocks_.end() ? 0 : 48 + (u64)existing->second.instructions.size() * 8;
 
 		const std::string payload = SerializeIRInstructions(instructions);
 		CachedBlock block;
@@ -274,6 +265,7 @@ public:
 		block.sourceHash = XXH3_64bits(space->GetPointerUnchecked(address), mipsBytes);
 		block.instructions = instructions;
 		block.irHash = XXH3_64bits(payload.data(), payload.size());
+		block.lastUsed = ++accessCounter_;
 		cachedBytes_ = cachedBytes_ - oldRecordSize + newRecordSize;
 		blocks_[key] = std::move(block);
 		pending_.push_back(key);
@@ -329,9 +321,48 @@ private:
 		u32 mipsBytes = 0;
 		u64 sourceHash = 0;
 		u64 irHash = 0;
+		u64 lastUsed = 0;
 		std::vector<IRInst> instructions;
 	};
 
+	bool MakeRoomForRecord(const CacheKey &key, u64 newRecordSize) {
+		const u64 maxRecordBytes = PERSISTENT_IR_CACHE_MAX_SIZE - 1024;
+		if (newRecordSize > maxRecordBytes)
+			return false;
+
+		while (true) {
+			auto existing = blocks_.find(key);
+			const u64 oldRecordSize = existing == blocks_.end() ? 0 :
+				48 + (u64)existing->second.instructions.size() * 8;
+			if (cachedBytes_ < oldRecordSize)
+				return false;
+
+			const bool blockLimitReached = existing == blocks_.end() &&
+				blocks_.size() >= PERSISTENT_IR_CACHE_MAX_BLOCKS;
+			const bool byteLimitReached = cachedBytes_ - oldRecordSize > maxRecordBytes - newRecordSize;
+			if (!blockLimitReached && !byteLimitReached)
+				return true;
+
+			auto oldest = blocks_.end();
+			for (auto it = blocks_.begin(); it != blocks_.end(); ++it) {
+				if (it == existing)
+					continue;
+				if (oldest == blocks_.end() || it->second.lastUsed < oldest->second.lastUsed)
+					oldest = it;
+			}
+			if (oldest == blocks_.end())
+				return false;
+
+			cachedBytes_ -= 48 + (u64)oldest->second.instructions.size() * 8;
+			blocks_.erase(oldest);
+			needsRewrite_ = true;
+			if (!evictionWarningLogged_) {
+				WARN_LOG(Log::JIT, "Persistent IR cache reached capacity for '%s'; evicting least-recently-used blocks",
+					gameID_.c_str());
+				evictionWarningLogged_ = true;
+			}
+		}
+	}
 
 	std::string MakeHeader() const {
 		std::string header(PERSISTENT_IR_CACHE_MAGIC, sizeof(PERSISTENT_IR_CACHE_MAGIC) - 1);
@@ -463,6 +494,7 @@ private:
 			block.mipsBytes = mipsBytes;
 			block.sourceHash = sourceHash;
 			block.irHash = irHash;
+			block.lastUsed = ++accessCounter_;
 			block.instructions.reserve(instructionCount);
 			size_t irPos = 0;
 			for (u32 i = 0; i < instructionCount; ++i) {
@@ -527,8 +559,15 @@ private:
 
 	void RewriteAll() {
 		std::string data = MakeHeader();
-		for (const auto &[key, block] : blocks_) {
-			const std::string record = SerializeRecord(key, block);
+		std::vector<std::pair<CacheKey, const CachedBlock *>> orderedBlocks;
+		orderedBlocks.reserve(blocks_.size());
+		for (const auto &[key, block] : blocks_)
+			orderedBlocks.emplace_back(key, &block);
+		std::sort(orderedBlocks.begin(), orderedBlocks.end(), [](const auto &a, const auto &b) {
+			return a.second->lastUsed < b.second->lastUsed;
+		});
+		for (const auto &entry : orderedBlocks) {
+			const std::string record = SerializeRecord(entry.first, *entry.second);
 			if (data.size() + record.size() > PERSISTENT_IR_CACHE_MAX_SIZE) {
 				WARN_LOG(Log::JIT, "Persistent IR cache reached its size limit for '%s'", path_.c_str());
 				return;
@@ -578,9 +617,10 @@ private:
 	u64 cachedBytes_ = 0;
 	u64 cacheLookups_ = 0;
 	u64 cacheHits_ = 0;
+	u64 accessCounter_ = 0;
 	bool headerValid_ = false;
 	bool needsRewrite_ = false;
-	bool limitWarningLogged_ = false;
+	bool evictionWarningLogged_ = false;
 	bool capacityWarningLogged_ = false;
 };
 
