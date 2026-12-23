@@ -60,8 +60,6 @@ namespace {
 
 static constexpr char PERSISTENT_IR_CACHE_MAGIC[] = "PPSSIR02";
 static constexpr u32 PERSISTENT_IR_CACHE_VERSION = 2;
-static constexpr u64 PERSISTENT_IR_CACHE_MAX_SIZE = 64 * 1024 * 1024;
-static constexpr size_t PERSISTENT_IR_CACHE_MAX_BLOCKS = 32768;
 static constexpr u32 PERSISTENT_IR_CACHE_MAX_INSTRUCTIONS = 8192;
 static const std::string PERSISTENT_IR_CACHE_BUILD_ID = StringFromFormat("%s %s %s", PPSSPP_GIT_VERSION, __DATE__, __TIME__);
 static_assert(sizeof(IRInst) == 8, "Persistent IR cache serialization expects 64-bit IR instructions");
@@ -225,13 +223,11 @@ public:
 
 		const u64 sourceHash = XXH3_64bits(space->GetPointerUnchecked(address), block.mipsBytes);
 		if (sourceHash != block.sourceHash) {
-			cachedBytes_ -= 48 + (u64)block.instructions.size() * 8;
 			blocks_.erase(it);
 			needsRewrite_ = true;
 			return false;
 		}
 
-		block.lastUsed = ++accessCounter_;
 		*mipsBytes = block.mipsBytes;
 		*instructions = block.instructions;
 		++cacheHits_;
@@ -247,26 +243,12 @@ public:
 		}
 
 		const CacheKey key{ address, context };
-		const u64 newRecordSize = 48 + (u64)instructions.size() * 8;
-		if (!MakeRoomForRecord(key, newRecordSize)) {
-			if (!capacityWarningLogged_) {
-				WARN_LOG(Log::JIT, "Persistent IR cache cannot fit another record for '%s'; keeping existing entries",
-					gameID_.c_str());
-				capacityWarningLogged_ = true;
-			}
-			return;
-		}
-		auto existing = blocks_.find(key);
-		const u64 oldRecordSize = existing == blocks_.end() ? 0 : 48 + (u64)existing->second.instructions.size() * 8;
-
 		const std::string payload = SerializeIRInstructions(instructions);
 		CachedBlock block;
 		block.mipsBytes = mipsBytes;
 		block.sourceHash = XXH3_64bits(space->GetPointerUnchecked(address), mipsBytes);
 		block.instructions = instructions;
 		block.irHash = XXH3_64bits(payload.data(), payload.size());
-		block.lastUsed = ++accessCounter_;
-		cachedBytes_ = cachedBytes_ - oldRecordSize + newRecordSize;
 		blocks_[key] = std::move(block);
 		pending_.push_back(key);
 
@@ -300,7 +282,7 @@ public:
 			if (it == blocks_.end())
 				continue;
 			const std::string record = SerializeRecord(key, it->second);
-			if (file.GetSize() + record.size() > PERSISTENT_IR_CACHE_MAX_SIZE || !file.WriteBytes(record.data(), record.size())) {
+			if (!file.WriteBytes(record.data(), record.size())) {
 				file.Close();
 				needsRewrite_ = true;
 				RewriteAll();
@@ -321,49 +303,10 @@ private:
 		u32 mipsBytes = 0;
 		u64 sourceHash = 0;
 		u64 irHash = 0;
-		u64 lastUsed = 0;
 		std::vector<IRInst> instructions;
 	};
 
-	bool MakeRoomForRecord(const CacheKey &key, u64 newRecordSize) {
-		const u64 maxRecordBytes = PERSISTENT_IR_CACHE_MAX_SIZE - 1024;
-		if (newRecordSize > maxRecordBytes)
-			return false;
-
-		while (true) {
-			auto existing = blocks_.find(key);
-			const u64 oldRecordSize = existing == blocks_.end() ? 0 :
-				48 + (u64)existing->second.instructions.size() * 8;
-			if (cachedBytes_ < oldRecordSize)
-				return false;
-
-			const bool blockLimitReached = existing == blocks_.end() &&
-				blocks_.size() >= PERSISTENT_IR_CACHE_MAX_BLOCKS;
-			const bool byteLimitReached = cachedBytes_ - oldRecordSize > maxRecordBytes - newRecordSize;
-			if (!blockLimitReached && !byteLimitReached)
-				return true;
-
-			auto oldest = blocks_.end();
-			for (auto it = blocks_.begin(); it != blocks_.end(); ++it) {
-				if (it == existing)
-					continue;
-				if (oldest == blocks_.end() || it->second.lastUsed < oldest->second.lastUsed)
-					oldest = it;
-			}
-			if (oldest == blocks_.end())
-				return false;
-
-			cachedBytes_ -= 48 + (u64)oldest->second.instructions.size() * 8;
-			blocks_.erase(oldest);
-			needsRewrite_ = true;
-			if (!evictionWarningLogged_) {
-				WARN_LOG(Log::JIT, "Persistent IR cache reached capacity for '%s'; evicting least-recently-used blocks",
-					gameID_.c_str());
-				evictionWarningLogged_ = true;
-			}
-		}
-	}
-
+	std::string MakeHeader() const {
 	std::string MakeHeader() const {
 		std::string header(PERSISTENT_IR_CACHE_MAGIC, sizeof(PERSISTENT_IR_CACHE_MAGIC) - 1);
 		AppendCacheU32(header, PERSISTENT_IR_CACHE_VERSION);
@@ -403,48 +346,70 @@ private:
 			needsRewrite_ = true;
 			return;
 		}
+
 		const u64 fileSize = file.GetSize();
-		if (fileSize > PERSISTENT_IR_CACHE_MAX_SIZE || fileSize < sizeof(PERSISTENT_IR_CACHE_MAGIC) - 1 + 32) {
-			WARN_LOG(Log::JIT, "Persistent IR cache: invalid file size for '%s'", path_.c_str());
-			needsRewrite_ = true;
-			return;
-		}
+		std::string headerData;
+		auto readHeaderBytes = [&](size_t count, std::string *out) {
+			if (file.Tell() > fileSize || count > fileSize - file.Tell())
+				return false;
+			out->assign(count, '\0');
+			if (count && !file.ReadBytes(out->data(), count))
+				return false;
+			headerData.append(*out);
+			return true;
+		};
+		auto readHeaderU32 = [&](u32 *value) {
+			std::string raw;
+			if (!readHeaderBytes(4, &raw))
+				return false;
+			size_t pos = 0;
+			return ReadCacheU32(raw, &pos, value);
+		};
+		auto readHeaderU64 = [&](u64 *value) {
+			std::string raw;
+			if (!readHeaderBytes(8, &raw))
+				return false;
+			size_t pos = 0;
+			return ReadCacheU64(raw, &pos, value);
+		};
+		auto readHeaderString = [&](std::string *value) {
+			u32 length = 0;
+			if (!readHeaderU32(&length) || length > 256 || file.Tell() > fileSize || length > fileSize - file.Tell())
+				return false;
+			return readHeaderBytes(length, value);
+		};
 
-		std::string data((size_t)fileSize, '\0');
-		if (!file.ReadBytes(data.data(), data.size())) {
-			WARN_LOG(Log::JIT, "Persistent IR cache: read failed for '%s'", path_.c_str());
-			needsRewrite_ = true;
-			return;
-		}
-
-		size_t pos = 0;
-		const std::string_view view(data);
-		const std::string_view magic(PERSISTENT_IR_CACHE_MAGIC, sizeof(PERSISTENT_IR_CACHE_MAGIC) - 1);
-		if (view.size() < magic.size() || view.substr(0, magic.size()) != magic) {
-			needsRewrite_ = true;
-			return;
-		}
-		pos += magic.size();
-
+		std::string magic;
 		u32 version = 0;
 		u32 architecture = 0;
 		u64 optionsHash = 0;
 		std::string gameID;
 		std::string buildID;
-		if (!ReadCacheU32(view, &pos, &version) || !ReadCacheU32(view, &pos, &architecture) ||
-			!ReadCacheU64(view, &pos, &optionsHash) || !ReadCacheString(view, &pos, &gameID) ||
-			!ReadCacheString(view, &pos, &buildID)) {
+		if (!readHeaderBytes(sizeof(PERSISTENT_IR_CACHE_MAGIC) - 1, &magic) ||
+			magic != std::string(PERSISTENT_IR_CACHE_MAGIC, sizeof(PERSISTENT_IR_CACHE_MAGIC) - 1) ||
+			!readHeaderU32(&version) || !readHeaderU32(&architecture) ||
+			!readHeaderU64(&optionsHash) || !readHeaderString(&gameID) ||
+			!readHeaderString(&buildID)) {
+			needsRewrite_ = true;
+			WARN_LOG(Log::JIT, "Persistent IR cache: incomplete or invalid header for '%s'", path_.c_str());
+			return;
+		}
+
+		u64 headerChecksum = 0;
+		std::string checksumBytes(8, '\0');
+		if (file.Tell() > fileSize || checksumBytes.size() > fileSize - file.Tell() ||
+			!file.ReadBytes(checksumBytes.data(), checksumBytes.size())) {
 			needsRewrite_ = true;
 			return;
 		}
-		const size_t headerChecksumOffset = pos;
-		u64 headerChecksum = 0;
-		if (!ReadCacheU64(view, &pos, &headerChecksum) ||
-			XXH3_64bits(view.data(), headerChecksumOffset) != headerChecksum) {
+		size_t checksumPos = 0;
+		if (!ReadCacheU64(checksumBytes, &checksumPos, &headerChecksum) ||
+			XXH3_64bits(headerData.data(), headerData.size()) != headerChecksum) {
 			needsRewrite_ = true;
 			WARN_LOG(Log::JIT, "Persistent IR cache: header checksum mismatch for '%s'", path_.c_str());
 			return;
 		}
+
 		if (version != PERSISTENT_IR_CACHE_VERSION || architecture != PersistentIRCacheArchitecture() ||
 			optionsHash != optionsHash_ || gameID != gameID_ || buildID != PERSISTENT_IR_CACHE_BUILD_ID) {
 			needsRewrite_ = true;
@@ -452,8 +417,20 @@ private:
 		}
 
 		headerValid_ = true;
-		while (pos < view.size()) {
-			const size_t recordStart = pos;
+		while (file.Tell() < fileSize) {
+			const u64 remaining = fileSize - file.Tell();
+			if (remaining < 40) {
+				needsRewrite_ = true;
+				break;
+			}
+
+			std::string recordData(40, '\0');
+			if (!file.ReadBytes(recordData.data(), recordData.size())) {
+				needsRewrite_ = true;
+				break;
+			}
+
+			size_t pos = 0;
 			u32 recordMagic = 0;
 			u32 address = 0;
 			u32 mipsBytes = 0;
@@ -461,30 +438,43 @@ private:
 			u32 instructionCount = 0;
 			u64 sourceHash = 0;
 			u64 irHash = 0;
-			if (!ReadCacheU32(view, &pos, &recordMagic) || !ReadCacheU32(view, &pos, &address) ||
-				!ReadCacheU32(view, &pos, &mipsBytes) || !ReadCacheU64(view, &pos, &context) ||
-				!ReadCacheU32(view, &pos, &instructionCount) || !ReadCacheU64(view, &pos, &sourceHash) ||
-				!ReadCacheU64(view, &pos, &irHash) || recordMagic != 0x324B4C42 ||
-				(address & 3) != 0 || mipsBytes < 4 || mipsBytes > 0x10000 || (mipsBytes & 3) != 0 ||
+			if (!ReadCacheU32(recordData, &pos, &recordMagic) ||
+				!ReadCacheU32(recordData, &pos, &address) ||
+				!ReadCacheU32(recordData, &pos, &mipsBytes) ||
+				!ReadCacheU64(recordData, &pos, &context) ||
+				!ReadCacheU32(recordData, &pos, &instructionCount) ||
+				!ReadCacheU64(recordData, &pos, &sourceHash) ||
+				!ReadCacheU64(recordData, &pos, &irHash) ||
+				recordMagic != 0x324B4C42 || (address & 3) != 0 ||
+				mipsBytes < 4 || mipsBytes > 0x10000 || (mipsBytes & 3) != 0 ||
 				instructionCount == 0 || instructionCount > PERSISTENT_IR_CACHE_MAX_INSTRUCTIONS) {
 				needsRewrite_ = true;
 				break;
 			}
 
 			const size_t payloadSize = (size_t)instructionCount * 8;
-			if (pos > view.size() || view.size() - pos < payloadSize) {
+			if (file.Tell() > fileSize || payloadSize > fileSize - file.Tell() ||
+				fileSize - file.Tell() - payloadSize < 8) {
 				needsRewrite_ = true;
 				break;
 			}
-			const std::string_view payload = view.substr(pos, payloadSize);
-			pos += payloadSize;
-			const size_t recordChecksumOffset = pos;
+
+			std::string payload(payloadSize, '\0');
+			if (!file.ReadBytes(payload.data(), payload.size())) {
+				needsRewrite_ = true;
+				break;
+			}
+			recordData.append(payload);
+
+			std::string recordChecksumBytes(8, '\0');
+			if (!file.ReadBytes(recordChecksumBytes.data(), recordChecksumBytes.size())) {
+				needsRewrite_ = true;
+				break;
+			}
 			u64 recordChecksum = 0;
-			if (!ReadCacheU64(view, &pos, &recordChecksum)) {
-				needsRewrite_ = true;
-				break;
-			}
-			if (XXH3_64bits(view.data() + recordStart, recordChecksumOffset - recordStart) != recordChecksum ||
+			size_t recordChecksumPos = 0;
+			if (!ReadCacheU64(recordChecksumBytes, &recordChecksumPos, &recordChecksum) ||
+				XXH3_64bits(recordData.data(), recordData.size()) != recordChecksum ||
 				XXH3_64bits(payload.data(), payload.size()) != irHash) {
 				needsRewrite_ = true;
 				continue;
@@ -494,7 +484,6 @@ private:
 			block.mipsBytes = mipsBytes;
 			block.sourceHash = sourceHash;
 			block.irHash = irHash;
-			block.lastUsed = ++accessCounter_;
 			block.instructions.reserve(instructionCount);
 			size_t irPos = 0;
 			for (u32 i = 0; i < instructionCount; ++i) {
@@ -513,25 +502,11 @@ private:
 				needsRewrite_ = true;
 				continue;
 			}
+
 			const CacheKey key{ address, context };
-			auto existing = blocks_.find(key);
-			if (existing == blocks_.end() && blocks_.size() >= PERSISTENT_IR_CACHE_MAX_BLOCKS) {
-				WARN_LOG(Log::JIT, "Persistent IR cache exceeds its block limit for '%s'; trimming remaining records", gameID_.c_str());
-				needsRewrite_ = true;
-				break;
-			}
-			const u64 oldRecordSize = existing == blocks_.end() ? 0 : 48 + (u64)existing->second.instructions.size() * 8;
-			const u64 newRecordSize = 48 + (u64)block.instructions.size() * 8;
-			const u64 maxRecordBytes = PERSISTENT_IR_CACHE_MAX_SIZE - 1024;
-			if (cachedBytes_ < oldRecordSize || newRecordSize > maxRecordBytes ||
-				cachedBytes_ - oldRecordSize > maxRecordBytes - newRecordSize) {
-				WARN_LOG(Log::JIT, "Persistent IR cache exceeds its storage budget for '%s'; trimming remaining records", gameID_.c_str());
-				needsRewrite_ = true;
-				break;
-			}
-			cachedBytes_ = cachedBytes_ - oldRecordSize + newRecordSize;
 			blocks_[key] = std::move(block);
 		}
+
 		if (!blocks_.empty()) {
 			INFO_LOG(Log::JIT, "Persistent IR cache loaded %zu blocks for %s", blocks_.size(), gameID_.c_str());
 		}
@@ -558,31 +533,42 @@ private:
 	}
 
 	void RewriteAll() {
-		std::string data = MakeHeader();
-		std::vector<std::pair<CacheKey, const CachedBlock *>> orderedBlocks;
-		orderedBlocks.reserve(blocks_.size());
-		for (const auto &[key, block] : blocks_)
-			orderedBlocks.emplace_back(key, &block);
-		std::sort(orderedBlocks.begin(), orderedBlocks.end(), [](const auto &a, const auto &b) {
-			return a.second->lastUsed < b.second->lastUsed;
-		});
-		for (const auto &entry : orderedBlocks) {
-			const std::string record = SerializeRecord(entry.first, *entry.second);
-			if (data.size() + record.size() > PERSISTENT_IR_CACHE_MAX_SIZE) {
-				WARN_LOG(Log::JIT, "Persistent IR cache reached its size limit for '%s'", path_.c_str());
-				return;
-			}
-			data.append(record);
-		}
-
 		const Path temporaryPath(path_.ToString() + ".tmp");
 		const Path backupPath(path_.ToString() + ".bak");
 		File::Delete(temporaryPath, true);
-		if (!File::WriteDataToFile(false, data.data(), data.size(), temporaryPath)) {
-			WARN_LOG(Log::JIT, "Persistent IR cache: failed to write temporary file '%s'", temporaryPath.c_str());
+
+		File::IOFile output(temporaryPath, "wb");
+		if (!output) {
+			WARN_LOG(Log::JIT, "Persistent IR cache: couldn't create temporary file '%s'", temporaryPath.c_str());
 			needsRewrite_ = true;
 			return;
 		}
+
+		const std::string header = MakeHeader();
+		if (!output.WriteBytes(header.data(), header.size())) {
+			output.Close();
+			File::Delete(temporaryPath, true);
+			needsRewrite_ = true;
+			return;
+		}
+		for (const auto &[key, block] : blocks_) {
+			const std::string record = SerializeRecord(key, block);
+			if (!output.WriteBytes(record.data(), record.size())) {
+				output.Close();
+				File::Delete(temporaryPath, true);
+				WARN_LOG(Log::JIT, "Persistent IR cache: failed writing record to '%s'", temporaryPath.c_str());
+				needsRewrite_ = true;
+				return;
+			}
+		}
+		if (!output.Flush() || !output.Close()) {
+			output.Close();
+			File::Delete(temporaryPath, true);
+			WARN_LOG(Log::JIT, "Persistent IR cache: failed to flush temporary file '%s'", temporaryPath.c_str());
+			needsRewrite_ = true;
+			return;
+		}
+
 		const bool hadOriginal = File::Exists(path_);
 		if (hadOriginal) {
 			File::Delete(backupPath, true);
@@ -614,14 +600,10 @@ private:
 	Path path_;
 	std::unordered_map<CacheKey, CachedBlock, CacheKeyHash> blocks_;
 	std::vector<CacheKey> pending_;
-	u64 cachedBytes_ = 0;
 	u64 cacheLookups_ = 0;
 	u64 cacheHits_ = 0;
-	u64 accessCounter_ = 0;
 	bool headerValid_ = false;
 	bool needsRewrite_ = false;
-	bool evictionWarningLogged_ = false;
-	bool capacityWarningLogged_ = false;
 };
 
 
