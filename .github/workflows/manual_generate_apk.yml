@@ -102,7 +102,10 @@ jobs:
           grep -q 'GetRenderProjMatrix' GPU/GLES/ShaderManagerGLES.cpp
           grep -q 'GetRenderProjMatrix' GPU/Software/TransformUnit.cpp
           grep -q 'GetRenderProjMatrix' GPU/Common/SoftwareTransformCommon.cpp
-          echo "All graphics features are part of the native C++ source."
+          grep -q 'GetRenderProjMatrix' GPU/Common/DrawEngineCommon.cpp
+          grep -q 'iDisplayRefreshRate <= 0' Core/HLE/sceDisplay.cpp
+          ! grep -q 'screen_aspect_ratio_port.py' .github/workflows/manual_generate_apk.yml
+          echo "All graphics features are part of the native C++ source; no patch script is used."
 
       - name: Validate Android version
         shell: bash
