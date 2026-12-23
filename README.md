@@ -13,6 +13,8 @@ A focused PPSSPP source port that adapts the 3D projection and final presentatio
 - Applies through PPSSPP's shared projection-matrix path for Vulkan and OpenGL/GLES.
 - Leaves orthographic 2D/HUD projections unchanged.
 - Updates the final presentation rectangle together with the 3D projection, so the output uses the available display area.
+- **FPS limit** in Graphics supports 1–1000 FPS and a true **Unlimited** host-pacing mode at 0, while preserving a safe 60 Hz internal VBlank reference.
+- **Render distance** scales the generic far clipping plane from 0.1× to 5.0×; 1.0× preserves the original projection.
 
 ## Settings
 
@@ -25,26 +27,23 @@ Under **Graphics → 3D projection hacks**:
   - **Automatic**: follows the current display ratio and orientation.
   - **Custom**: uses the existing Aspect Ratio control.
 
-The settings are per-game, following PPSSPP's existing configuration conventions.
+The aspect and render-distance settings are per-game, following PPSSPP's existing configuration conventions. The FPS limit reuses PPSSPP's per-game display-rate setting.
 
 ## Implementation
 
 The patch extends PPSSPP's existing GetRenderProjMatrix() path in GPU/GPUState.cpp. This is shared by the rendering backends, so the aspect adjustment does not require enabling the VR renderer or introducing a separate renderer.
 
-Only perspective projections are changed. Orthographic projections (commonly used by game HUDs and 2D elements) are left untouched. The official FOV scale is applied in the same projection calculation.
+Only perspective projections are changed. Orthographic projections (commonly used by game HUDs and 2D elements) are left untouched. The official FOV scale is applied in the same projection calculation. The experimental render-distance control changes only the far plane of supported perspective matrices and keeps the near plane fixed; invalid or non-perspective matrices are left untouched. It cannot restore objects culled by the game before they reach the emulator.
 
-GPU/Common/PresentationCommon.cpp adjusts the final output rectangle. The GLES shader manager also invalidates its cached projection when the display dimensions, orientation, or aspect settings change.
+GPU/Common/PresentationCommon.cpp adjusts the final output rectangle. The shader managers invalidate cached projection uniforms when display dimensions, orientation, aspect settings, or render distance changes.
+
+The FPS limit is handled in Core/HLE/sceDisplay.cpp. A value of zero disables host frame pacing without setting the emulated display clock to zero, avoiding the previous divide-by-zero/frozen-emulation path.
 
 ## Build and validation
 
-The CI workflow pins a specific upstream PPSSPP commit and applies screen_aspect_ratio_port.py before building.
+The CI workflow pins a specific upstream PPSSPP commit and applies screen_aspect_ratio_port.py as a source-port validation step. The workflow currently does **not** compile Android or Windows packages. The FPS and render-distance additions have not yet been applied to a fresh upstream checkout, compiled, or tested in-game.
 
-Current CI targets:
-- Android ARM64 optimized APK.
-- Android legacy optimized APK.
-- Windows x64 Release package.
-
-A successful CI build confirms compilation and packaging only. It does not prove correct behavior in every game or on every physical device. Runtime validation is still required for Vulkan and OpenGL/GLES, portrait and landscape orientation, square/tablet displays, and games with unusual camera behavior.
+After source-port validation, runtime testing is required for Vulkan and OpenGL/GLES, portrait and landscape orientation, square/tablet displays, FPS pacing on different refresh-rate screens, and games with unusual camera behavior or their own object culling.
 
 ## Development assistance
 
@@ -70,5 +69,9 @@ Uma implementação focada em adaptar a projeção 3D e a área final de apresen
 - Tudo fica em **Graphics → 3D projection hacks**.
 - A projeção compartilhada atende Vulkan e OpenGL/GLES.
 - Elementos 2D/HUD com projeção ortográfica não são alterados.
+- **Limite de FPS** em Gráficos: 1–1000 FPS e **Ilimitado** no valor 0. O modo ilimitado remove a espera artificial, mas mantém a referência interna de VBlank em 60 Hz para não dividir por zero.
+- **Distância de renderização**: controla genericamente o plano de corte distante da projeção em perspectiva, de 0,1× a 5,0×. O padrão 1,0× mantém o alcance original.
 
-**Importante:** compilação bem-sucedida não substitui testes em dispositivos reais. A validação visual em diferentes jogos, orientações e renderizadores ainda é necessária.
+O controle de distância não substitui o LOD do jogo e não consegue recuperar objetos que o próprio jogo deixou de enviar para renderização.
+
+**Importante:** as novas alterações ainda não foram aplicadas em um checkout limpo, compiladas ou testadas em jogos/dispositivos reais.
