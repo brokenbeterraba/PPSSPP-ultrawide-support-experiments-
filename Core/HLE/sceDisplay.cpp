@@ -669,8 +669,9 @@ static void DoFrameIdleTiming() {
 
 	float scaledVblank = timePerVblank;
 	int fpsLimit = FrameTimingLimit();
-	if (fpsLimit != 0 && fpsLimit != framerate) {
-		// 0 is handled in FrameTimingThrottled().
+	// Normal FPS caps reduce presentation frequency, not emulated PSP time.
+	// Only explicit alternative-speed modes are allowed to scale VBlank timing.
+	if (PSP_CoreParameter().fpsLimit != FPSLimit::NORMAL && fpsLimit != 0 && fpsLimit != framerate) {
 		scaledVblank *= (float)framerate / fpsLimit;
 	}
 
@@ -937,7 +938,8 @@ void __DisplayFlip(int cyclesLate) {
 	}
 
 	float scaledTimestep = (float)numVBlanksSinceFlip * timePerVblank;
-	if (fpsLimit > 0 && fpsLimit != framerate) {
+	// Keep emulated game time at its normal rate when using the host FPS cap.
+	if (PSP_CoreParameter().fpsLimit != FPSLimit::NORMAL && fpsLimit > 0 && fpsLimit != framerate) {
 		scaledTimestep *= (float)framerate / fpsLimit;
 	}
 	bool skipFrame;
