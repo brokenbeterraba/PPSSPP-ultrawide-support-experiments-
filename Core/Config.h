@@ -252,6 +252,8 @@ public:
 
 	bool bFastMemory;
 	int iCpuCore;
+	// Persist optimized IR blocks for this game and re-emit native code on later runs.
+	bool bPersistentJitCache;
 	// Run homebrew's Media Engine code (Core/MIPS/MeCore.h). Global for now, in developer settings.
 	bool bEmulateMediaEngine;
 	bool bCheckForNewVersion;
@@ -837,6 +839,7 @@ public:
 
 	bool HasGameConfig(std::string_view gameId);
 	bool IsGameSpecific() const { return !gameId_.empty(); }
+	const std::string &GetGameID() const { return gameId_; }
 	// False if the last Load() couldn't read the ini (missing, or the memory stick isn't reachable) and fell back to defaults.
 	bool LoadedFromFile() const { return loadedFromFile_; }
 

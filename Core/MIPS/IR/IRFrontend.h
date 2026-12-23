@@ -118,6 +118,9 @@ public:
 	void SetOptions(const IROptions &o) {
 		opts = o;
 	}
+	const IROptions &GetOptions() const { return opts; }
+	u32 GetPersistentCacheContext() const;
+	bool LastBlockHadBreakpoints() const { return js.hadBreakpoints; }
 
 	// One lane of a Vec4VfpuDot operand: a reg, maybe negated, or a constant (reg < 0).
 	struct DotLane {

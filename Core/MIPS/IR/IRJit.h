@@ -18,6 +18,7 @@
 #pragma once
 
 #include <cstring>
+#include <memory>
 #include <unordered_map>
 
 #include "Common/CommonTypes.h"
@@ -35,6 +36,8 @@
 struct IRInst;
 
 namespace MIPSComp {
+
+class PersistentIRCache;
 
 // TODO : Use arena allocators. For now let's just malloc.
 class JitBlock {
@@ -230,6 +233,7 @@ protected:
 	JitOptions jo;
 
 	IRFrontend frontend_;
+	std::unique_ptr<PersistentIRCache> persistentCache_;
 	std::vector<IRInst> compileInstructions_;
 	JitBlockTable blocks_;
 	IRJitDebugInterface debugInterface_{ *this };

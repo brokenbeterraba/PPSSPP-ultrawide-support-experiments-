@@ -44,6 +44,12 @@ IRFrontend::IRFrontend(bool startDefaultPrefix) {
 	g_breakpoints.ClearSkipFirst();
 }
 
+u32 IRFrontend::GetPersistentCacheContext() const {
+	return (js.startDefaultPrefix ? 1u : 0u) |
+		(js.hasSetRounding ? 2u : 0u) |
+		(js.lastSetRounding ? 4u : 0u);
+}
+
 bool IRFrontend::DoState(PointerWrap &p) {
 	auto s = p.Section("Jit", 1, 2);
 	if (!s)

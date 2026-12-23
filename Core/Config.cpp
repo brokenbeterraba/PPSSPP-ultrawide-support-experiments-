@@ -593,6 +593,8 @@ static constexpr const char *cPUCoreNames[] = { "Interpreter", "Dynarec/JIT (rec
 static constexpr ConfigSetting cpuSettings[] = {
 	ConfigSetting("CPUCore", SETTING(g_Config, iCpuCore), &DefaultCpuCore, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::SYSTEM, "CPU Core").Choices(cPUCoreNames),
+	ConfigSetting("PersistentJitCache", SETTING(g_Config, bPersistentJitCache), false, CfgFlag::PER_GAME)
+		.Label(I18NCat::SYSTEM, "Persistent JIT cache", "Save optimized blocks for this game and reuse them on the next run. Native code is regenerated for this device."),
 	ConfigSetting("SeparateSASThread", SETTING(g_Config, bSeparateSASThread), &DefaultSasThread, CfgFlag::PER_GAME | CfgFlag::REPORT),
 	ConfigSetting("IOTimingMethod", SETTING(g_Config, iIOTimingMethod), IOTIMING_FAST, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::SYSTEM, "I/O timing method").Choices(iOTimingMethodNames),

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feature/persistent-jit-cache
   workflow_dispatch:
     inputs:
       buildVariant:
@@ -106,6 +107,9 @@ jobs:
           grep -q 'iFPSLimit' Core/HLE/sceDisplay.cpp
           grep -q 'iFPSLimit' Core/Config.h
           grep -q 'Display refresh rate' Core/Config.cpp
+          grep -q 'PersistentJitCache' Core/Config.cpp
+          grep -q 'PersistentIRCache' Core/MIPS/IR/IRJit.cpp
+          grep -q 'GetPersistentCacheContext' Core/MIPS/IR/IRFrontend.h
           echo "All graphics features are part of the native C++ source; no patch script is used."
 
       - name: Validate Android version

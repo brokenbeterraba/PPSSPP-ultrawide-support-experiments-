@@ -47,9 +47,408 @@
 #include "Core/Reporting.h"
 #include "Common/TimeUtil.h"
 #include "Core/MIPS/MIPSTracer.h"
+#include "Core/Debugger/Breakpoints.h"
+#include "Core/Util/PathUtil.h"
 
 
 namespace MIPSComp {
+
+
+namespace {
+
+static constexpr char PERSISTENT_IR_CACHE_MAGIC[] = "PPSSIR01";
+static constexpr u32 PERSISTENT_IR_CACHE_VERSION = 1;
+static constexpr u64 PERSISTENT_IR_CACHE_MAX_SIZE = 64 * 1024 * 1024;
+static constexpr u32 PERSISTENT_IR_CACHE_MAX_INSTRUCTIONS = 8192;
+static constexpr char PERSISTENT_IR_CACHE_BUILD_ID[] = __DATE__ " " __TIME__;
+
+static u32 PersistentIRCacheArchitecture() {
+#if PPSSPP_ARCH(ARM64)
+	return 1;
+#elif PPSSPP_ARCH(ARM)
+	return 2;
+#elif PPSSPP_ARCH(AMD64)
+	return 3;
+#elif PPSSPP_ARCH(RISCV64)
+	return 4;
+#elif PPSSPP_ARCH(LOONGARCH64)
+	return 5;
+#else
+	return 0;
+#endif
+}
+
+static void AppendCacheU32(std::string &out, u32 value) {
+	for (int i = 0; i < 4; ++i)
+		out.push_back((char)(value >> (i * 8)));
+}
+
+static void AppendCacheU64(std::string &out, u64 value) {
+	for (int i = 0; i < 8; ++i)
+		out.push_back((char)(value >> (i * 8)));
+}
+
+static bool ReadCacheU32(std::string_view data, size_t *pos, u32 *value) {
+	if (*pos > data.size() || data.size() - *pos < 4)
+		return false;
+	*value = 0;
+	for (int i = 0; i < 4; ++i)
+		*value |= (u32)(u8)data[(*pos)++] << (i * 8);
+	return true;
+}
+
+static bool ReadCacheU64(std::string_view data, size_t *pos, u64 *value) {
+	if (*pos > data.size() || data.size() - *pos < 8)
+		return false;
+	*value = 0;
+	for (int i = 0; i < 8; ++i)
+		*value |= (u64)(u8)data[(*pos)++] << (i * 8);
+	return true;
+}
+
+static void AppendCacheString(std::string &out, std::string_view value) {
+	AppendCacheU32(out, (u32)value.size());
+	out.append(value.data(), value.size());
+}
+
+static bool ReadCacheString(std::string_view data, size_t *pos, std::string *value) {
+	u32 length = 0;
+	if (!ReadCacheU32(data, pos, &length) || length > 256 || *pos > data.size() || data.size() - *pos < length)
+		return false;
+	value->assign(data.data() + *pos, length);
+	*pos += length;
+	return true;
+}
+
+static std::string SerializeIRInstructions(const std::vector<IRInst> &instructions) {
+	std::string payload;
+	payload.reserve(instructions.size() * 8);
+	for (const IRInst &inst : instructions) {
+		payload.push_back((char)(u8)inst.op);
+		payload.push_back((char)(u8)inst.dest);
+		payload.push_back((char)(u8)inst.src1);
+		payload.push_back((char)(u8)inst.src2);
+		AppendCacheU32(payload, inst.constant);
+	}
+	return payload;
+}
+
+static bool IsPersistentIRBlockSafe(const std::vector<IRInst> &instructions) {
+	if (instructions.empty() || instructions.size() > PERSISTENT_IR_CACHE_MAX_INSTRUCTIONS)
+		return false;
+	for (const IRInst &inst : instructions) {
+		const u8 op = (u8)inst.op;
+		if (metaIndex[op] == nullptr || inst.op == IROp::Bad ||
+			inst.op == IROp::CallReplacement || inst.op == IROp::LogIRBlock) {
+			return false;
+		}
+	}
+	return true;
+}
+
+static u64 PersistentIROptionsHash(const IROptions &opts) {
+	const u32 flags[] = {
+		opts.disableFlags,
+		(opts.unalignedLoadStore ? 1u : 0u) |
+		(opts.unalignedLoadStoreVec4 ? 2u : 0u) |
+		(opts.preferVec4 ? 4u : 0u) |
+		(opts.optimizeForInterpreter ? 8u : 0u) |
+		(opts.vfpuMultiDot ? 16u : 0u) |
+		(opts.vfpuDotRuns ? 32u : 0u) |
+		(opts.continueBranches ? 64u : 0u) |
+		(opts.moreVec4Ops ? 128u : 0u) |
+		(opts.vec4CmpVfpu ? 256u : 0u) |
+		(opts.vec4VfpuCross ? 512u : 0u),
+		g_Config.uJitDisableFlags,
+		(g_Config.bFastMemory ? 1u : 0u) | (g_Config.bFuncReplacements ? 2u : 0u),
+		PERSISTENT_IR_CACHE_VERSION,
+	};
+	return XXH3_64bits(flags, sizeof(flags));
+}
+
+}  // namespace
+
+class PersistentIRCache {
+public:
+	PersistentIRCache(const std::string &gameID, u64 optionsHash)
+		: gameID_(gameID), optionsHash_(optionsHash) {
+		const Path directory = GetSysDirectory(DIRECTORY_CACHE) / "JIT" / gameID_;
+		path_ = directory / "ir-cache.bin";
+		File::CreateFullPath(directory);
+		Load();
+	}
+
+	~PersistentIRCache() {
+		Flush();
+	}
+
+	bool LoadBlock(u32 address, u32 context, const Memory::AddressSpace *space, u32 *mipsBytes,
+		std::vector<IRInst> *instructions) {
+		if (!space || !Memory::IsValidAddress(address) || g_breakpoints.HasMemChecks())
+			return false;
+
+		auto it = blocks_.find(MakeKey(address, context));
+		if (it == blocks_.end())
+			return false;
+
+		CachedBlock &block = it->second;
+		if (!Memory::IsValidRange(address, block.mipsBytes) ||
+			g_breakpoints.RangeContainsBreakPoint(address, block.mipsBytes)) {
+			return false;
+		}
+
+		const u64 sourceHash = XXH3_64bits(space->GetPointerUnchecked(address), block.mipsBytes);
+		if (sourceHash != block.sourceHash) {
+			blocks_.erase(it);
+			needsRewrite_ = true;
+			return false;
+		}
+
+		*mipsBytes = block.mipsBytes;
+		*instructions = block.instructions;
+		return true;
+	}
+
+	void StoreBlock(u32 address, u32 context, const Memory::AddressSpace *space, u32 mipsBytes,
+		const std::vector<IRInst> &instructions) {
+		if (!space || g_breakpoints.HasMemChecks() || !Memory::IsValidRange(address, mipsBytes) ||
+			g_breakpoints.RangeContainsBreakPoint(address, mipsBytes) || mipsBytes < 4 ||
+			(mipsBytes & 3) != 0 || mipsBytes > 0x10000 || !IsPersistentIRBlockSafe(instructions)) {
+			return;
+		}
+
+		const std::string payload = SerializeIRInstructions(instructions);
+		CachedBlock block;
+		block.mipsBytes = mipsBytes;
+		block.sourceHash = XXH3_64bits(space->GetPointerUnchecked(address), mipsBytes);
+		block.instructions = instructions;
+		block.irHash = XXH3_64bits(payload.data(), payload.size());
+		const u64 key = MakeKey(address, context);
+		blocks_[key] = std::move(block);
+		pending_.push_back(key);
+
+		if (pending_.size() >= 32)
+			Flush();
+	}
+
+	void Flush() {
+		if (pending_.empty() && !needsRewrite_)
+			return;
+
+		if (!headerValid_ || needsRewrite_) {
+			RewriteAll();
+			return;
+		}
+
+		std::sort(pending_.begin(), pending_.end());
+		pending_.erase(std::unique(pending_.begin(), pending_.end()), pending_.end());
+
+		File::IOFile file(path_, "ab");
+		if (!file) {
+			WARN_LOG(Log::JIT, "Persistent IR cache: couldn't open '%s' for append", path_.c_str());
+			needsRewrite_ = true;
+			return;
+		}
+
+		for (u64 key : pending_) {
+			auto it = blocks_.find(key);
+			if (it == blocks_.end())
+				continue;
+			const std::string record = SerializeRecord(key, it->second);
+			if (file.GetSize() + record.size() > PERSISTENT_IR_CACHE_MAX_SIZE || !file.WriteBytes(record.data(), record.size())) {
+				file.Close();
+				needsRewrite_ = true;
+				RewriteAll();
+				return;
+			}
+		}
+
+		if (!file.Flush() || !file.Close()) {
+			WARN_LOG(Log::JIT, "Persistent IR cache: failed to flush '%s'", path_.c_str());
+			needsRewrite_ = true;
+			return;
+		}
+		pending_.clear();
+	}
+
+private:
+	struct CachedBlock {
+		u32 mipsBytes = 0;
+		u64 sourceHash = 0;
+		u64 irHash = 0;
+		std::vector<IRInst> instructions;
+	};
+
+	static u64 MakeKey(u32 address, u32 context) {
+		return ((u64)address << 32) | context;
+	}
+
+	std::string MakeHeader() const {
+		std::string header(PERSISTENT_IR_CACHE_MAGIC, sizeof(PERSISTENT_IR_CACHE_MAGIC) - 1);
+		AppendCacheU32(header, PERSISTENT_IR_CACHE_VERSION);
+		AppendCacheU32(header, PersistentIRCacheArchitecture());
+		AppendCacheU64(header, optionsHash_);
+		AppendCacheString(header, gameID_);
+		AppendCacheString(header, PERSISTENT_IR_CACHE_BUILD_ID);
+		return header;
+	}
+
+	std::string SerializeRecord(u64 key, const CachedBlock &block) const {
+		const std::string payload = SerializeIRInstructions(block.instructions);
+		std::string record;
+		record.reserve(36 + payload.size());
+		AppendCacheU32(record, 0x314B4C42);  // "BLK1"
+		AppendCacheU32(record, (u32)(key >> 32));
+		AppendCacheU32(record, block.mipsBytes);
+		AppendCacheU32(record, (u32)key);
+		AppendCacheU32(record, (u32)block.instructions.size());
+		AppendCacheU64(record, block.sourceHash);
+		AppendCacheU64(record, XXH3_64bits(payload.data(), payload.size()));
+		record.append(payload);
+		return record;
+	}
+
+	void Load() {
+		if (!File::Exists(path_)) {
+			needsRewrite_ = true;
+			return;
+		}
+
+		File::IOFile file(path_, "rb");
+		if (!file) {
+			WARN_LOG(Log::JIT, "Persistent IR cache: couldn't read '%s'", path_.c_str());
+			needsRewrite_ = true;
+			return;
+		}
+		const u64 fileSize = file.GetSize();
+		if (fileSize > PERSISTENT_IR_CACHE_MAX_SIZE || fileSize < sizeof(PERSISTENT_IR_CACHE_MAGIC) - 1 + 20) {
+			WARN_LOG(Log::JIT, "Persistent IR cache: invalid file size for '%s'", path_.c_str());
+			needsRewrite_ = true;
+			return;
+		}
+
+		std::string data((size_t)fileSize, '\0');
+		if (!file.ReadBytes(data.data(), data.size())) {
+			WARN_LOG(Log::JIT, "Persistent IR cache: read failed for '%s'", path_.c_str());
+			needsRewrite_ = true;
+			return;
+		}
+
+		size_t pos = 0;
+		const std::string_view view(data);
+		const std::string_view magic(PERSISTENT_IR_CACHE_MAGIC, sizeof(PERSISTENT_IR_CACHE_MAGIC) - 1);
+		if (view.size() < magic.size() || view.substr(0, magic.size()) != magic) {
+			needsRewrite_ = true;
+			return;
+		}
+		pos += magic.size();
+
+		u32 version = 0;
+		u32 architecture = 0;
+		u64 optionsHash = 0;
+		std::string gameID;
+		std::string buildID;
+		if (!ReadCacheU32(view, &pos, &version) || !ReadCacheU32(view, &pos, &architecture) ||
+			!ReadCacheU64(view, &pos, &optionsHash) || !ReadCacheString(view, &pos, &gameID) ||
+			!ReadCacheString(view, &pos, &buildID)) {
+			needsRewrite_ = true;
+			return;
+		}
+		if (version != PERSISTENT_IR_CACHE_VERSION || architecture != PersistentIRCacheArchitecture() ||
+			optionsHash != optionsHash_ || gameID != gameID_ || buildID != PERSISTENT_IR_CACHE_BUILD_ID) {
+			needsRewrite_ = true;
+			return;
+		}
+
+		headerValid_ = true;
+		while (pos < view.size()) {
+			u32 recordMagic = 0;
+			u32 address = 0;
+			u32 mipsBytes = 0;
+			u32 context = 0;
+			u32 instructionCount = 0;
+			u64 sourceHash = 0;
+			u64 irHash = 0;
+			if (!ReadCacheU32(view, &pos, &recordMagic) || !ReadCacheU32(view, &pos, &address) ||
+				!ReadCacheU32(view, &pos, &mipsBytes) || !ReadCacheU32(view, &pos, &context) ||
+				!ReadCacheU32(view, &pos, &instructionCount) || !ReadCacheU64(view, &pos, &sourceHash) ||
+				!ReadCacheU64(view, &pos, &irHash) || recordMagic != 0x314B4C42 ||
+				mipsBytes < 4 || mipsBytes > 0x10000 || (mipsBytes & 3) != 0 ||
+				instructionCount == 0 || instructionCount > PERSISTENT_IR_CACHE_MAX_INSTRUCTIONS) {
+				needsRewrite_ = true;
+				break;
+			}
+
+			const size_t payloadSize = (size_t)instructionCount * 8;
+			if (pos > view.size() || view.size() - pos < payloadSize) {
+				needsRewrite_ = true;
+				break;
+			}
+			const std::string_view payload = view.substr(pos, payloadSize);
+			pos += payloadSize;
+			if (XXH3_64bits(payload.data(), payload.size()) != irHash)
+			{
+				needsRewrite_ = true;
+				continue;
+			}
+
+			CachedBlock block;
+			block.mipsBytes = mipsBytes;
+			block.sourceHash = sourceHash;
+			block.irHash = irHash;
+			block.instructions.reserve(instructionCount);
+			size_t irPos = 0;
+			for (u32 i = 0; i < instructionCount; ++i) {
+				IRInst inst{};
+				inst.op = (IROp)(u8)payload[irPos++];
+				inst.dest = (IRReg)(u8)payload[irPos++];
+				inst.src1 = (IRReg)(u8)payload[irPos++];
+				inst.src2 = (IRReg)(u8)payload[irPos++];
+				if (!ReadCacheU32(payload, &irPos, &inst.constant)) {
+					block.instructions.clear();
+					break;
+				}
+				block.instructions.push_back(inst);
+			}
+			if (!IsPersistentIRBlockSafe(block.instructions)) {
+				needsRewrite_ = true;
+				continue;
+			}
+			blocks_[MakeKey(address, context)] = std::move(block);
+		}
+	}
+
+	void RewriteAll() {
+		std::string data = MakeHeader();
+		for (const auto &[key, block] : blocks_) {
+			const std::string record = SerializeRecord(key, block);
+			if (data.size() + record.size() > PERSISTENT_IR_CACHE_MAX_SIZE) {
+				WARN_LOG(Log::JIT, "Persistent IR cache reached its size limit for '%s'", path_.c_str());
+				return;
+			}
+			data.append(record);
+		}
+
+		if (!File::WriteDataToFile(false, data.data(), data.size(), path_)) {
+			WARN_LOG(Log::JIT, "Persistent IR cache: failed to rewrite '%s'", path_.c_str());
+			needsRewrite_ = true;
+			headerValid_ = false;
+			return;
+		}
+		pending_.clear();
+		headerValid_ = true;
+		needsRewrite_ = false;
+	}
+
+	std::string gameID_;
+	u64 optionsHash_ = 0;
+	Path path_;
+	std::unordered_map<u64, CachedBlock> blocks_;
+	std::vector<u64> pending_;
+	bool headerValid_ = false;
+	bool needsRewrite_ = false;
+};
+
 
 IRJit::IRJit(MIPSState *mipsState, bool compileToNative) : frontend_(mipsState->HasDefaultPrefix()), mips_(mipsState) {
 	// u32 size = 128 * 1024;
@@ -109,6 +508,12 @@ IRJit::IRJit(MIPSState *mipsState, bool compileToNative) : frontend_(mipsState->
 	profiling_ = !g_Config.sJitProfileFile.empty();
 	blocks_.SetAddressSpace(mipsState->space);
 	frontend_.SetAddressSpace(mipsState->space);
+
+	// Only the native JIT uses this cache. The IR interpreter and Media Engine stay unchanged.
+	if (compileToNative && !mipsState->IsMediaEngine() && g_Config.bPersistentJitCache &&
+		g_Config.IsGameSpecific() && IsSafePathComponent(g_Config.GetGameID())) {
+		persistentCache_ = std::make_unique<PersistentIRCache>(g_Config.GetGameID(), PersistentIROptionsHash(frontend_.GetOptions()));
+	}
 }
 
 IRJit::~IRJit() {
@@ -487,11 +892,16 @@ IRJit::CompileResult IRJit::CompileBlock(u32 em_address, std::vector<IRInst> &in
 	// Each phase ends where the next starts, to read the clock as little as possible.
 	const bool timePhases = benchmarking_ || g_Config.iDebugOverlay == (int)DebugOverlay::JIT_STATS;
 	const uint64_t start = timePhases ? 0 : time_now_fast_ticks();
-	frontend_.DoJit(em_address, instructions, mipsBytes, timePhases);
+	const u32 cacheContext = frontend_.GetPersistentCacheContext();
+	const bool cacheAllowed = persistentCache_ && g_Config.bPersistentJitCache && !mipsTracer.tracing_enabled &&
+		!g_breakpoints.HasMemChecks();
+	const bool cacheHit = cacheAllowed && persistentCache_->LoadBlock(em_address, cacheContext, mips_->space, &mipsBytes, &instructions);
+	if (!cacheHit)
+		frontend_.DoJit(em_address, instructions, mipsBytes, timePhases);
 	_dbg_assert_(!instructions.empty());
 	times.mipsInstructions += mipsBytes / 4;
 	times.irInstructions += instructions.size();
-	const uint64_t backendStart = frontend_.LastEnd();
+	const uint64_t backendStart = cacheHit ? time_now_fast_ticks() : frontend_.LastEnd();
 	const double nanosPerTick = fast_ticks_to_nanos();
 
 	if (mipsTracer.tracing_enabled && instructions.size() > 1 && instructions[1].op == IROp::LogIRBlock) {
@@ -511,14 +921,18 @@ IRJit::CompileResult IRJit::CompileBlock(u32 em_address, std::vector<IRInst> &in
 		// Updates stats, also enters the block in the block shadow.
 		blocks_.FinalizeBlock(block_num);
 		FinalizeTargetBlock(block_num);
+		if (!cacheHit && cacheAllowed && frontend_.GetPersistentCacheContext() == cacheContext &&
+			!frontend_.LastBlockHadBreakpoints()) {
+			persistentCache_->StoreBlock(em_address, cacheContext, mips_->space, mipsBytes, instructions);
+		}
 	}
 	const uint64_t end = time_now_fast_ticks();
 	int64_t blockNanos;
 	if (timePhases) {
 		const int64_t backendNanos = (int64_t)((finalizeStart - backendStart) * nanosPerTick);
 		const int64_t finalizeNanos = (int64_t)((end - finalizeStart) * nanosPerTick);
-		times.frontendNanos += frontend_.LastFrontendNanos();
-		times.passNanos += frontend_.LastPassNanos();
+		times.frontendNanos += cacheHit ? 0 : frontend_.LastFrontendNanos();
+		times.passNanos += cacheHit ? 0 : frontend_.LastPassNanos();
 		times.backendNanos += backendNanos;
 		times.finalizeNanos += finalizeNanos;
 		times.phaseBlocks++;
