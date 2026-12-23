@@ -147,6 +147,10 @@ replace("Core/HLE/sceDisplay.cpp",
     '\t\t// Keep the emulated PSP VBlank clock valid when host pacing is unlimited.\n'
     '\t\tframerate = g_Config.iDisplayRefreshRate > 0 ? std::min(g_Config.iDisplayRefreshRate, 1000) : 60;')
 
+replace("GPU/GPUState.cpp",
+    "#include <cmath>",
+    "#include <algorithm>\n#include <cmath>")
+
 # Apply the generic far-plane scale to perspective projection matrices. The near plane is
 # preserved and the resulting matrix is shared by shader transforms and the CPU culling path.
 replace("GPU/GPUState.cpp",
