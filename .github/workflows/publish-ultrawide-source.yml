@@ -56,5 +56,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: PPSSPP-Graphics-Experiments-Source
-          path: port/PPSSPP-Automatic-Screen-Aspect-Ratio.patch
+          path: port/PPSSPP-Graphics-Experiments.patch
           if-no-files-found: error
