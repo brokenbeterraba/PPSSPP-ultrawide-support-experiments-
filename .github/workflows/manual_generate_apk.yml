@@ -119,7 +119,8 @@ jobs:
           grep -q 'PPSSPP_GIT_VERSION, __DATE__, __TIME__' Core/MIPS/IR/IRJit.cpp
           grep -q 'pendingBlocks_' Core/MIPS/IR/IRJit.cpp
           grep -q 'writeDisabled_' Core/MIPS/IR/IRJit.cpp
-          grep -q 'payloadOffset = recordOffset + 56' Core/MIPS/IR/IRJit.cpp
+          grep -q 'const u64 recordSize = 64 + payloadSize' Core/MIPS/IR/IRJit.cpp
+          grep -q 'entry.recordOffset = recordOffset' Core/MIPS/IR/IRJit.cpp
           grep -q 'unordered_map<CacheKey, CacheIndexEntry, CacheKeyHash> index_' Core/MIPS/IR/IRJit.cpp
           ! grep -q 'unordered_map<CacheKey, CachedBlock, CacheKeyHash> blocks_' Core/MIPS/IR/IRJit.cpp
           grep -q 'IRPersistentCacheState' Core/MIPS/IR/IRFrontend.h
