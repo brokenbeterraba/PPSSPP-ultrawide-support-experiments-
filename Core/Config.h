@@ -326,7 +326,8 @@ public:
 	std::string sMicDevice;
 	bool bCameraMirrorHorizontal;
 	int iDisplayFramerateMode;  // enum DisplayFramerateMode. Android-only.
-	int iDisplayRefreshRate = 60;
+	int iDisplayRefreshRate = 60;  // Emulated PSP display refresh rate.
+	int iFPSLimit = 60;  // Host frame pacing limit; zero means unlimited.
 	// Host frame pacing. Zero disables host-side FPS limiting while PSP VBlank stays at 60 Hz.
 	bool bScreenAspectEnabled = false;
 	int iScreenAspectMode = 0;  // 0 = automatic, 1 = custom.
