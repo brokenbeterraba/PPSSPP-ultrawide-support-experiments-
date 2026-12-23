@@ -1,4 +1,4 @@
-name: Generate PPSSPP automatic screen-aspect source patch
+name: Generate PPSSPP graphics-experiments source patch
 
 on:
   push:
@@ -33,7 +33,7 @@ jobs:
           fetch-depth: 0
           path: ppsspp
 
-      - name: Apply the screen-aspect port
+      - name: Apply the screen-aspect, FPS-limit, and render-distance port
         working-directory: ppsspp
         run: python3 ../port/screen_aspect_ratio_port.py
 
@@ -45,16 +45,16 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Core/Config.h Core/Config.cpp \
-            UI/Settings/GraphicsPage.cpp GPU/GPUState.cpp \
+            UI/Settings/GraphicsPage.cpp GPU/GPUState.cpp Core/HLE/sceDisplay.cpp \
             GPU/Common/ShaderUniforms.cpp GPU/Common/PresentationCommon.cpp \
             GPU/GLES/ShaderManagerGLES.cpp GPU/GLES/ShaderManagerGLES.h
           git diff --cached --check
-          git commit -m "Implement automatic screen aspect ratio on PPSSPP"
+          git commit -m "Implement PPSSPP graphics experiments"
           git format-patch -1 --stdout > ../port/PPSSPP-Automatic-Screen-Aspect-Ratio.patch
 
       - name: Upload reproducible source patch
         uses: actions/upload-artifact@v7
         with:
-          name: PPSSPP-Automatic-Screen-Aspect-Ratio-Source
+          name: PPSSPP-Graphics-Experiments-Source
           path: port/PPSSPP-Automatic-Screen-Aspect-Ratio.patch
           if-no-files-found: error
