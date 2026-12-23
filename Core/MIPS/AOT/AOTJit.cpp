@@ -129,6 +129,9 @@ struct RuntimeBlock {
 class AOTJit final : public JitInterface {
 public:
 	explicit AOTJit(MIPSState *mips) : mips_(mips), debugInterface_(*this) {
+		// Keep PPSSPP's normal host JIT as the fast fallback for blocks that have
+		// not been statically recompiled or whose overlay hash does not match.
+		fallbackJit_ = CreateNativeJit(mips_);
 		hostAPI_.structSize = sizeof(hostAPI_);
 		hostAPI_.abiVersion = AOT_HOST_API_VERSION;
 		hostAPI_.readU8 = &HostReadU8;
@@ -143,25 +146,31 @@ public:
 
 	~AOTJit() override {
 		UnloadModule();
+		delete fallbackJit_;
+		fallbackJit_ = nullptr;
 	}
 
 	void GetStats(JitStats *stats) const override {
 		if (!stats)
 			return;
 		*stats = {};
-		stats->numBlocks = (int)blocks_.size();
-		stats->numValidBlocks = 0;
+		if (fallbackJit_)
+			fallbackJit_->GetStats(stats);
+		stats->numBlocks += (int)blocks_.size();
 		for (const RuntimeBlock &block : blocks_) {
 			if (block.checked && block.sourceMatches)
 				stats->numValidBlocks++;
 		}
 	}
 
-	const u8 *GetCodeBase() const override { return nullptr; }
-	bool CodeInRange(const u8 *) const override { return false; }
-	bool DescribeCodePtr(const u8 *, std::string &) override { return false; }
-	const u8 *GetDispatcher() const override { return nullptr; }
-	const u8 *GetCrashHandler() const override { return nullptr; }
+	const u8 *GetCodeBase() const override { return fallbackJit_ ? fallbackJit_->GetCodeBase() : nullptr; }
+	bool CodeInRange(const u8 *ptr) const override { return fallbackJit_ && fallbackJit_->CodeInRange(ptr); }
+	bool DescribeCodePtr(const u8 *ptr, std::string &name) override { return fallbackJit_ && fallbackJit_->DescribeCodePtr(ptr, name); }
+	const u8 *GetDispatcher() const override { return fallbackJit_ ? fallbackJit_->GetDispatcher() : nullptr; }
+	const u8 *GetCrashHandler() const override { return fallbackJit_ ? fallbackJit_->GetCrashHandler() : nullptr; }
+	u32 GetBlockShadowHookValue() const override {
+		return fallbackJit_ ? fallbackJit_->GetBlockShadowHookValue() : Memory::BLOCK_SHADOW_HOOK_NO_JIT;
+	}
 
 	JitBlockCacheDebugInterface *GetBlockCacheDebugInterface() override {
 		return &debugInterface_;
@@ -180,6 +189,8 @@ public:
 				block.hooksChecked = false;
 			}
 		}
+		if (fallbackJit_)
+			fallbackJit_->InvalidateCacheAt(em_address, length);
 	}
 
 	void InvalidateCacheExcept(const std::vector<std::pair<u32, u32>> &keep) override {
@@ -200,14 +211,21 @@ public:
 				block.hooksChecked = false;
 			}
 		}
+		if (fallbackJit_)
+			fallbackJit_->InvalidateCacheExcept(keep);
 	}
 
 	void InvalidateChangedBlocks() override {
 		InvalidateAll();
+		if (fallbackJit_)
+			fallbackJit_->InvalidateChangedBlocks();
 	}
 
 	void DoState(PointerWrap &p) override {
-		DoDummyJitState(p, mips_);
+		if (fallbackJit_)
+			fallbackJit_->DoState(p);
+		else
+			DoDummyJitState(p, mips_);
 	}
 
 	void RunLoopUntil(u64 globalTicks) override {
@@ -233,19 +251,26 @@ public:
 		RestoreHostRoundingMode();
 	}
 
-	void Compile(u32) override {
-		// AOT blocks are produced offline and registered by the native module.
+	void Compile(u32 em_address) override {
+		if (fallbackJit_)
+			fallbackJit_->Compile(em_address);
 	}
 
 	void ClearCache() override {
 		InvalidateAll();
+		if (fallbackJit_)
+			fallbackJit_->ClearCache();
 	}
 
 	void UpdateFCR31() override {
-		// The dispatcher applies the guest rounding mode around each execution slice.
+		if (fallbackJit_)
+			fallbackJit_->UpdateFCR31();
 	}
 
-	void FlushProfile() override {}
+	void FlushProfile() override {
+		if (fallbackJit_)
+			fallbackJit_->FlushProfile();
+	}
 
 private:
 	class DebugInterface final : public JitBlockCacheDebugInterface {
@@ -405,6 +430,15 @@ private:
 			if (executedNative)
 				continue;
 
+			// Let PPSSPP's existing JIT/IR backend handle the rest of this timing
+			// slice. Unsupported or uncovered blocks stay fast instead of falling
+			// back to one interpreted Allegrex instruction per dispatch.
+			if (fallbackJit_) {
+				RestoreHostRoundingMode();
+				fallbackJit_->RunDowncount();
+				ApplyHostRoundingMode(mips_);
+				return;
+			}
 			ExecuteOneStep();
 		}
 	}
@@ -540,6 +574,7 @@ private:
 	}
 
 	MIPSState *mips_;
+	JitInterface *fallbackJit_ = nullptr;
 	AOTHostAPI hostAPI_{};
 	std::vector<RuntimeBlock> blocks_;
 	DebugInterface debugInterface_;
