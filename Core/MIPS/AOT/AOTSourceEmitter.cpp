@@ -7,6 +7,7 @@
 #include "Core/MIPS/AOT/AOTSourceEmitter.h"
 #include "Core/MIPS/AOT/AOTModule.h"
 
+#include "Core/MemMap.h"
 #include "Core/MIPS/IR/IRFrontend.h"
 #include "Core/MIPS/MIPS.h"
 
