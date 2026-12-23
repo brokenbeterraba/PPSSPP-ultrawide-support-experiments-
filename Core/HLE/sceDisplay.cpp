@@ -1033,7 +1033,10 @@ void hleLagSync(u64 userdata, int cyclesLate) {
 
 	float scale = 1.0f;
 	int fpsLimit = FrameTimingLimit();
-	if (fpsLimit != 0 && fpsLimit != framerate) {
+	// The normal FPSLimit is a host presentation cap only. Scaling emulated
+	// time here makes a 30 FPS cap run the game at half speed. Keep time scaling
+	// for the explicit alternative-speed/debugger modes, but not for iFPSLimit.
+	if (PSP_CoreParameter().fpsLimit != FPSLimit::NORMAL && fpsLimit != 0 && fpsLimit != framerate) {
 		// 0 is handled in FrameTimingThrottled().
 		scale = (float)framerate / fpsLimit;
 	}
