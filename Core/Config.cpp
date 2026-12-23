@@ -63,6 +63,7 @@
 #include "Core/Util/PathUtil.h"
 
 #include "GPU/Common/FramebufferManagerCommon.h"
+#include "GPU/GPUState.h"
 
 // TODO: Find a better place for this.
 http::RequestManager g_DownloadManager;
@@ -293,6 +294,12 @@ static void OnRenderResizingChanged() {
 
 static void OnGPUConfigChanged() {
 	System_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
+}
+
+static void OnProjectionSettingsChanged() {
+\tgstate_c.Dirty(DIRTY_PROJMATRIX | DIRTY_VIEW_PROJ_MATRIX | DIRTY_WORLD_VIEW_PROJ_MATRIX | DIRTY_CULL_MATRIX);
+\tSystem_PostUIMessage(UIMessage::GPU_RENDER_RESIZED);
+\tSystem_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
 }
 
 static void OnFullscreenChanged() {
@@ -945,6 +952,7 @@ static constexpr const char *appSwitchModeNames[] = { "Swipe once to switch app 
 static constexpr const char *replacementTextureLoadSpeedNames[] = { "Slow (smooth)", "Medium", "Fast", "Instant (may stutter)" };
 
 static constexpr const char *androidFramerateModeNames[] = { "Default", "Request 60 Hz", "Force 60Hz" };
+static constexpr const char *screenAspectModeNames[] = { "Automatic", "Custom" };
 
 static constexpr ConfigSetting graphicsSettings[] = {
 	ConfigSetting("iShowStatusFlags", SETTING(g_Config, iShowStatusFlags), 0, CfgFlag::PER_GAME),
@@ -969,6 +977,14 @@ static constexpr ConfigSetting graphicsSettings[] = {
 		.Label(I18NCat::GRAPHICS, "Mirror camera image"),
 	ConfigSetting("AndroidFramerateMode", SETTING(g_Config, iDisplayFramerateMode), 1, CfgFlag::DEFAULT)
 		.Label(I18NCat::GRAPHICS, "Framerate mode").Choices(androidFramerateModeNames),
+ConfigSetting("ScreenAspectEnabled", SETTING(g_Config, bScreenAspectEnabled), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::GRAPHICS, "Screen aspect").OnChanged(&OnProjectionSettingsChanged),
+ConfigSetting("ScreenAspectMode", SETTING(g_Config, iScreenAspectMode), 0, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::GRAPHICS, "Screen aspect mode").Choices(screenAspectModeNames).OnChanged(&OnProjectionSettingsChanged),
+ConfigSetting("ScreenAspectRatio", SETTING(g_Config, fScreenAspectRatio), 1.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::GRAPHICS, "Custom screen aspect ratio").Range(0.5f, 2.0f, 0.05f).Units("x").OnChanged(&OnProjectionSettingsChanged),
+ConfigSetting("RenderDistance", SETTING(g_Config, fRenderDistance), 1.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::GRAPHICS, "Render distance").Range(0.1f, 5.0f, 0.05f).Units("x").OnChanged(&OnProjectionSettingsChanged),
 	ConfigSetting("VendorBugChecksEnabled", SETTING(g_Config, bVendorBugChecksEnabled), true, CfgFlag::DONT_SAVE)
 		.Label(I18NCat::DEVELOPER, "Enable driver bug workarounds"),
 	ConfigSetting("SkipBufferEffects", SETTING(g_Config, bSkipBufferEffects), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
@@ -1087,8 +1103,8 @@ static constexpr ConfigSetting graphicsSettings[] = {
 	ConfigSetting("UberShaderVertex", SETTING(g_Config, bUberShaderVertex), true, CfgFlag::DEFAULT)
 		.Label(I18NCat::DEVELOPER, "Vertex"),
 
-	ConfigSetting("DisplayRefreshRate", SETTING(g_Config, iDisplayRefreshRate), 60, CfgFlag::PER_GAME)
-		.Label(I18NCat::DEVELOPER, "Display refresh rate").Range(60, 1000).Units("Hz"),
+	ConfigSetting("DisplayRefreshRate", SETTING(g_Config, iDisplayRefreshRate), 60, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::GRAPHICS, "FPS limit").Range(0, 1000, 1).Units("FPS").ZeroLabel("Unlimited"),
 };
 
 static int LegacyVolumeToNewVolume(int legacy, int max) {
