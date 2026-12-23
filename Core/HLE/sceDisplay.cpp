@@ -231,7 +231,7 @@ void __DisplayVblankBeginCallback(SceUID threadID, SceUID prevCallbackId);
 void __DisplayVblankEndCallback(SceUID threadID, SceUID prevCallbackId);
 
 void __DisplayFlip(int cyclesLate);
-static void __DisplaySetFramerate(void);
+void __DisplaySetFramerate(void);
 
 static bool UseAutoFrameSkip() {
 	return g_Config.bAutoFrameSkip && !g_Config.bSkipBufferEffects;
