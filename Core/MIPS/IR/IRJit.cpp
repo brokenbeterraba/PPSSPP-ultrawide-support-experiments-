@@ -203,6 +203,7 @@ public:
 
 		const u64 sourceHash = XXH3_64bits(space->GetPointerUnchecked(address), block.mipsBytes);
 		if (sourceHash != block.sourceHash) {
+			cachedBytes_ -= 40 + (u64)block.instructions.size() * 8;
 			blocks_.erase(it);
 			needsRewrite_ = true;
 			return false;
@@ -221,11 +222,24 @@ public:
 			return;
 		}
 
-		if (blocks_.find(address) == blocks_.end() && blocks_.size() >= PERSISTENT_IR_CACHE_MAX_BLOCKS) {
+		auto existing = blocks_.find(address);
+		if (existing == blocks_.end() && blocks_.size() >= PERSISTENT_IR_CACHE_MAX_BLOCKS) {
 			if (!limitWarningLogged_) {
 				WARN_LOG(Log::JIT, "Persistent IR cache reached its %u block limit for '%s'; new blocks won't be cached",
 					(unsigned)PERSISTENT_IR_CACHE_MAX_BLOCKS, gameID_.c_str());
 				limitWarningLogged_ = true;
+			}
+			return;
+		}
+		const u64 oldRecordSize = existing == blocks_.end() ? 0 : 40 + (u64)existing->second.instructions.size() * 8;
+		const u64 newRecordSize = 40 + (u64)instructions.size() * 8;
+		const u64 maxRecordBytes = PERSISTENT_IR_CACHE_MAX_SIZE - 1024;
+		if (cachedBytes_ < oldRecordSize || newRecordSize > maxRecordBytes ||
+			cachedBytes_ - oldRecordSize > maxRecordBytes - newRecordSize) {
+			if (!capacityWarningLogged_) {
+				WARN_LOG(Log::JIT, "Persistent IR cache reached its storage budget for '%s'; new blocks won't be cached",
+					gameID_.c_str());
+				capacityWarningLogged_ = true;
 			}
 			return;
 		}
@@ -237,6 +251,7 @@ public:
 		block.sourceHash = XXH3_64bits(space->GetPointerUnchecked(address), mipsBytes);
 		block.instructions = instructions;
 		block.irHash = XXH3_64bits(payload.data(), payload.size());
+		cachedBytes_ = cachedBytes_ - oldRecordSize + newRecordSize;
 		blocks_[address] = std::move(block);
 		pending_.push_back(address);
 
@@ -426,12 +441,26 @@ private:
 				needsRewrite_ = true;
 				continue;
 			}
-			if (blocks_.find(address) == blocks_.end() && blocks_.size() >= PERSISTENT_IR_CACHE_MAX_BLOCKS) {
+			auto existing = blocks_.find(address);
+			if (existing == blocks_.end() && blocks_.size() >= PERSISTENT_IR_CACHE_MAX_BLOCKS) {
 				WARN_LOG(Log::JIT, "Persistent IR cache exceeds its block limit for '%s'; trimming remaining records", gameID_.c_str());
 				needsRewrite_ = true;
 				break;
 			}
+			const u64 oldRecordSize = existing == blocks_.end() ? 0 : 40 + (u64)existing->second.instructions.size() * 8;
+			const u64 newRecordSize = 40 + (u64)block.instructions.size() * 8;
+			const u64 maxRecordBytes = PERSISTENT_IR_CACHE_MAX_SIZE - 1024;
+			if (cachedBytes_ < oldRecordSize || newRecordSize > maxRecordBytes ||
+				cachedBytes_ - oldRecordSize > maxRecordBytes - newRecordSize) {
+				WARN_LOG(Log::JIT, "Persistent IR cache exceeds its storage budget for '%s'; trimming remaining records", gameID_.c_str());
+				needsRewrite_ = true;
+				break;
+			}
+			cachedBytes_ = cachedBytes_ - oldRecordSize + newRecordSize;
 			blocks_[address] = std::move(block);
+		}
+		if (!blocks_.empty()) {
+			INFO_LOG(Log::JIT, "Persistent IR cache loaded %zu blocks for %s", blocks_.size(), gameID_.c_str());
 		}
 	}
 
@@ -462,9 +491,11 @@ private:
 	Path path_;
 	std::unordered_map<u32, CachedBlock> blocks_;
 	std::vector<u32> pending_;
+	u64 cachedBytes_ = 0;
 	bool headerValid_ = false;
 	bool needsRewrite_ = false;
 	bool limitWarningLogged_ = false;
+	bool capacityWarningLogged_ = false;
 };
 
 

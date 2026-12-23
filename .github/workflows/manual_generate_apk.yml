@@ -108,7 +108,10 @@ jobs:
           grep -q 'iFPSLimit' Core/Config.h
           grep -q 'Display refresh rate' Core/Config.cpp
           grep -q 'PersistentJitCache' Core/Config.cpp
+          grep -q 'bPersistentJitCache' UI/Settings/SystemPage.cpp
           grep -q 'PersistentIRCache' Core/MIPS/IR/IRJit.cpp
+          grep -q 'PERSISTENT_IR_CACHE_MAX_BLOCKS' Core/MIPS/IR/IRJit.cpp
+          grep -q 'persistentCacheOptionsHash_' Core/MIPS/IR/IRJit.h
           grep -q 'GetPersistentCacheContext' Core/MIPS/IR/IRFrontend.h
           echo "All graphics features are part of the native C++ source; no patch script is used."
 
