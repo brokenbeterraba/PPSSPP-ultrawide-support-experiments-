@@ -426,8 +426,14 @@ void MIPSState::UpdateCore(CPUCore desired) {
 		break;
 
 	case CPUCore::AOT:
-		INFO_LOG(Log::CPU, "Switching to static AOT backend");
-		newjit = MIPSComp::CreateAOTJit(this);
+		if (IsMediaEngine()) {
+			// The experimental AOT module currently targets the main Allegrex CPU only.
+			INFO_LOG(Log::CPU, "Media Engine keeps the IR interpreter while main CPU uses AOT");
+			newjit = new MIPSComp::IRInterpreterJit(this);
+		} else {
+			INFO_LOG(Log::CPU, "Switching to static AOT backend");
+			newjit = MIPSComp::CreateAOTJit(this);
+		}
 		break;
 
 	case CPUCore::INTERPRETER:
