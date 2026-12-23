@@ -366,7 +366,7 @@ private:
 			block.sourceMatches = Memory::IsValidRange(block.record.guestAddress, block.record.guestSize) &&
 				HashGuestCode(*mips_->space, block.record.guestAddress, block.record.guestSize) == block.record.sourceHash;
 			if (!block.sourceMatches) {
-				WARN_LOG(Log::JIT, "AOT: guest code hash mismatch at %08x (%s); using interpreter",
+				WARN_LOG(Log::JIT, "AOT: guest code hash mismatch at %08x (%s); using PPSSPP JIT fallback",
 					block.record.guestAddress, block.name.c_str());
 			}
 		}
@@ -462,7 +462,7 @@ private:
 		}
 		const Path modulePath = moduleDirectory / GetModuleFilename();
 		if (!File::Exists(modulePath)) {
-			INFO_LOG(Log::JIT, "AOT: no native module installed for %s; interpreter fallback is active", gameID.c_str());
+			INFO_LOG(Log::JIT, "AOT: no native module installed for %s; normal PPSSPP JIT fallback is active", gameID.c_str());
 			return false;
 		}
 

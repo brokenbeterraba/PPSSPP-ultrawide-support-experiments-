@@ -10,7 +10,8 @@ PPSSPP still owns the game session: the ISO/CSO file system, PSP memory map, ELF
 loader and relocation handling, HLE/kernel services, scheduler, audio, input, and GPU
 renderer. The AOT module provides native implementations of guest Allegrex code blocks.
 PPSSPP dispatches to those blocks at the corresponding guest PC and falls back to its
-interpreter for code not present in the module.
+existing native JIT/IR backend for code not present in the module. This keeps partial AOT
+coverage from forcing instruction-by-instruction interpretation.
 
 The host module is architecture-specific. An ARM64 build is loaded only by an ARM64
 PPSSPP build; an x86-64 module is loaded only by x86-64 PPSSPP. Modules are not portable
@@ -54,9 +55,9 @@ s32 ExecuteBlock(MIPSState *mips, const MIPSComp::AOTHostAPI *host, u32 *nextPC)
 
 Return a positive guest-cycle count and set `*nextPC` to the next PSP PC on success.
 Return zero or a negative value to decline execution. A declined block must not change
-guest registers, PC, timing state, or memory. The host callbacks provide memory accesses
-and I-cache invalidation without importing PPSSPP implementation symbols from the
-shared library.
+guest registers, PC, timing state, or memory. PPSSPP then executes that timing slice through
+its existing JIT/IR fallback. The host callbacks provide memory accesses and I-cache
+invalidation without importing PPSSPP implementation symbols from the shared library.
 
 Every block must preserve the Allegrex-visible state, including GPR/FPU/VFPU state,
 HI/LO, delay-slot behavior, and PSP cycle accounting. A compiler must not emit a native
@@ -113,11 +114,14 @@ the hashes, target architecture, Game ID, and exact build revision match.
 - Guest code hashes are checked before native dispatch and rechecked after code-cache
   invalidation. Dynamically loaded overlays can therefore use the same guest addresses with
   different code: the module may contain multiple records at that address, and the runtime
-  tests each record against the live guest-code hash. If no variant matches, execution falls
-  back to the interpreter.
+  tests each record against the live guest-code hash. If no variant matches, execution falls back to the normal PPSSPP JIT/IR backend.
 - AOT modules are executable native code. Only install modules from sources you trust.
-- This initial runtime does not yet generate the C++ project, compile the native module,
-  cover all Allegrex/VFPU instructions, or optimize overlays. Those are the next milestones.
+- If no AOT module is installed, the normal PPSSPP JIT/IR backend handles the game. If an
+  AOT module covers only part of a game, AOT blocks take priority and uncovered code is handed
+  to the normal JIT/IR backend for the remainder of that timing slice.
+- This initial runtime does not yet generate the editable C++ project, compile the native
+  module, cover all Allegrex/VFPU instructions, or automatically export overlays. Those are
+  the next milestones.
 - AOT reduces CPU emulation overhead only for blocks that are correctly compiled and
   covered by a compatible module. No performance improvement is assumed without game
   benchmarks.
