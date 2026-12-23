@@ -276,7 +276,6 @@ private:
 	struct CachedBlock {
 		u32 mipsBytes = 0;
 		u64 context = 0;
-		u64 context = 0;
 		u64 sourceHash = 0;
 		u64 irHash = 0;
 		std::vector<IRInst> instructions;
@@ -937,7 +936,7 @@ IRJit::CompileResult IRJit::CompileBlock(u32 em_address, std::vector<IRInst> &in
 		times.backendNanos += backendNanos;
 		times.finalizeNanos += finalizeNanos;
 		times.phaseBlocks++;
-		blockNanos = frontend_.LastFrontendNanos() + frontend_.LastPassNanos() + backendNanos + finalizeNanos;
+		blockNanos = (cacheHit ? 0 : frontend_.LastFrontendNanos() + frontend_.LastPassNanos()) + backendNanos + finalizeNanos;
 	} else {
 		blockNanos = (int64_t)((end - start) * nanosPerTick);
 		times.unphasedNanos += blockNanos;
