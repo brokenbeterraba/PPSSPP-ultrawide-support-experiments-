@@ -34,7 +34,7 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
-      - name: Fetch official PPSSPP version tags
+      - name: Prepare official version base
         shell: bash
         run: |
           set -euo pipefail
@@ -43,47 +43,40 @@ jobs:
             git remote add upstream https://github.com/hrydgard/ppsspp.git
           fi
 
-          # Atualiza as tags oficiais somente no checkout temporario do runner.
-          git fetch --no-recurse-submodules --force upstream \
-            '+refs/tags/v*:refs/tags/v*'
+          # Fetch official tags. Experimental tags are excluded by strict validation.
+          git fetch --no-recurse-submodules --force upstream '+refs/tags/v*:refs/tags/v*'
 
-          # Aceita apenas tags oficiais sem sufixos de branch/experimento.
-          # Ex.: v2.0.2; rejeita v2.0-186-automatic-screen-aspect.
-          TAG="$(git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --abbrev=0)"
+          TAG=""
+          while IFS= read -r candidate; do
+            if [[ "$candidate" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              TAG="$candidate"
+              break
+            fi
+          done < <(git tag --list 'v*' --sort=-version:refname)
 
-          if [ -z "$TAG" ] || ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Nenhuma tag oficial semver vMAJOR.MINOR.PATCH alcancavel pelo commit."
-            echo "Tags candidatas encontradas:"
-            git tag --list 'v*' --merged HEAD | tail -n 30
+          if [ -z "$TAG" ]; then
+            echo "::error::Nenhuma tag oficial semver válida foi encontrada."
             exit 1
           fi
 
-          COUNT="$(git rev-list "${TAG}..HEAD" --count)"
+          # Fork branches may contain commits not directly descended from the tag.
+          # Anchor a synthetic version tag at the common ancestor so Gradle can
+          # calculate the commit count without requiring the official tag itself
+          # to be an ancestor of this fork's HEAD.
+          BASE="$(git merge-base HEAD "$TAG" || true)"
+          if [ -z "$BASE" ]; then
+            echo "::error::Não foi possível encontrar um ancestral comum com $TAG."
+            exit 1
+          fi
 
           VERSION="${TAG#v}"
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          BUILD_TAG="v${VERSION}.0-buildbase"
+          git tag -f "$BUILD_TAG" "$BASE"
 
-          if ! [[ "$MAJOR" =~ ^[0-9]+$ &&
-                  "$MINOR" =~ ^[0-9]+$ &&
-                  "$PATCH" =~ ^[0-9]+$ &&
-                  "$COUNT" =~ ^[0-9]+$ ]]; then
-            echo "::error::Versao Git invalida: $TAG"
-            exit 1
-          fi
-
-          CODE=$((MAJOR * 100000000 +
-                  MINOR * 1000000 +
-                  PATCH * 10000 +
-                  COUNT))
-
-          if [ "$CODE" -le 0 ]; then
-            echo "::error::versionCode invalido: $CODE"
-            exit 1
-          fi
-
-          echo "Tag oficial: $TAG"
-          echo "Commits desde a tag: $COUNT"
-          echo "versionCode previsto: $CODE"
+          echo "Tag oficial de referência: $TAG"
+          echo "Base comum: $BASE"
+          echo "Tag local de build: $BUILD_TAG"
+          echo "Gradle calculará a contagem de commits a partir dessa base."
 
       - name: Setup JDK
         uses: actions/setup-java@v6.3.0
