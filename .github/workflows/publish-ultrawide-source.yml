@@ -30,7 +30,7 @@ jobs:
         with:
           repository: hrydgard/ppsspp
           ref: ee224a78aaec4f103eb1fc0cc41f6273b3336f10
-          fetch-depth: 0
+          fetch-depth: 2
           path: ppsspp
 
       - name: Apply the screen-aspect, FPS-limit, and render-distance port
