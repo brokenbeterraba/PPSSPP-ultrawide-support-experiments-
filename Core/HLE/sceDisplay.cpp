@@ -560,6 +560,9 @@ static int FrameTimingLimit() {
 		return fixRate(PSP_CoreParameter().analogFpsLimit);
 	if (PSP_CoreParameter().fpsLimit == FPSLimit::DEBUGGER)
 		return fixRate(PSP_CoreParameter().debuggerFpsLimit);
+	// Zero removes host-side pacing, but the emulated PSP display still runs at its normal 60 Hz.
+	if (g_Config.iDisplayRefreshRate <= 0)
+		return 0;
 	return framerate;
 }
 
@@ -1513,7 +1516,8 @@ static void __DisplaySetFramerate(void) {
 	if (System_GetPropertyInt(SYSPROP_DEVICE_TYPE) == DEVICE_TYPE_VR)
 		framerate = g_Config.bForce72Hz ? 72 : 60;
 	else
-		framerate = g_Config.iDisplayRefreshRate;
+		// Keep PSP VBlank timing valid when host FPS limiting is disabled.
+		framerate = g_Config.iDisplayRefreshRate > 0 ? std::min(g_Config.iDisplayRefreshRate, 1000) : 60;
 
 	timePerVblank = 1.001 / (double)framerate;
 	frameMs = 1001.0 / (double)framerate;
