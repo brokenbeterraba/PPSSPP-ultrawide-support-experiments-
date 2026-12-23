@@ -1,27 +1,23 @@
-# PPSSPP — Automatic Screen Aspect Ratio
+# PPSSPP — Automatic Screen Aspect Ratio Experiments
 
-## What changed
+## Upstream base
 
-- Removed the free-camera feature and all related settings, touch gestures, and developer menu entries from this build.
-- Added Automatic and Custom screen-aspect modes inside the existing **Graphics → 3D projection hacks** section.
-- Preserved the official **Field of view scale** and **Aspect Ratio** controls.
-- Custom mode reuses the official Aspect Ratio setting; no duplicate slider is added.
-- Automatic mode follows the active output dimensions and device orientation.
-- Adjusts the 3D perspective and final presentation rectangle together, revealing more of the scene instead of stretching pixels.
-- Uses PPSSPP's shared projection-matrix path for Vulkan and OpenGL/GLES.
-- Leaves orthographic 2D/HUD projections unchanged.
-- Invalidates cached projection uniforms when display size, orientation, or aspect settings change, covering the shared uniform path used by Vulkan and the GLES-specific shader cache.
+- Official PPSSPP buildbot: **v2.0.1-162**
+- Build date shown by the PPSSPP development-build page: **21 December 2026**
+- Upstream source commit: `ee224a78aaec4f103eb1fc0cc41f6273b3336f10`
+- Buildbot version identifier: `gee224a78aaec`
 
-## Build targets
+## Scope retained
 
-- Android ARM64 NormalOptimized APK.
-- Android LegacyOptimized APK.
-- Windows x64 Release package.
+- Automatic screen-aspect adjustment based on the active output dimensions and device orientation.
+- A separate enable switch and Automatic/Custom mode.
+- Custom mode reuses PPSSPP's existing projection-aspect value.
+- Preserve the official field-of-view and aspect controls.
+- Adjust the 3D projection and presentation rectangle together, aiming to reveal more scene content without stretching pixels.
+- Keep the work focused on screen aspect and extra render area. Free-camera and unrelated camera experiments are out of scope.
 
-## Base revision
+## Experiment status
 
-PPSSPP upstream commit: 135de238777ca3f5dc7019d9a2571bfde22e6d4d.
+This repository generates a reproducible source patch against the pinned upstream buildbot revision. The workflow applying the patch and running `git diff --check` is a source-port validation step only; it is **not** an Android or Windows compilation and does not prove runtime correctness.
 
-## Validation status
-
-CI compilation and packaging are automated. A successful build confirms build integrity only; runtime testing on physical Android devices and multiple games is still required for Vulkan and OpenGL/GLES, portrait/landscape transitions, and square displays.
+After the patch applies cleanly, the next experiment is to compile Android and Windows targets and test Vulkan/OpenGL, portrait/landscape rotation, square screens, tablets, and conventional/ultrawide displays.
