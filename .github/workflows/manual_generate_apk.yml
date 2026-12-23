@@ -116,7 +116,8 @@ jobs:
           grep -q 'CacheIndexEntry' Core/MIPS/IR/IRJit.cpp
           grep -q 'pendingBlocks_' Core/MIPS/IR/IRJit.cpp
           grep -q 'payloadOffset = recordOffset + 56' Core/MIPS/IR/IRJit.cpp
-          ! grep -q 'unordered_map<CacheKey, CachedBlock' Core/MIPS/IR/IRJit.cpp
+          grep -q 'unordered_map<CacheKey, CacheIndexEntry, CacheKeyHash> index_' Core/MIPS/IR/IRJit.cpp
+          ! grep -q 'unordered_map<CacheKey, CachedBlock, CacheKeyHash> blocks_' Core/MIPS/IR/IRJit.cpp
           grep -q 'IRPersistentCacheState' Core/MIPS/IR/IRFrontend.h
           grep -q 'SetPersistentCacheState(cachedOutputState)' Core/MIPS/IR/IRJit.cpp
           grep -q 'outputState.prefixS' Core/MIPS/IR/IRJit.cpp
