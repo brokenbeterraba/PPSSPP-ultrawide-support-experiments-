@@ -103,7 +103,8 @@ void BaseUpdateUniforms(UB_VS_FS_Base *ub, uint64_t dirtyUniforms, bool useBuffe
 	}
 
 	if (dirtyUniforms & DIRTY_PROJMATRIX) {
-		CopyMatrix4x4(ub->proj, gstate.projMatrix);
+		float renderProjection[16];
+		CopyMatrix4x4(ub->proj, GetRenderProjMatrix(renderProjection));
 		ub->rotation = useBufferedRendering ? 0 : (float)g_display.rotation;
 	}
 
