@@ -20,7 +20,7 @@
 
 ## Base revision
 
-PPSSPP upstream commit: 135de238777ca3f5dc7019d9a2571bfde22e6d4d.
+PPSSPP 2.0.2 upstream commit: facf1f401c5fe1cf56c66463352c80ec1f2f7419.
 
 ## Validation status
 
