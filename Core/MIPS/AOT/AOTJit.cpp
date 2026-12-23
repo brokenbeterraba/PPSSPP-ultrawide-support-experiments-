@@ -346,11 +346,16 @@ private:
 				return;
 			}
 
-			auto first = std::lower_bound(blocks_.begin(), blocks_.end(), mips_->pc,
+			// The module table stores canonical guest addresses, while the live PC may
+			// use a PSP mirror (for example, cached kernel space at 0x88xxxxxx).
+			// Normalize only for lookup; keep mips_->pc unchanged for execution,
+			// privilege checks, and debugger breakpoints.
+			const u32 guestPC = NormalizeGuestAddress(mips_->pc);
+			auto first = std::lower_bound(blocks_.begin(), blocks_.end(), guestPC,
 				[](const RuntimeBlock &block, u32 target) {
 					return block.record.guestAddress < target;
 				});
-			auto last = std::upper_bound(first, blocks_.end(), mips_->pc,
+			auto last = std::upper_bound(first, blocks_.end(), guestPC,
 				[](u32 target, const RuntimeBlock &block) {
 					return target < block.record.guestAddress;
 				});
