@@ -984,7 +984,7 @@ static constexpr ConfigSetting graphicsSettings[] = {
 	ConfigSetting("ScreenAspectRatio", SETTING(g_Config, fScreenAspectRatio), 1.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Custom screen aspect ratio").Range(0.5f, 2.0f, 0.05f).Units("x").OnChanged(&OnProjectionSettingsChanged),
 	ConfigSetting("RenderDistance", SETTING(g_Config, fRenderDistance), 1.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
-		.Label(I18NCat::GRAPHICS, "Render distance").Range(0.1f, 5.0f, 0.05f).Units("x").OnChanged(&OnProjectionSettingsChanged),
+		.Label(I18NCat::GRAPHICS, "Render distance").Range(0.01f, 5.0f, 0.01f).Units("x").OnChanged(&OnProjectionSettingsChanged),
 	ConfigSetting("VendorBugChecksEnabled", SETTING(g_Config, bVendorBugChecksEnabled), true, CfgFlag::DONT_SAVE)
 		.Label(I18NCat::DEVELOPER, "Enable driver bug workarounds"),
 	ConfigSetting("SkipBufferEffects", SETTING(g_Config, bSkipBufferEffects), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
