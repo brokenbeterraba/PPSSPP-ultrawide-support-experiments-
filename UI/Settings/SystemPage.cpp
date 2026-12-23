@@ -42,6 +42,7 @@
 #include "Core/Config.h"
 #include "Core/ConfigValues.h"
 #include "Core/HLE/sceUtility.h"
+#include "Core/MIPS/IR/IRJit.h"
 #include "Core/Reporting.h"
 #include "Core/System.h"
 #include "Core/Util/PathUtil.h"
@@ -269,6 +270,26 @@ void BuildSystemSettings(SettingsPage *page, SystemPageState *state) {
 		})
 		.Hint({I18NCat::SYSTEM, "Persistent JIT cache Tip",
 			"Compiles blocks as you play, saves optimized IR for this game, and reuses it on later launches. Uses extra storage. Only applies to the native JIT core."});
+	page->Choice("Clear persistent JIT cache").OnClick([host](UI::EventParams &) {
+		const std::string gameID = g_Config.GetGameID();
+		auto sy = GetI18NCategory(I18NCat::SYSTEM);
+		auto di = GetI18NCategory(I18NCat::DIALOG);
+		host->PageScreenManager()->push(new UI::MessagePopupScreen(
+			sy->T("Clear persistent JIT cache"),
+			sy->T("ClearPersistentJitCacheConfirm", "Delete the saved compilation cache for this game? It will be rebuilt gradually the next time you play."),
+			di->T("OK"), di->T("Cancel"), [host, gameID, sy](bool yes) {
+				if (!yes)
+					return;
+				if (MIPSComp::ClearPersistentJitCacheForGame(gameID)) {
+					g_OSD.Show(OSDType::MESSAGE_SUCCESS, sy->T("Persistent JIT cache cleared"), gameID, 3.0);
+				} else {
+					g_OSD.Show(OSDType::MESSAGE_ERROR, sy->T("Could not clear persistent JIT cache"), gameID, 5.0);
+				}
+				host->RecreatePageViews();
+			}));
+	}).EnabledFunc([] {
+		return g_Config.IsGameSpecific() && !PSP_IsInited();
+	});
 	page->Setting(&g_Config.bIgnoreBadMemAccess);
 	if (System_GetPropertyBool(SYSPROP_ENOUGH_RAM_FOR_FULL_ISO)) {
 		page->Setting(&g_Config.bCacheFullIsoInRam).EnabledFunc([] {

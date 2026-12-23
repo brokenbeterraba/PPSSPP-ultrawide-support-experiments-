@@ -111,6 +111,11 @@ jobs:
           grep -q 'bPersistentJitCache' UI/Settings/SystemPage.cpp
           grep -q 'PersistentIRCache' Core/MIPS/IR/IRJit.cpp
           grep -q 'PERSISTENT_IR_CACHE_MAX_BLOCKS' Core/MIPS/IR/IRJit.cpp
+          grep -q 'RecoverTemporaryFiles' Core/MIPS/IR/IRJit.cpp
+          grep -q 'XXH3_64bits(record.data(), record.size())' Core/MIPS/IR/IRJit.cpp
+          grep -q 'CacheKeyHash' Core/MIPS/IR/IRJit.cpp
+          grep -q 'ClearPersistentJitCacheForGame' Core/MIPS/IR/IRJit.cpp
+          grep -q 'Clear persistent JIT cache' UI/Settings/SystemPage.cpp
           grep -q 'persistentCacheOptionsHash_' Core/MIPS/IR/IRJit.h
           grep -q 'GetPersistentCacheContext' Core/MIPS/IR/IRFrontend.h
           echo "All graphics features are part of the native C++ source; no patch script is used."

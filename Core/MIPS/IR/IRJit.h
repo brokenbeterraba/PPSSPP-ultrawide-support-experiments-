@@ -19,6 +19,7 @@
 
 #include <cstring>
 #include <memory>
+#include <string>
 #include <unordered_map>
 
 #include "Common/CommonTypes.h"
@@ -38,6 +39,9 @@ struct IRInst;
 namespace MIPSComp {
 
 class PersistentIRCache;
+
+// Deletes the persistent IR cache for one game. Call only when that game is not running.
+bool ClearPersistentJitCacheForGame(const std::string &gameID);
 
 // TODO : Use arena allocators. For now let's just malloc.
 class JitBlock {
