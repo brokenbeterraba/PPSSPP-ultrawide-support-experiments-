@@ -48,7 +48,9 @@ struct AOTHostAPI {
 };
 
 // guestAddress must be a canonical PSP address (mirror bits in the top two
-// address bits are clear). sourceHash is FNV-1a 64-bit over guestSize bytes
+// address bits are clear). Multiple records may use the same guestAddress to
+// describe overlay variants; records must be sorted by guestAddress.
+// sourceHash is FNV-1a 64-bit over guestSize bytes
 // as they appear in PSP memory after ELF/PRX relocations have been applied.
 struct AOTBlockRecord {
 	u32 guestAddress;

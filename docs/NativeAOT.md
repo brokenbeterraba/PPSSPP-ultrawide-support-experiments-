@@ -34,8 +34,11 @@ The module is loaded into the existing PPSSPP process. It must export the C symb
 ## ABI contract
 
 The descriptor identifies the module ABI version, target host architecture, game ID,
-PPSSPP source revision, and a sorted table of native code blocks. Each block includes
-its canonical PSP guest address, byte size, a source-code hash, and an entry point.
+PPSSPP source revision, and a table of native code blocks sorted by canonical PSP guest
+address. Multiple records may share one guest address: those records represent different
+code images or PRX/overlay variants that have occupied the same PSP memory slot. Each block
+includes its byte size, a source-code hash, and an entry point. The dispatcher selects the
+variant whose hash matches the bytes currently loaded in PSP memory.
 
 The source hash is FNV-1a 64-bit over the exact bytes present in emulated PSP memory
 after PPSSPP has loaded and relocated the ELF/PRX image. This prevents a precompiled
@@ -104,10 +107,13 @@ the hashes, target architecture, Game ID, and exact build revision match.
 - Modules are loaded only from the per-game PPSSPP cache directory, never from a path
   supplied by game data or the ISO.
 - The descriptor ABI, game ID, PPSSPP revision, host architecture, block count, block
-  alignment, sizes, ordering, and non-overlapping ranges are validated before use.
+  alignment, sizes, and nondecreasing address ordering are validated before use. Duplicate
+  start addresses are supported for overlay variants.
 - Guest code hashes are checked before native dispatch and rechecked after code-cache
-  invalidation. Dynamically loaded overlays can therefore use the same guest addresses
-  with different code safely: mismatched blocks fall back to the interpreter.
+  invalidation. Dynamically loaded overlays can therefore use the same guest addresses with
+  different code: the module may contain multiple records at that address, and the runtime
+  tests each record against the live guest-code hash. If no variant matches, execution falls
+  back to the interpreter.
 - AOT modules are executable native code. Only install modules from sources you trust.
 - This initial runtime does not yet generate the C++ project, compile the native module,
   cover all Allegrex/VFPU instructions, or optimize overlays. Those are the next milestones.

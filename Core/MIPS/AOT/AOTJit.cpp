@@ -345,19 +345,36 @@ private:
 				return;
 			}
 
-			RuntimeBlock *block = FindBlock(mips_->pc);
-			if (block && !HasReplacementHook(*block) && ValidateBlock(*block)) {
+			auto first = std::lower_bound(blocks_.begin(), blocks_.end(), mips_->pc,
+				[](const RuntimeBlock &block, u32 target) {
+					return block.record.guestAddress < target;
+				});
+			auto last = std::upper_bound(first, blocks_.end(), mips_->pc,
+				[](u32 target, const RuntimeBlock &block) {
+					return target < block.record.guestAddress;
+				});
+			bool executedNative = false;
+			for (auto it = first; it != last; ++it) {
+				RuntimeBlock &block = *it;
+				if (HasReplacementHook(block) || !ValidateBlock(block))
+					continue;
+
 				u32 nextPC = mips_->pc;
-				const s32 cycles = block->record.execute(mips_, &hostAPI_, &nextPC);
+				const s32 cycles = block.record.execute(mips_, &hostAPI_, &nextPC);
 				if (coreState != 0)
 					return;
 				if (cycles > 0) {
 					mips_->pc = nextPC;
 					mips_->downcount -= cycles;
 					mips_->r[0] = 0;
-					continue;
+					executedNative = true;
+					break;
 				}
+				// A declined variant must leave guest state untouched; another overlay
+				// variant at this same PC may still match the bytes in guest memory.
 			}
+			if (executedNative)
+				continue;
 
 			ExecuteOneStep();
 		}
@@ -456,7 +473,7 @@ private:
 			return false;
 		}
 
-		u64 previousEnd = 0;
+		u32 previousAddress = 0;
 		for (u32 i = 0; i < descriptor->blockCount; ++i) {
 			const AOTBlockRecord &block = descriptor->blocks[i];
 			const u64 start = block.guestAddress;
@@ -465,11 +482,14 @@ private:
 				block.guestAddress != NormalizeGuestAddress(block.guestAddress) ||
 				block.guestSize < 4 || block.guestSize > AOT_MAX_BLOCK_SIZE ||
 				(block.guestSize & 0x3) != 0 || end > 0x40000000ull ||
-				!block.execute || (i != 0 && start < previousEnd)) {
-				WARN_LOG(Log::JIT, "AOT: invalid or overlapping block record at index %u", i);
+				!block.execute || (i != 0 && start < previousAddress)) {
+				WARN_LOG(Log::JIT, "AOT: invalid or unsorted block record at index %u", i);
 				return false;
 			}
-			previousEnd = end;
+			// Duplicate guest addresses are intentional: one PSP address may host
+			// different PRX/overlay versions over the lifetime of a game session.
+			// Dispatch tests their guest-code hashes against the currently loaded image.
+			previousAddress = block.guestAddress;
 		}
 		return true;
 	}
