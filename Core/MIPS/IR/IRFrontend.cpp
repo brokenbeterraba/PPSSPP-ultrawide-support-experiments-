@@ -36,6 +36,8 @@
 
 namespace MIPSComp {
 
+static_assert(sizeof(IRPersistentCacheState) == 16, "Persistent frontend cache state must be four 32-bit words");
+
 IRFrontend::IRFrontend(bool startDefaultPrefix) {
 	js.startDefaultPrefix = startDefaultPrefix;
 	js.hasSetRounding = false;
@@ -75,6 +77,10 @@ void IRFrontend::SetPersistentCacheState(const IRPersistentCacheState &state) {
 	js.prefixS = state.prefixS;
 	js.prefixT = state.prefixT;
 	js.prefixD = state.prefixD;
+	js.hadBreakpoints = false;
+	js.blockWrotePrefixes = false;
+	js.inDelaySlot = false;
+	js.compiling = false;
 }
 
 u64 IRFrontend::GetPersistentCacheContext(u32 em_address) const {

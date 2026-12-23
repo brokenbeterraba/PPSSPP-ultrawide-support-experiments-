@@ -116,6 +116,7 @@ jobs:
           grep -q 'IRPersistentCacheState' Core/MIPS/IR/IRFrontend.h
           grep -q 'SetPersistentCacheState(cachedOutputState)' Core/MIPS/IR/IRJit.cpp
           grep -q 'outputState.prefixS' Core/MIPS/IR/IRJit.cpp
+          ! grep -q 'GetPersistentCacheContext(em_address) == cacheContext' Core/MIPS/IR/IRJit.cpp
           grep -q 'File::IOFile output(temporaryPath' Core/MIPS/IR/IRJit.cpp
           ! grep -q 'MakeRoomForRecord' Core/MIPS/IR/IRJit.cpp
           ! grep -q 'evicting least-recently-used' Core/MIPS/IR/IRJit.cpp

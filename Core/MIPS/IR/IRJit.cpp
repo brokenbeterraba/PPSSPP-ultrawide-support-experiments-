@@ -1133,8 +1133,7 @@ IRJit::CompileResult IRJit::CompileBlock(u32 em_address, std::vector<IRInst> &in
 		// Updates stats, also enters the block in the block shadow.
 		blocks_.FinalizeBlock(block_num);
 		FinalizeTargetBlock(block_num);
-		if (!cacheHit && cacheAllowed && frontend_.GetPersistentCacheContext(em_address) == cacheContext &&
-			!frontend_.LastBlockHadBreakpoints()) {
+		if (!cacheHit && cacheAllowed && !frontend_.LastBlockHadBreakpoints()) {
 			persistentCacheStorePending_ = true;
 			persistentCacheStoreAddress_ = em_address;
 			persistentCacheStoreContext_ = cacheContext;
