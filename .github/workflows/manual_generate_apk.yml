@@ -1,6 +1,9 @@
 name: Manual Generate Android APK
 
 on:
+  push:
+    branches:
+      - experiments/unlimited-fps-render-distance
   workflow_dispatch:
     inputs:
       buildVariant:
@@ -44,17 +47,20 @@ jobs:
           git fetch --no-recurse-submodules --force upstream \
             '+refs/tags/v*:refs/tags/v*'
 
-          TAG="$(git describe --tags --match 'v[0-9]*' --abbrev=0)"
+          # Aceita apenas tags oficiais sem sufixos de branch/experimento.
+          # Ex.: v2.0.2; rejeita v2.0-186-automatic-screen-aspect.
+          TAG="$(git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --abbrev=0)"
 
-          if [ -z "$TAG" ]; then
-            echo "::error::Nenhuma tag oficial v* alcancavel pelo commit."
+          if [ -z "$TAG" ] || ! [[ "$TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+            echo "::error::Nenhuma tag oficial semver vMAJOR.MINOR.PATCH alcancavel pelo commit."
+            echo "Tags candidatas encontradas:"
+            git tag --list 'v*' --merged HEAD | tail -n 30
             exit 1
           fi
 
           COUNT="$(git rev-list "${TAG}..HEAD" --count)"
 
           VERSION="${TAG#v}"
-          VERSION="${VERSION%%-*}"
           IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
 
           if ! [[ "$MAJOR" =~ ^[0-9]+$ &&
