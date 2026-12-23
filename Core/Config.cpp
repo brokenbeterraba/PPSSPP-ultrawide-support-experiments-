@@ -55,6 +55,7 @@
 #include "Core/ConfigValues.h"
 #include "Core/KeyMap.h"
 #include "Core/Reporting.h"
+#include "Core/HLE/sceDisplay.h"
 #include "Core/HLE/sceUsbCam.h"
 #include "Core/HLE/sceUsbMic.h"
 #include "Core/HLE/sceUtility.h"
@@ -294,6 +295,13 @@ static void OnRenderResizingChanged() {
 
 static void OnGPUConfigChanged() {
 	System_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
+}
+
+static void OnFPSLimitChanged() {
+	// Reuse the Developer Tools Display refresh rate as the PSP frame-rate control.
+	// Zero means unlimited, represented by the highest supported emulated refresh.
+	g_Config.iDisplayRefreshRate = g_Config.iFPSLimit == 0 ? 1000 : std::clamp(g_Config.iFPSLimit, 1, 1000);
+	__DisplaySetFramerate();
 }
 
 static void OnProjectionSettingsChanged() {
@@ -1106,7 +1114,7 @@ static constexpr ConfigSetting graphicsSettings[] = {
 	ConfigSetting("DisplayRefreshRate", SETTING(g_Config, iDisplayRefreshRate), 60, CfgFlag::PER_GAME)
 		.Label(I18NCat::DEVELOPER, "Display refresh rate").Range(60, 1000).Units("Hz"),
 	ConfigSetting("FPSLimit", SETTING(g_Config, iFPSLimit), 0, CfgFlag::PER_GAME | CfgFlag::REPORT)
-		.Label(I18NCat::GRAPHICS, "FPS limit").Range(0, 1000, 1).Units("FPS").ZeroLabel("Unlimited"),
+		.Label(I18NCat::GRAPHICS, "FPS limit").Range(0, 1000, 1).Units("FPS").ZeroLabel("Unlimited").OnChanged(&OnFPSLimitChanged),
 };
 
 static int LegacyVolumeToNewVolume(int legacy, int max) {

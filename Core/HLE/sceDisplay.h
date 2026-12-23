@@ -22,6 +22,8 @@
 enum GEBufferFormat : uint8_t;
 
 void __DisplayInit();
+// Updates the PSP VBlank cadence from the configured Display refresh rate.
+void __DisplaySetFramerate();
 void __DisplayDoState(PointerWrap &p);
 void __DisplayShutdown();
 

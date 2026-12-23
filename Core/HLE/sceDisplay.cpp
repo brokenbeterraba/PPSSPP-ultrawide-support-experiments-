@@ -1269,14 +1269,9 @@ u64 __DisplayPaceFrameEnd(u64 listStartTicks, u64 doneTicks) {
 
 	// Keep the original compatibility path for games that need the 30 FPS workaround.
 	const bool limitTo30FPS = __DisplayLimitTo30FPS();
-	// The configurable FPS limit is a frame-completion ceiling, not an emulation-speed
-	// control. Values at or above the emulated refresh rate cannot create extra game frames.
-	const int customFPSLimit = std::clamp(g_Config.iFPSLimit, 0, 1000);
-	const bool useCustomFPSLimit = !limitTo30FPS &&
-		!PSP_CoreParameter().fastForward &&
-		PSP_CoreParameter().fpsLimit == FPSLimit::NORMAL &&
-		customFPSLimit > 0 && customFPSLimit < framerate;
-	if (!limitTo30FPS && !useCustomFPSLimit) {
+	// The configurable FPS slider now drives the same Display refresh rate used by
+	// PSP VBlank timing. Keep only the official 30 FPS compatibility pacing here.
+	if (!limitTo30FPS) {
 		pacedFrameDoneTicks = 0;
 		flippedSincePacedFrame = false;
 		return doneTicks;
@@ -1296,10 +1291,6 @@ u64 __DisplayPaceFrameEnd(u64 listStartTicks, u64 doneTicks) {
 			// Preserve the official 30 FPS compatibility workaround: finish just after the
 			// second vblank so affected games take their existing 30 FPS path.
 			paceTicks = VblankAtOrBefore(pacedFrameDoneTicks, frameCycles) + 2 * frameCycles + msToCycles(PACE_MARGIN_MS);
-		} else {
-			// For a user-selected cap, pace GE completion directly at the requested interval.
-			// This leaves the PSP VBlank clock and CPU execution rate unchanged.
-			paceTicks = (s64)pacedFrameDoneTicks + msToCycles(1001.0 / (double)customFPSLimit);
 		}
 		endTicks = std::max(endTicks, (u64)paceTicks);
 	}
@@ -1532,7 +1523,7 @@ void Register_sceDisplay_driver() {
 	RegisterHLEModule("sceDisplay_driver", ARRAY_SIZE(sceDisplay), sceDisplay);
 }
 
-static void __DisplaySetFramerate(void) {
+void __DisplaySetFramerate(void) {
 	if (System_GetPropertyInt(SYSPROP_DEVICE_TYPE) == DEVICE_TYPE_VR)
 		framerate = g_Config.bForce72Hz ? 72 : 60;
 	else
