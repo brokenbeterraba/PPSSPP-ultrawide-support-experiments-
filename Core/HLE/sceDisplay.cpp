@@ -560,8 +560,7 @@ static int FrameTimingLimit() {
 		return fixRate(PSP_CoreParameter().analogFpsLimit);
 	if (PSP_CoreParameter().fpsLimit == FPSLimit::DEBUGGER)
 		return fixRate(PSP_CoreParameter().debuggerFpsLimit);
-	// Host-side frame pacing is independent from the emulated PSP VBlank frequency.
-	return fixRate(g_Config.iFPSLimit);
+	return framerate;
 }
 
 int __DisplayGetFrameTimingLimit() {
@@ -669,9 +668,8 @@ static void DoFrameIdleTiming() {
 
 	float scaledVblank = timePerVblank;
 	int fpsLimit = FrameTimingLimit();
-	// Normal FPS caps reduce presentation frequency, not emulated PSP time.
-	// Only explicit alternative-speed modes are allowed to scale VBlank timing.
-	if (PSP_CoreParameter().fpsLimit != FPSLimit::NORMAL && fpsLimit != 0 && fpsLimit != framerate) {
+	if (fpsLimit != 0 && fpsLimit != framerate) {
+		// 0 is handled in FrameTimingThrottled().
 		scaledVblank *= (float)framerate / fpsLimit;
 	}
 
@@ -938,8 +936,7 @@ void __DisplayFlip(int cyclesLate) {
 	}
 
 	float scaledTimestep = (float)numVBlanksSinceFlip * timePerVblank;
-	// Keep emulated game time at its normal rate when using the host FPS cap.
-	if (PSP_CoreParameter().fpsLimit != FPSLimit::NORMAL && fpsLimit > 0 && fpsLimit != framerate) {
+	if (fpsLimit > 0 && fpsLimit != framerate) {
 		scaledTimestep *= (float)framerate / fpsLimit;
 	}
 	bool skipFrame;
@@ -1035,10 +1032,7 @@ void hleLagSync(u64 userdata, int cyclesLate) {
 
 	float scale = 1.0f;
 	int fpsLimit = FrameTimingLimit();
-	// The normal FPSLimit is a host presentation cap only. Scaling emulated
-	// time here makes a 30 FPS cap run the game at half speed. Keep time scaling
-	// for the explicit alternative-speed/debugger modes, but not for iFPSLimit.
-	if (PSP_CoreParameter().fpsLimit != FPSLimit::NORMAL && fpsLimit != 0 && fpsLimit != framerate) {
+	if (fpsLimit != 0 && fpsLimit != framerate) {
 		// 0 is handled in FrameTimingThrottled().
 		scale = (float)framerate / fpsLimit;
 	}
@@ -1272,6 +1266,22 @@ u64 __DisplayPaceFrameEnd(u64 listStartTicks, u64 doneTicks) {
 	if (lastVblankTicks == 0) {
 		return doneTicks;
 	}
+
+	// Keep the original compatibility path for games that need the 30 FPS workaround.
+	const bool limitTo30FPS = __DisplayLimitTo30FPS();
+	// The configurable FPS limit is a frame-completion ceiling, not an emulation-speed
+	// control. Values at or above the emulated refresh rate cannot create extra game frames.
+	const int customFPSLimit = g_Config.iFPSLimit;
+	const bool useCustomFPSLimit = !limitTo30FPS &&
+		!PSP_CoreParameter().fastForward &&
+		PSP_CoreParameter().fpsLimit == FPSLimit::NORMAL &&
+		customFPSLimit > 0 && customFPSLimit < framerate;
+	if (!limitTo30FPS && !useCustomFPSLimit) {
+		pacedFrameDoneTicks = 0;
+		flippedSincePacedFrame = false;
+		return doneTicks;
+	}
+
 	const s64 frameCycles = msToCycles(frameMs);
 	// The first list after a flip starts a new frame. Some games (Midnight Club) never flip during
 	// gameplay, and enqueue each frame's list from the vblank interrupt instead, so a list that starts
@@ -1281,9 +1291,16 @@ u64 __DisplayPaceFrameEnd(u64 listStartTicks, u64 doneTicks) {
 	}
 	u64 endTicks = doneTicks;
 	if (pacedFrameDoneTicks != 0) {
-		// Just after the vblank two on from the one the previous frame was done in. Whether the game flips
-		// as soon as it's done or waits for a vblank, latched or not, the flip lands every other vblank.
-		const s64 paceTicks = VblankAtOrBefore(pacedFrameDoneTicks, frameCycles) + 2 * frameCycles + msToCycles(PACE_MARGIN_MS);
+		s64 paceTicks;
+		if (limitTo30FPS) {
+			// Preserve the official 30 FPS compatibility workaround: finish just after the
+			// second vblank so affected games take their existing 30 FPS path.
+			paceTicks = VblankAtOrBefore(pacedFrameDoneTicks, frameCycles) + 2 * frameCycles + msToCycles(PACE_MARGIN_MS);
+		} else {
+			// For a user-selected cap, pace GE completion directly at the requested interval.
+			// This leaves the PSP VBlank clock and CPU execution rate unchanged.
+			paceTicks = (s64)pacedFrameDoneTicks + msToCycles(1001.0 / (double)customFPSLimit);
+		}
 		endTicks = std::max(endTicks, (u64)paceTicks);
 	}
 	pacedFrameDoneTicks = endTicks;

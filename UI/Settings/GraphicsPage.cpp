@@ -325,7 +325,7 @@ void BuildGraphicsSettings(SettingsPage *page) {
 		page->Setting(&g_Config.iAnalogAltSpeedPercent);
 	}
 	page->Setting(&g_Config.iLimitFrameRateTo30).Hint({I18NCat::GRAPHICS, "LimitFrameRateTo30 Tip", "Some games run better if limited to 30 fps. Auto is recommended, Always can cause problems in some games."});
-	page->Setting(&g_Config.iFPSLimit).Hint({I18NCat::GRAPHICS, "FPSLimit Tip", "Set a host frame limit from 1 to 1000 FPS, or choose Unlimited. This does not change the emulated PSP display refresh rate."});
+	page->Setting(&g_Config.iFPSLimit).Hint({I18NCat::GRAPHICS, "FPSLimit Tip", "Caps how often the graphics engine can complete a new frame. 0 disables this extra cap. It does not change the emulated PSP refresh rate or increase the game's native frame rate."});
 
 	page->Header();
 	page->Link({I18NCat::GRAPHICS, "Speed Hacks"}, I18NCat::GRAPHICS, &BuildSpeedHacksPage).Hint({I18NCat::GRAPHICS, "SpeedHacksHint", "These settings can cause rendering errors"});

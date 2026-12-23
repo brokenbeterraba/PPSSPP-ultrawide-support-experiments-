@@ -1427,13 +1427,11 @@ void GPUCommon::Execute_End(u32 op, u32 diff) {
 			currentList->subIntrToken = prev & 0xFFFF;
 			UpdateState(GPUSTATE_DONE);
 
-			if (__DisplayLimitTo30FPS()) {
-				// Make the GE look slow enough that the frame misses the next vblank. Games that drop
-				// to 30fps when they can't make 60 then do. Everything that follows (interrupt, list
-				// and draw sync, busy time) is timed from here.
-				const u64 doneTicks = startingTicks + cyclesExecuted;
-				cyclesExecuted += (int)(__DisplayPaceFrameEnd(paceListStartTicks_, doneTicks) - doneTicks);
-			}
+			// Reuse the display's existing GE frame-completion pacing for both the original
+			// 30 FPS compatibility workaround and the configurable FPS ceiling. It is a no-op
+			// when neither limit is active.
+			const u64 doneTicks = startingTicks + cyclesExecuted;
+			cyclesExecuted += (int)(__DisplayPaceFrameEnd(paceListStartTicks_, doneTicks) - doneTicks);
 
 			if (currentList->interruptsEnabled && __GeTriggerInterrupt(currentList->id, currentList->pc, startingTicks + cyclesExecuted)) {
 				// The context is restored once the finish callback has run, which gets to see the state
