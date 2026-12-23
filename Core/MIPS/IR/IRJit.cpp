@@ -17,6 +17,7 @@
 
 #include <unordered_map>
 #include <string_view>
+#include <utility>
 #include "ppsspp_config.h"
 #include <set>
 #include <algorithm>
@@ -61,7 +62,8 @@ static constexpr char PERSISTENT_IR_CACHE_MAGIC[] = "PPSSIR01";
 static constexpr u32 PERSISTENT_IR_CACHE_VERSION = 1;
 static constexpr u64 PERSISTENT_IR_CACHE_MAX_SIZE = 64 * 1024 * 1024;
 static constexpr u32 PERSISTENT_IR_CACHE_MAX_INSTRUCTIONS = 8192;
-static constexpr char PERSISTENT_IR_CACHE_BUILD_ID[] = __DATE__ " " __TIME__;
+static const std::string PERSISTENT_IR_CACHE_BUILD_ID = StringFromFormat("%s %s %s", PPSSPP_GIT_VERSION, __DATE__, __TIME__);
+static_assert(sizeof(IRInst) == 8, "Persistent IR cache serialization expects 64-bit IR instructions");
 
 static u32 PersistentIRCacheArchitecture() {
 #if PPSSPP_ARCH(ARM64)
