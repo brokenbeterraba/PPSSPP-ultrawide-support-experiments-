@@ -71,6 +71,7 @@ bool TestAOTInventorySource() {
 		0x02D7001Au, 0x0000C012u, 0x0000C810u,  // signed DIV overflow, MFLO, MFHI.
 		0x035B0019u, 0x0000E012u, 0x0000E810u,  // MULTU, MFLO, MFHI.
 		0x01000011u, 0x01200013u, 0x0000F010u, 0x0000F812u,  // MTHI, MTLO, MFHI, MFLO.
+		0x0352001Bu, 0x00003812u, 0x00009810u,  // DIVU by zero, MFLO, MFHI.
 	};
 	block.guestSize = static_cast<u32>(block.instructions.size() * 4);
 	EXPECT_FALSE(Memory::IsActive());
@@ -112,6 +113,7 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("divisor8 == 0") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->lo = a11 / b11") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("productBits20") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("mips->lo = a27 <= 0xFFFFu ? 0xFFFFu : 0xFFFFFFFFu") != std::string::npos);
 
 	FILE *generatedModule = std::fopen("aot_generated_module_smoke.cpp", "wb");
 	EXPECT_TRUE(generatedModule != nullptr);
@@ -240,6 +242,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 		0x02D7001Au, 0x0000C012u, 0x0000C810u,
 		0x035B0019u, 0x0000E012u, 0x0000E810u,
 		0x01000011u, 0x01200013u, 0x0000F010u, 0x0000F812u,
+		0x0352001Bu, 0x00003812u, 0x00009810u,
 	};
 	int totalCycles = 0;
 	for (u32 i = 0; i < ARRAY_SIZE(code); ++i) {
@@ -355,6 +358,8 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.r[29] == 1u);
 				EXPECT_TRUE(mips.r[30] == 0xFFFFFFF9u);
 				EXPECT_TRUE(mips.r[31] == 3u);
+				EXPECT_TRUE(mips.r[7] == 0xFFFFFFFFu);
+				EXPECT_TRUE(mips.r[19] == 0x80000000u);
 				EXPECT_TRUE(mips.pc == interpreted.pc);
 				EXPECT_TRUE(mips.pc == codeAddress + sizeof(code));
 				EXPECT_TRUE(mips.downcount == interpreted.downcount);
