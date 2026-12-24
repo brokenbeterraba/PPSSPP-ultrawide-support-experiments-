@@ -319,6 +319,7 @@ MIPSState::~MIPSState() {
 	// Shutdown() performs cache invalidation while the memory system is alive.
 	delete aotModule_;
 	aotModule_ = nullptr;
+	aotBlockShadowHookValue_ = 0;
 }
 
 // The block shadow's replacement hook entries have to match the JIT's dispatcher.
@@ -420,8 +421,8 @@ const float vfpuPrefixConstants[8] = { 0.f, 1.f, 2.f, 0.5f, 3.f, 1.f / 3.f, 0.25
 
 
 bool MIPSState::LoadAOTModule(const Path &modulePath, const MIPSComp::AOT::ModuleIdentity &identity, std::string *error) {
-	if (IsMediaEngine()) {
-		if (error) *error = "Native AOT modules can only be loaded for the main PSP CPU.";
+	if (IsMediaEngine() || !jit) {
+		if (error) *error = "Native AOT modules require the main PSP CPU running a native JIT core.";
 		return false;
 	}
 
@@ -431,17 +432,29 @@ bool MIPSState::LoadAOTModule(const Path &modulePath, const MIPSComp::AOT::Modul
 		return false;
 	}
 
+	const u32 hookValue = jit->GetBlockShadowHookValue();
+	if (hookValue <= Memory::BLOCK_SHADOW_HOOK_NO_JIT) {
+		delete module;
+		if (error) *error = "The active CPU dispatcher does not expose a valid native AOT entry hook.";
+		return false;
+	}
+
 	// Replace an older module only after the new one has passed ABI and identity validation.
 	UnloadAOTModule();
 
-	// Invalidate existing JIT blocks before publishing the new module. Otherwise the
-	// invalidation hook would see the just-installed entries and unload the module itself.
+	// Invalidate any JIT blocks before publishing the module. Then mark each AOT entry
+	// with the native dispatcher's compile-hook address so execution reaches JitAt().
 	const MIPSComp::AOT::NativeModuleDescriptorV1 *descriptor = module->Descriptor();
 	for (u32 i = 0; i < descriptor->entryCount; ++i) {
 		const MIPSComp::AOT::NativeFunctionEntryV1 &entry = descriptor->entries[i];
 		InvalidateICacheRangeImmediate(entry.guestAddress, entry.guestSize);
 	}
+
 	aotModule_ = module;
+	aotBlockShadowHookValue_ = hookValue;
+	for (u32 i = 0; i < descriptor->entryCount; ++i) {
+		Memory::WriteBlockShadow(descriptor->entries[i].guestAddress, hookValue);
+	}
 
 	if (error) error->clear();
 	return true;
@@ -493,10 +506,16 @@ void MIPSState::UnloadAOTModule() {
 	// into this module while it is being unloaded.
 	MIPSComp::AOT::LoadedNativeModule *module = aotModule_;
 	aotModule_ = nullptr;
+	const u32 hookValue = aotBlockShadowHookValue_;
+	aotBlockShadowHookValue_ = 0;
 	const MIPSComp::AOT::NativeModuleDescriptorV1 *descriptor = module->Descriptor();
 	if (descriptor) {
 		for (u32 i = 0; i < descriptor->entryCount; ++i) {
 			const MIPSComp::AOT::NativeFunctionEntryV1 &entry = descriptor->entries[i];
+			// Restore the original shadow state. ClearBlockShadow preserves a real HLE replacement hook.
+			if (hookValue != 0) {
+				Memory::ClearBlockShadow(entry.guestAddress, hookValue);
+			}
 			// A fallback JIT block may have been compiled while the module was active.
 			InvalidateICacheRangeImmediate(entry.guestAddress, entry.guestSize);
 		}
@@ -522,6 +541,10 @@ void MIPSState::UpdateCore(CPUCore desired) {
 	}
 
 	IncrementDebugCounter(DebugCounter::CPUCORE_SWITCHES);
+
+	// The native block-shadow hook belongs to a specific JIT code buffer. Drop AOT before
+	// destroying or replacing that dispatcher so no entry points at stale host code.
+	UnloadAOTModule();
 
 	// Get rid of the old JIT first, before switching.
 	if (jit) {

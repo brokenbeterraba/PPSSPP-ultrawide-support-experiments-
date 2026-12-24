@@ -30,6 +30,7 @@
 #include "Common/Serialize/Serializer.h"
 #include "Common/Serialize/SerializeFuncs.h"
 
+#include "Core/HLE/ReplaceTables.h"
 #include "Core/Core.h"
 #include "Core/MemMap.h"
 #include "Core/Util/DisArm64.h"
@@ -70,7 +71,7 @@ namespace MIPSComp {
 		// AOT entries are basic-block boundaries. They return to this dispatcher after one block,
 		// keeping CoreTiming, interrupts, breakpoints, and block-shadow checks in PPSSPP's control.
 		// Delay slots are never entered through this hook.
-		if (!mips->inDelaySlot) {
+		if (!mips->inDelaySlot && !Replacement_IsHooked(mips->pc)) {
 			if (const AOT::NativeFunctionEntryV1 *native = mips->FindAOTFunction(mips->pc)) {
 				const u32 originalPC = mips->pc;
 				const int originalDowncount = mips->downcount;
