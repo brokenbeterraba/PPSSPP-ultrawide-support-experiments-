@@ -102,11 +102,10 @@ bool TestAOTNativeModuleDescriptor() {
 	EXPECT_TRUE(ValidateNativeModuleDescriptor(&descriptor, expected, &error));
 	EXPECT_TRUE(error.empty());
 
-	expected.executableHash = "different-hash";
-	EXPECT_FALSE(ValidateNativeModuleDescriptor(&descriptor, expected, &error));
+	ModuleIdentity wrongHash = expected;
+	wrongHash.executableHash = "different-hash";
+	EXPECT_FALSE(ValidateNativeModuleDescriptor(&descriptor, wrongHash, &error));
 	EXPECT_TRUE(!error.empty());
-
-	expected.executableHash = "0123456789abcdef";
 	descriptor.architecture = static_cast<uint32_t>(HostArchitecture::Unknown);
 	EXPECT_FALSE(ValidateNativeModuleDescriptor(&descriptor, expected, &error));
 
