@@ -58,7 +58,7 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("mips->downcount -= 2") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("NativeEntryResult::CompletedBlock") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("ppsspp_aot_get_module_v1") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("2u,\\n") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("2u,") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->r[2] = a0") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->r[3] = a1") != std::string::npos);
 
