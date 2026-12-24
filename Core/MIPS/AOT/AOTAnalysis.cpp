@@ -456,7 +456,7 @@ std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockReco
 	out << std::dec << "};\\n";
 	out << "static const NativeModuleDescriptorV1 kNativeModule = {\\n";
 	out << "\\tsizeof(NativeModuleDescriptorV1), " << identity.abiVersion << "u, "
-		<< "static_cast<std::uint32_t>(" << "HostArchitecture::" << HostArchitectureName(identity.architecture) << "),\\n";
+		<< static_cast<std::uint32_t>(identity.architecture) << "u,\\n";
 	out << "\\t\\"" << EscapeCppString(identity.gameID) << "\\",\\n";
 	out << "\\t\\"" << EscapeCppString(identity.executableHash) << "\\",\\n";
 	out << "\\t\\"" << EscapeCppString(identity.translatorVersion) << "\\",\\n";
