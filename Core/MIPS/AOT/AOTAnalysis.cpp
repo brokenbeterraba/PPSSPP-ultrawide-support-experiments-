@@ -212,26 +212,26 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			<< "(address" << index << ")) return NativeEntryResult::Fallback;\n";
 
 		if (isMergeAccess) {
-			out << "\tconst std::uint32_t alignedAddress" << index << " = address" << index << " & 0xFFFFFFFCu;\\n";
-			out << "\tconst std::uint32_t memoryValue" << index << " = mips->space->ReadUnchecked_U32(alignedAddress" << index << ");\\n";
+			out << "\tconst std::uint32_t alignedAddress" << index << " = address" << index << " & 0xFFFFFFFCu;\n";
+			out << "\tconst std::uint32_t memoryValue" << index << " = mips->space->ReadUnchecked_U32(alignedAddress" << index << ");\n";
 			const std::string memoryValue = "memoryValue" + std::to_string(index);
 			const std::string address = "address" + std::to_string(index);
 			const std::string source = "b" + std::to_string(index);
 			const std::string shift = "((" + address + " & 3u) * 8u)";
 			if (primary == 34) {  // LWL.
 				out << "\tmips->r[" << rt << "] = (" << source << " & (0x00FFFFFFu >> " << shift
-					<< ")) | (" << memoryValue << " << (24u - " << shift << "));\\n";
+					<< ")) | (" << memoryValue << " << (24u - " << shift << "));\n";
 			} else if (primary == 38) {  // LWR.
 				out << "\tmips->r[" << rt << "] = (" << source << " & (0xFFFFFF00u << (24u - " << shift
-					<< "))) | (" << memoryValue << " >> " << shift << ");\\n";
+					<< "))) | (" << memoryValue << " >> " << shift << ");\n";
 			} else if (primary == 42) {  // SWL.
 				out << "\tmips->space->WriteUnchecked_U32((" << source << " >> (24u - " << shift
 					<< ")) | (" << memoryValue << " & (0xFFFFFF00u << " << shift
-					<< ")), alignedAddress" << index << ");\\n";
+					<< ")), alignedAddress" << index << ");\n";
 			} else {  // SWR.
 				out << "\tmips->space->WriteUnchecked_U32((" << source << " << " << shift
 					<< ") | (" << memoryValue << " & (0x00FFFFFFu >> (24u - " << shift
-					<< "))), alignedAddress" << index << ");\\n";
+					<< "))), alignedAddress" << index << ");\n";
 			}
 			return true;
 		}

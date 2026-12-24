@@ -483,7 +483,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.r[0] == 0);
 				for (int i = 0; i < 32; ++i) {
 					if (mips.r[i] != interpreted.r[i]) {
-						printf("AOT GPR mismatch: r%d native=%08x interpreter=%08x\\n", i, mips.r[i], interpreted.r[i]);
+						printf("AOT GPR mismatch: r%d native=%08x interpreter=%08x\n", i, mips.r[i], interpreted.r[i]);
 					}
 					EXPECT_TRUE(mips.r[i] == interpreted.r[i]);
 				}
