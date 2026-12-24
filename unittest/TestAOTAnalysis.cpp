@@ -121,7 +121,7 @@ bool TestAOTInventorySource() {
 	};
 	const u32 branchFunctionAddress = 0x08805300u;
 	const u32 branchInstructions[] = {
-		0x10220003u,  // BEQ r1, r2, +3 (target at +16).
+		0x10220002u,  // BEQ r1, r2, +2 (target at +12).
 		0x24030009u,  // Delay slot: ADDIU r3, r0, 9.
 		0x24040001u,  // Fallthrough: ADDIU r4, r0, 1.
 		0x24050002u,  // Fallthrough: ADDIU r5, r0, 2.
@@ -195,11 +195,11 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(translatedBlocks[17].guestSize == 8);
 	EXPECT_TRUE(translatedBlocks[17].instructions == std::vector<u32>({ branchInstructions[0], branchInstructions[1] }));
 	EXPECT_TRUE(translatedBlocks[18].guestAddress == branchFunctionAddress + 8);
-	EXPECT_TRUE(translatedBlocks[18].guestSize == 8);
-	EXPECT_TRUE(translatedBlocks[18].instructions == std::vector<u32>({ branchInstructions[2], branchInstructions[3] }));
-	EXPECT_TRUE(translatedBlocks[19].guestAddress == branchFunctionAddress + 16);
-	EXPECT_TRUE(translatedBlocks[19].guestSize == 4);
-	EXPECT_TRUE(translatedBlocks[19].instructions == std::vector<u32>{ branchInstructions[4] });
+	EXPECT_TRUE(translatedBlocks[18].guestSize == 4);
+	EXPECT_TRUE(translatedBlocks[18].instructions == std::vector<u32>{ branchInstructions[2] });
+	EXPECT_TRUE(translatedBlocks[19].guestAddress == branchFunctionAddress + 12);
+	EXPECT_TRUE(translatedBlocks[19].guestSize == 8);
+	EXPECT_TRUE(translatedBlocks[19].instructions == std::vector<u32>({ branchInstructions[3], branchInstructions[4] }));
 	EXPECT_TRUE(std::none_of(translatedBlocks.begin(), translatedBlocks.end(), [&](const NativeBlockRecord &entry) { return entry.guestAddress == invalidExtAddress; }));
 	EXPECT_TRUE(std::none_of(translatedBlocks.begin(), translatedBlocks.end(), [&](const NativeBlockRecord &entry) { return entry.guestAddress == invalidInsAddress; }));
 	nativeBlocks = translatedBlocks;
@@ -423,7 +423,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	const u32 splitFunctionAddress = 0x08805100u;
 	const u32 splitInstructions[] = { 0x24050007u, 0x8D460000u, 0x24A70001u };
 	const u32 branchFunctionAddress = 0x08805300u;
-	const u32 branchInstructions[] = { 0x10220003u, 0x24030009u, 0x24040001u, 0x24050002u, 0x24060003u };
+	const u32 branchInstructions[] = { 0x10220002u, 0x24030009u, 0x24040001u, 0x24050002u, 0x24060003u };
 	std::vector<CodeRange> executableRanges;
 	executableRanges.push_back({ codeAddress, static_cast<u32>(sizeof(code)) });
 	for (size_t i = 0; i < ARRAY_SIZE(memoryInstructions); ++i) {
@@ -439,8 +439,8 @@ bool TestAOTGeneratedNativeModuleExecution() {
 		Memory::WriteUnchecked_U32(branchInstructions[i], branchFunctionAddress + static_cast<u32>(i * 4));
 	}
 	executableRanges.push_back({ branchFunctionAddress, 8 });
-	executableRanges.push_back({ branchFunctionAddress + 8, 8 });
-	executableRanges.push_back({ branchFunctionAddress + 16, 4 });
+	executableRanges.push_back({ branchFunctionAddress + 8, 4 });
+	executableRanges.push_back({ branchFunctionAddress + 12, 8 });
 	std::string currentExecutableHash;
 	std::string hashError;
 	const bool hashReady = ComputeExecutableHashForRanges(executableRanges, &currentExecutableHash, &hashError);
@@ -738,16 +738,16 @@ bool TestAOTGeneratedNativeModuleExecution() {
 
 					if (!taken) {
 						MIPSComp::JitAt(&mips);
-						for (size_t i = 2; i < 4; ++i) {
-							const Memory::Opcode op = Memory::ReadUnchecked_Instruction(branchFunctionAddress + static_cast<u32>(i * 4));
-							MIPSInt::Int_IType(&interpretedBranch, MIPSOpcode(op));
-							interpretedBranch.downcount -= MIPSGetInstructionCycleEstimate(op);
-						}
+						const Memory::Opcode fallthroughOpcode = Memory::ReadUnchecked_Instruction(branchFunctionAddress + 8);
+						MIPSInt::Int_IType(&interpretedBranch, MIPSOpcode(fallthroughOpcode));
+						interpretedBranch.downcount -= MIPSGetInstructionCycleEstimate(fallthroughOpcode);
 					}
 					MIPSComp::JitAt(&mips);
-					const Memory::Opcode targetOpcode = Memory::ReadUnchecked_Instruction(branchFunctionAddress + 16);
-					MIPSInt::Int_IType(&interpretedBranch, MIPSOpcode(targetOpcode));
-					interpretedBranch.downcount -= MIPSGetInstructionCycleEstimate(targetOpcode);
+					for (size_t i = 3; i < 5; ++i) {
+						const Memory::Opcode op = Memory::ReadUnchecked_Instruction(branchFunctionAddress + static_cast<u32>(i * 4));
+						MIPSInt::Int_IType(&interpretedBranch, MIPSOpcode(op));
+						interpretedBranch.downcount -= MIPSGetInstructionCycleEstimate(op);
+					}
 
 					for (int reg = 0; reg < 32; ++reg) {
 						EXPECT_TRUE(mips.r[reg] == interpretedBranch.r[reg]);

@@ -768,6 +768,30 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 		NativeBlockRecord block;
 		block.guestAddress = function.guestAddress;
 		const u32 end = function.guestAddress + function.size;
+		std::vector<u32> directBranchTargets;
+		for (u32 scan = function.guestAddress; scan < end; scan += 4) {
+			const u32 op = Memory::ReadUnchecked_Instruction(scan).encoding;
+			if (IsSupportedBranchInstruction(op)) {
+				const u32 primary = op >> 26;
+				const u32 immediate = op & 0xFFFFu;
+				u32 target = 0;
+				bool hasDirectTarget = false;
+				if (primary == 1 || (primary >= 4 && primary <= 7)) {
+					target = scan + 4u + static_cast<u32>(static_cast<std::int32_t>(static_cast<std::int16_t>(immediate)) * 4);
+					hasDirectTarget = true;
+				} else if (primary == 2 || primary == 3) {
+					target = (scan & 0xF0000000u) | ((op & 0x03FFFFFFu) << 2);
+					hasDirectTarget = true;
+				}
+				if (hasDirectTarget && target >= function.guestAddress && target < end && (target & 3) == 0) {
+					directBranchTargets.push_back(target);
+				}
+				// A branch in a delay slot is not a supported nested control-flow form.
+				if (scan <= end - 8) scan += 4;
+			}
+		}
+		std::sort(directBranchTargets.begin(), directBranchTargets.end());
+		directBranchTargets.erase(std::unique(directBranchTargets.begin(), directBranchTargets.end()), directBranchTargets.end());
 		size_t translatedInstructionCount = 0;
 		bool entryLimitReached = false;
 		auto flushBlock = [&]() {
@@ -794,6 +818,9 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 			const Memory::Opcode opcodeObject = Memory::ReadUnchecked_Instruction(address);
 			const u32 opcode = opcodeObject.encoding;
 			const bool memoryInstruction = IsSimpleMemoryInstruction(opcode);
+			if (!block.instructions.empty() && std::binary_search(directBranchTargets.begin(), directBranchTargets.end(), address)) {
+				flushBlock();
+			}
 
 			if (IsSupportedBranchInstruction(opcode)) {
 				if (!block.instructions.empty()) {
