@@ -28,8 +28,8 @@ struct FunctionInventory {
 	std::vector<FunctionRecord> functions;
 };
 
-// A single straight-line Allegrex block. Entries intentionally stop before branches,
-// memory operations, coprocessor instructions, and anything not proven by the translator.
+// A single straight-line Allegrex block. Branches and coprocessor instructions are excluded.
+// The conservative memory subset is allowed only as a standalone one-instruction block.
 struct CodeRange {
 	u32 guestAddress = 0;
 	u32 guestSize = 0;
@@ -57,8 +57,8 @@ bool ComputeExecutableHashForRanges(const std::vector<CodeRange> &ranges, std::s
 bool ComputeExecutableHash(const FunctionInventory &inventory, std::string *hash, std::string *error = nullptr);
 bool ComputeExecutableHash(const std::vector<NativeBlockRecord> &blocks, std::string *hash, std::string *error = nullptr);
 
-// Translates only the supported straight-line integer prefix at each discovered function entry.
-// Each emitted entry ends before the first unsupported/control-flow instruction.
+// Translates supported straight-line integer prefixes and standalone basic RAM accesses.
+// Entries stop before unsupported/control-flow instructions; memory entries are one instruction.
 bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vector<NativeBlockRecord> *blocks, std::string *error = nullptr);
 
 // Emits an editable C++ shared-module source file with actual native entry functions and the

@@ -148,6 +148,22 @@ std::string GenerateEditableInventorySource(const FunctionInventory &inventory, 
 
 
 // Emits one instruction from the deliberately conservative, straight-line integer subset.
+static bool IsSimpleMemoryInstruction(u32 op) {
+	switch (op >> 26) {
+	case 32:  // LB.
+	case 33:  // LH.
+	case 35:  // LW.
+	case 36:  // LBU.
+	case 37:  // LHU.
+	case 40:  // SB.
+	case 41:  // SH.
+	case 43:  // SW.
+		return true;
+	default:
+		return false;
+	}
+}
+
 static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &out) {
 	const u32 primary = op >> 26;
 	const u32 rs = (op >> 21) & 31;
@@ -164,6 +180,74 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			out << "\tmips->r[" << dest << "] = " << expression << ";\n";
 		}
 	};
+
+	// Basic PSP RAM loads/stores are emitted as one-instruction entries only.
+	// Invalid, misaligned and MMIO addresses fall back before changing guest state,
+	// allowing PPSSPP's normal memory exception and device paths to handle them.
+	if (IsSimpleMemoryInstruction(op)) {
+		const bool isLoad = primary == 32 || primary == 33 || primary == 35 || primary == 36 || primary == 37;
+		if (isLoad && rt == 0) {
+			return true;
+		}
+		emitA();
+		if (!isLoad) {
+			emitB();
+		}
+		out << "\tconst std::uint32_t address" << index
+			<< " = a" << index << " + static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(0x"
+			<< std::hex << std::uppercase << imm << std::dec << "u)));\n";
+
+		const char *validCheck = "IsValidAddress";
+		if (primary == 33 || primary == 37 || primary == 41) {
+			validCheck = "IsValid2AlignedAddress";
+		} else if (primary == 35 || primary == 43) {
+			validCheck = "IsValid4AlignedAddress";
+		}
+		out << "\tif (!mips->space || !mips->space->" << validCheck
+			<< "(address" << index << ")) return NativeEntryResult::Fallback;\n";
+
+		switch (primary) {
+		case 32:  // LB.
+		case 36:  // LBU.
+			out << "\tconst std::uint32_t memoryValue" << index
+				<< " = mips->space->ReadUnchecked_U8(address" << index << ");\n";
+			if (primary == 32) {
+				out << "\tmips->r[" << rt << "] = (memoryValue" << index
+					<< " & 0x80u) ? (memoryValue" << index
+					<< " | 0xFFFFFF00u) : memoryValue" << index << ";\n";
+			} else {
+				out << "\tmips->r[" << rt << "] = memoryValue" << index << ";\n";
+			}
+			break;
+		case 33:  // LH.
+		case 37:  // LHU.
+			out << "\tconst std::uint32_t memoryValue" << index
+				<< " = mips->space->ReadUnchecked_U16(address" << index << ");\n";
+			if (primary == 33) {
+				out << "\tmips->r[" << rt << "] = (memoryValue" << index
+					<< " & 0x8000u) ? (memoryValue" << index
+					<< " | 0xFFFF0000u) : memoryValue" << index << ";\n";
+			} else {
+				out << "\tmips->r[" << rt << "] = memoryValue" << index << ";\n";
+			}
+			break;
+		case 35:  // LW.
+			out << "\tmips->r[" << rt << "] = mips->space->ReadUnchecked_U32(address" << index << ");\n";
+			break;
+		case 40:  // SB.
+			out << "\tmips->space->WriteUnchecked_U8(static_cast<std::uint8_t>(b" << index
+				<< "), address" << index << ");\n";
+			break;
+		case 41:  // SH.
+			out << "\tmips->space->WriteUnchecked_U16(static_cast<std::uint16_t>(b" << index
+				<< "), address" << index << ");\n";
+			break;
+		case 43:  // SW.
+			out << "\tmips->space->WriteUnchecked_U32(b" << index << ", address" << index << ");\n";
+			break;
+		}
+		return true;
+	}
 
 	if (primary == 0) {
 		switch (funct) {
@@ -562,6 +646,12 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 			}
 			const Memory::Opcode opcodeObject = Memory::ReadUnchecked_Instruction(address);
 			const u32 opcode = opcodeObject.encoding;
+			const bool memoryInstruction = IsSimpleMemoryInstruction(opcode);
+			// Memory entries are standalone so an invalid/MMIO fallback cannot leave
+			// earlier instructions in the same native block partially committed.
+			if (memoryInstruction && !block.instructions.empty()) {
+				break;
+			}
 			std::ostringstream ignored;
 			if (!EmitSimpleAluInstruction(opcode, 0, ignored)) {
 				break;
@@ -572,6 +662,9 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 			}
 			block.instructions.push_back(opcode);
 			block.downcountAmount += instructionCycles;
+			if (memoryInstruction) {
+				break;
+			}
 		}
 		if (!block.instructions.empty()) {
 			block.guestSize = (u32)block.instructions.size() * 4;
@@ -635,8 +728,9 @@ std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockReco
 	out << "}" << '\n' << '\n';
 
 	for (const NativeBlockRecord &block : blocks) {
+		const bool containsMemory = std::any_of(block.instructions.begin(), block.instructions.end(), IsSimpleMemoryInstruction);
 		if (block.instructions.empty() || block.downcountAmount <= 0 || block.guestSize != block.instructions.size() * 4 ||
-			block.guestAddress > 0xFFFFFFFFu - block.guestSize) {
+			block.guestAddress > 0xFFFFFFFFu - block.guestSize || (containsMemory && block.instructions.size() != 1)) {
 			return {};
 		}
 		out << "static NativeEntryResult AotBlock_" << std::hex << std::uppercase << block.guestAddress

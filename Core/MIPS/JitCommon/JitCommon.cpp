@@ -37,6 +37,7 @@
 
 #include "Core/MIPS/IR/IRJit.h"
 #include "Core/MIPS/JitCommon/JitCommon.h"
+#include "Core/Debugger/Breakpoints.h"
 #include "Core/MIPS/AOT/AOTNativeModule.h"
 #include "Core/MIPS/JitCommon/JitState.h"
 #include "Core/MIPS/MIPSCodeUtils.h"
@@ -71,7 +72,9 @@ namespace MIPSComp {
 		// AOT entries are basic-block boundaries. They return to this dispatcher after one block,
 		// keeping CoreTiming, interrupts, breakpoints, and block-shadow checks in PPSSPP's control.
 		// Delay slots are never entered through this hook.
-		if (!mips->inDelaySlot && !Replacement_IsHooked(mips->pc)) {
+		// Native memory blocks do not reproduce debugger memory-watchpoint callbacks.
+		// Preserve debugger semantics by routing all AOT through the regular JIT while checks exist.
+		if (!mips->inDelaySlot && !Replacement_IsHooked(mips->pc) && !g_breakpoints.HasMemChecks()) {
 			if (const AOT::NativeFunctionEntryV1 *native = mips->FindAOTFunction(mips->pc)) {
 				const u32 originalPC = mips->pc;
 				const int originalDowncount = mips->downcount;
