@@ -29,11 +29,12 @@ static std::string EscapeCppString(const std::string &value) {
 		case '\r': escaped += "\\r"; break;
 		case '\t': escaped += "\\t"; break;
 		default:
-			if (c < 0x20) {
-				static const char hex[] = "0123456789ABCDEF";
-				escaped += "\\x";
-				escaped += hex[(c >> 4) & 0xF];
-				escaped += hex[c & 0xF];
+			if (c < 0x20 || c >= 0x7F) {
+				// Fixed-width octal escapes cannot absorb following hexadecimal characters.
+				escaped += "\\\\";
+				escaped += static_cast<char>('0' + ((c >> 6) & 7));
+				escaped += static_cast<char>('0' + ((c >> 3) & 7));
+				escaped += static_cast<char>('0' + (c & 7));
 			} else {
 				escaped += static_cast<char>(c);
 			}

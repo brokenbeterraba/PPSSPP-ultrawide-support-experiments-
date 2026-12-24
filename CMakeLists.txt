@@ -1421,6 +1421,7 @@ if(UNITTEST)
 		unittest/TestArmDisasm.cpp
 		unittest/TestCrossSIMD.cpp
 		unittest/TestIRPassSimplify.cpp
+		unittest/TestAOTAnalysis.cpp
 		unittest/TestX64Emitter.cpp
 		unittest/TestBoundingBox.cpp
 		unittest/TestDepthRaster.cpp

@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 #include "ppsspp_config.h"
 
@@ -34,6 +35,7 @@
 
 #include "Common/File/AndroidStorage.h"
 #include "Common/File/DirListing.h"
+#include "Common/File/FileUtil.h"
 #include "Common/Data/Text/I18n.h"
 #include "Common/Data/Text/Parsers.h"
 #include "Common/Data/Encoding/Utf8.h"
@@ -195,7 +197,11 @@ static bool ExportAOTFunctionInventory(const Path &gamePath, Path *outputPath, s
 		record.hasHash = function.hasHash;
 		record.usesVFPU = function.usesVFPU;
 		record.isStraightLeaf = function.isStraightLeaf;
-		record.name = function.name[0] ? function.name : "sub_" + StringFromFormat("%08x", function.start);
+		if (function.name[0]) {
+			record.name = function.name;
+		} else {
+			record.name = "sub_" + StringFromFormat("%08x", function.start);
+		}
 		inventory.functions.push_back(std::move(record));
 		inventory.rangeStart = std::min(inventory.rangeStart, function.start);
 		inventory.rangeEnd = std::max(inventory.rangeEnd, function.start + function.size);

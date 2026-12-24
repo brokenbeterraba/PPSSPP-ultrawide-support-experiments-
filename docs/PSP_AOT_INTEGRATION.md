@@ -78,7 +78,7 @@ artifact identity.
 - [ ] Export ELF executable segments, relocations, imports/exports, and resource references as a complete project.
 - [ ] Add deterministic tests for function boundaries, delay slots, and symbol mapping.
 
-The developer-menu exporter writes an editable `functions.generated.cpp` snapshot for functions already discovered by PPSSPP. The executable hash remains empty until the exact loaded ELF/PRX can be fingerprinted; consequently the generated identity is deliberately incomplete and cannot authorize native-module loading. It does not emit translated function bodies or executable ARM64/x86-64 code.
+The developer-menu exporter writes an editable `functions.generated.cpp` snapshot for functions already discovered by PPSSPP. A unit test covers project identity metadata, emitted guest-function records, and escaped function names. The executable hash remains empty until the exact loaded ELF/PRX can be fingerprinted; consequently the generated identity is deliberately incomplete and cannot authorize native-module loading. It does not emit translated function bodies or executable ARM64/x86-64 code.
 
 ### M2 – first executable subset
 - Translate a deliberately small, testable Allegrex subset into native C++/machine code.
