@@ -356,13 +356,14 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				MIPSInt::Int_ShiftType(&interpreted, MIPSOpcode(code[4]));
 				for (size_t i = 0; i < ARRAY_SIZE(code); ++i) {
 					interpreted.downcount -= MIPSGetInstructionCycleEstimate(Memory::ReadUnchecked_Instruction(codeAddress + static_cast<u32>(i * 4)));
-					if (i >= 5)
+					if (i >= 5 && i < 34) {
 						MIPSInt::Int_MulDivType(&interpreted, MIPSOpcode(code[i]));
+					} else if (i < 36 && i >= 34) {
+						MIPSInt::Int_RType2(&interpreted, MIPSOpcode(code[i]));
+					} else if (i >= 36) {
+						MIPSInt::Int_RType3(&interpreted, MIPSOpcode(code[i]));
+					}
 				}
-				MIPSInt::Int_RType2(&interpreted, MIPSOpcode(code[34]));
-				MIPSInt::Int_RType2(&interpreted, MIPSOpcode(code[35]));
-				MIPSInt::Int_RType3(&interpreted, MIPSOpcode(code[36]));
-				MIPSInt::Int_RType3(&interpreted, MIPSOpcode(code[37]));
 
 				EXPECT_TRUE(mips.r[0] == 0);
 				for (int i = 0; i < 32; ++i) {
