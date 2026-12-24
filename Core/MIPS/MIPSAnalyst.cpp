@@ -1382,6 +1382,24 @@ namespace MIPSAnalyst {
 		return false;
 	}
 
+	std::vector<AnalyzedFunction> GetAnalyzedFunctionsInRange(u32 startAddr, u32 endAddr) {
+		std::vector<AnalyzedFunction> result;
+		if (endAddr <= startAddr) {
+			return result;
+		}
+
+		std::lock_guard<std::recursive_mutex> guard(functions_lock);
+		for (const AnalyzedFunction &f : functions) {
+			if (f.start >= startAddr && f.start < endAddr) {
+				result.push_back(f);
+			}
+		}
+		std::sort(result.begin(), result.end(), [](const AnalyzedFunction &a, const AnalyzedFunction &b) {
+			return a.start < b.start;
+		});
+		return result;
+	}
+
 	void RehashFunctions(const std::vector<std::pair<u32, u32>> &unchanged) {
 		std::vector<std::pair<u32, u32>> sorted = unchanged;
 		std::sort(sorted.begin(), sorted.end());

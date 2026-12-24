@@ -5,6 +5,8 @@ set(CoreExtra)
 list(APPEND CoreExtra
 	MIPS/AOT/AOTModule.cpp
 	MIPS/AOT/AOTModule.h
+	MIPS/AOT/AOTAnalysis.cpp
+	MIPS/AOT/AOTAnalysis.h
 )
 
 list(APPEND CoreExtra

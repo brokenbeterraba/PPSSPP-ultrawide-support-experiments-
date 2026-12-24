@@ -121,6 +121,8 @@ namespace MIPSAnalyst {
 	bool GetAnalyzedFunctionAt(u32 addr, AnalyzedFunction *out);
 	// endAddr is exclusive.
 	bool HasFunctionsInRange(u32 startAddr, u32 endAddr);
+	// Returns a stable copy of analyzed functions whose entry points are in [startAddr, endAddr).
+	std::vector<AnalyzedFunction> GetAnalyzedFunctionsInRange(u32 startAddr, u32 endAddr);
 
 	void LoadBuiltinHashMap();
 	void LoadHashMap(const Path &filename);

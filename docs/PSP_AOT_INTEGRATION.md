@@ -70,10 +70,14 @@ artifact identity.
 - Document the in-process integration contract.
 - Build the Android PPSSPP application from the AOT branch.
 
-### M1 – analysis/export prototype
-- Export executable segment/function inventory using existing ELF/PRX and MIPS analysis.
-- Generate editable source stubs with stable guest-address metadata.
-- Add deterministic tests for function boundaries, delay slots, and symbol mapping.
+### M1 – analysis/export prototype (in progress)
+- [x] Expose a stable copy of PPSSPP's analyzed function records for an address range.
+- [x] Analyze a loaded code range using PPSSPP's existing function scanner when no entries are known.
+- [x] Generate an editable C++ inventory source with guest addresses, sizes, PPSSPP function hashes, VFPU flags, and provenance metadata.
+- [ ] Export ELF executable segments, relocations, imports/exports, and resource references as a complete project.
+- [ ] Add deterministic tests for function boundaries, delay slots, and symbol mapping.
+
+The current exporter is an analysis snapshot only. It does not emit translated function bodies or executable ARM64/x86-64 code.
 
 ### M2 – first executable subset
 - Translate a deliberately small, testable Allegrex subset into native C++/machine code.
