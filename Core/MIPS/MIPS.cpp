@@ -304,7 +304,10 @@ MIPSState::MIPSState() {
 }
 
 MIPSState::~MIPSState() {
-	UnloadAOTModule();
+	// The global CPU state can outlive other Core singletons during process teardown.
+	// Shutdown() performs cache invalidation while the memory system is alive.
+	delete aotModule_;
+	aotModule_ = nullptr;
 }
 
 // The block shadow's replacement hook entries have to match the JIT's dispatcher.
