@@ -230,7 +230,7 @@ static bool ExportEditableAOTProject(const Path &gamePath, std::vector<ShareZipE
 	identity.architecture = MIPSComp::AOT::GetHostArchitecture();
 	identity.gameID = g_Config.GetGameID();
 	identity.translatorVersion = "allegrex-straightline-v1";
-	identity.projectRevision = "editable-aot-project-v1";
+	identity.projectRevision = std::string("editable-aot-project-v1:") + PPSSPP_GIT_VERSION;
 	std::vector<MIPSComp::AOT::NativeBlockRecord> nativeBlocks;
 	if (!MIPSComp::AOT::TranslateStraightLinePrefixes(inventory, &nativeBlocks, error)) return false;
 	if (!MIPSComp::AOT::ComputeExecutableHash(nativeBlocks, &identity.executableHash, error)) return false;
@@ -278,6 +278,7 @@ Game ID: )AOTREADME" + identity.gameID + R"AOTREADME(
 Loaded-code fingerprint: )AOTREADME" + identity.executableHash + R"AOTREADME(
 Native ALU blocks: )AOTREADME" + std::to_string(nativeBlocks.size()) + R"AOTREADME(
 Host architecture: )AOTREADME" + MIPSComp::AOT::HostArchitectureName(identity.architecture) + R"AOTREADME(
+PPSSPP build revision: )AOTREADME" + identity.projectRevision + R"AOTREADME(
 
 ## Build the native module
 
@@ -523,7 +524,7 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 				identity.architecture = MIPSComp::AOT::GetHostArchitecture();
 				identity.gameID = g_Config.GetGameID();
 				identity.translatorVersion = "allegrex-straightline-v1";
-				identity.projectRevision = "editable-aot-project-v1";
+				identity.projectRevision = std::string("editable-aot-project-v1:") + PPSSPP_GIT_VERSION;
 				// The loader recomputes the selected module's code-range fingerprint from live PSP memory.
 				if (!currentMIPS->RequestAOTModuleLoad(privateModulePath, identity)) {
 					screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "The module is incompatible with the active PSP CPU or host architecture.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
