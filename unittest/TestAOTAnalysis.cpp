@@ -714,6 +714,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 					interpretedBranch.InitRegisters();
 					interpretedBranch.pc = branchFunctionAddress;
 					interpretedBranch.downcount = 100;
+					interpretedBranch.space = mips.space;
 					interpretedBranch.r[1] = 5;
 					interpretedBranch.r[2] = taken ? 5 : 6;
 
