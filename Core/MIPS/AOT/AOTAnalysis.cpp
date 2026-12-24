@@ -191,9 +191,6 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 	if (IsSimpleMemoryInstruction(op)) {
 		const bool isLoad = primary == 32 || primary == 33 || primary == 34 || primary == 35 || primary == 36 || primary == 37 || primary == 38;
 		const bool isMergeAccess = primary == 34 || primary == 38 || primary == 42 || primary == 46;
-		if (isLoad && rt == 0) {
-			return true;
-		}
 		emitA();
 		if (!isLoad || primary == 34 || primary == 38) {
 			emitB();

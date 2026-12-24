@@ -95,6 +95,7 @@ bool TestAOTInventorySource() {
 		0x08805000u, 0x08805010u, 0x08805020u, 0x08805030u,
 		0x08805040u, 0x08805050u, 0x08805060u, 0x08805070u,
 		0x08805080u, 0x08805090u, 0x088050A0u, 0x088050B0u,
+		0x088050C0u,
 	};
 	const u32 memoryInstructions[] = {
 		0x8D4B0000u,  // LW r11, 0(r10)
@@ -109,6 +110,7 @@ bool TestAOTInventorySource() {
 		0x99540002u,  // LWR r20, 2(r10)
 		0xA9550001u,  // SWL r21, 1(r10)
 		0xB9560002u,  // SWR r22, 2(r10)
+		0x8D400000u,  // LW r0, 0(r10): must still perform/validate the memory access.
 	};
 	const u32 splitFunctionAddress = 0x08805100u;
 	const u32 splitInstructions[] = {
@@ -207,6 +209,7 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("AotBlock_8805090") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotBlock_88050A0") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotBlock_88050B0") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("AotBlock_88050C0") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotBlock_8805100") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotBlock_8805104") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotBlock_8805108") != std::string::npos);
@@ -365,11 +368,13 @@ bool TestAOTGeneratedNativeModuleExecution() {
 		0x08805000u, 0x08805010u, 0x08805020u, 0x08805030u,
 		0x08805040u, 0x08805050u, 0x08805060u, 0x08805070u,
 		0x08805080u, 0x08805090u, 0x088050A0u, 0x088050B0u,
+		0x088050C0u,
 	};
 	const u32 memoryInstructions[] = {
 		0x8D4B0000u, 0xAD4C0008u, 0x814D0000u, 0x914E0001u,
 		0x854F0002u, 0x95500004u, 0xA151000Cu, 0xA552000Eu,
 		0x89530001u, 0x99540002u, 0xA9550001u, 0xB9560002u,
+		0x8D400000u,
 	};
 	const u32 splitFunctionAddress = 0x08805100u;
 	const u32 splitInstructions[] = { 0x24050007u, 0x8D460000u, 0x24A70001u };
@@ -625,6 +630,19 @@ bool TestAOTGeneratedNativeModuleExecution() {
 					EXPECT_TRUE(mips.pc == memoryFunctionAddresses[0]);
 					EXPECT_TRUE(mips.downcount == 100);
 					EXPECT_TRUE(mips.r[11] == 0x13579BDFu);
+				}
+
+				// An LW to r0 still has an architectural memory access and must trap/fallback.
+				const NativeFunctionEntryV1 *zeroRegisterLoad = mips.FindAOTFunction(memoryFunctionAddresses[12]);
+				EXPECT_TRUE(zeroRegisterLoad != nullptr);
+				if (zeroRegisterLoad) {
+					mips.pc = memoryFunctionAddresses[12];
+					mips.downcount = 100;
+					mips.r[10] = 0x0A000000u;
+					const NativeEntryResult fallback = zeroRegisterLoad->entry(&mips, GetNativeRuntimeAPIv1());
+					EXPECT_TRUE(fallback == NativeEntryResult::Fallback);
+					EXPECT_TRUE(mips.pc == memoryFunctionAddresses[12]);
+					EXPECT_TRUE(mips.downcount == 100);
 				}
 
 				mips.UnloadAOTModule();
