@@ -366,6 +366,8 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.r[6] == 0xFF000000u);
 				EXPECT_TRUE(mips.hi == interpreted.hi);
 				EXPECT_TRUE(mips.lo == interpreted.lo);
+				EXPECT_TRUE(mips.hi == 0x80000002u);
+				EXPECT_TRUE(mips.lo == 0x7FFFFFE7u);
 				EXPECT_TRUE(mips.r[10] == 0xFFFFFFEBu);
 				EXPECT_TRUE(mips.r[11] == 0xFFFFFFFFu);
 				EXPECT_TRUE(mips.r[12] == 0xFFFFFFFEu);
