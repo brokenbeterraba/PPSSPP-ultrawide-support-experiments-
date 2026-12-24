@@ -31,7 +31,7 @@ static std::string EscapeCppString(const std::string &value) {
 		default:
 			if (c < 0x20 || c >= 0x7F) {
 				// Fixed-width octal escapes cannot absorb following hexadecimal characters.
-				escaped += "\\\\";
+				escaped += "\\";
 				escaped += static_cast<char>('0' + ((c >> 6) & 7));
 				escaped += static_cast<char>('0' + ((c >> 3) & 7));
 				escaped += static_cast<char>('0' + (c & 7));
