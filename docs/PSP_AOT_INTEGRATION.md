@@ -89,7 +89,9 @@ The developer-menu exporter writes an editable `functions.generated.cpp` snapsho
 - Compare results against the interpreter for registers, memory, PC, delay slots, and exception state.
 
 ### M3 – PPSSPP in-process loader
-- Load a validated host-native module into the existing PPSSPP process.
+- [x] Define a versioned C ABI descriptor for native function tables.
+- [x] Add a platform-gated dynamic-library loader with strict host/game/project identity and function-table validation.
+- [ ] Load a validated host-native module into the existing PPSSPP process.
 - Register native entries in the CPU dispatch path with interpreter/JIT fallback.
 - Keep the feature opt-in until correctness and crash recovery are demonstrated.
 
@@ -109,7 +111,7 @@ now has a Core-side snapshot API and a developer-menu export action that writes 
 function metadata to `PSP/SYSTEM/DUMP/AOTProjects/<gameID>/functions.generated.cpp`.
 The exported identity intentionally has no executable hash, so it is not loadable as a
 native module. Unit coverage and a focused Linux CI workflow exercise the source
-inventory generator.
+inventory generator and native module descriptor validation.
 
 The existing PPSSPP IR JIT already provides `IRFrontend::DoJit()` for MIPS-to-IR block
 lowering and `IRNativeBackend::CompileBlock()` for host code emission into runtime

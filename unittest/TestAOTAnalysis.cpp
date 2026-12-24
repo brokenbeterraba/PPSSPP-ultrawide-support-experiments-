@@ -5,6 +5,7 @@
 #include <string>
 
 #include "Core/MIPS/AOT/AOTAnalysis.h"
+#include "Core/MIPS/AOT/AOTNativeModule.h"
 #include "unittest/UnitTest.h"
 
 bool TestAOTInventorySource() {
@@ -45,5 +46,66 @@ bool TestAOTInventorySource() {
 
 	identity.executableHash.clear();
 	EXPECT_FALSE(IsIdentityComplete(identity));
+	return true;
+}
+
+
+static MIPSComp::AOT::NativeEntryResult TestAOTNativeEntry(void *) {
+	return MIPSComp::AOT::NativeEntryResult::Fallback;
+}
+
+bool TestAOTNativeModuleDescriptor() {
+	using namespace MIPSComp::AOT;
+
+	ModuleIdentity expected;
+	expected.abiVersion = ModuleIdentity::CURRENT_ABI_VERSION;
+	expected.architecture = GetHostArchitecture();
+	expected.gameID = "ULUS12345";
+	expected.executableHash = "0123456789abcdef";
+	expected.translatorVersion = "test-translator";
+	expected.projectRevision = "test-revision";
+
+	const NativeFunctionEntryV1 entries[] = {
+		{ 0x08804000, 0x10, &TestAOTNativeEntry },
+		{ 0x08804100, 0x20, &TestAOTNativeEntry },
+	};
+	NativeModuleDescriptorV1 descriptor{};
+	descriptor.structSize = sizeof(descriptor);
+	descriptor.abiVersion = expected.abiVersion;
+	descriptor.architecture = static_cast<uint32_t>(expected.architecture);
+	descriptor.gameID = expected.gameID.c_str();
+	descriptor.executableHash = expected.executableHash.c_str();
+	descriptor.translatorVersion = expected.translatorVersion.c_str();
+	descriptor.projectRevision = expected.projectRevision.c_str();
+	descriptor.entries = entries;
+	descriptor.entryCount = sizeof(entries) / sizeof(entries[0]);
+
+	std::string error;
+	EXPECT_TRUE(ValidateNativeModuleDescriptor(&descriptor, expected, &error));
+	EXPECT_TRUE(error.empty());
+
+	expected.executableHash = "different-hash";
+	EXPECT_FALSE(ValidateNativeModuleDescriptor(&descriptor, expected, &error));
+	EXPECT_TRUE(!error.empty());
+
+	expected.executableHash = "0123456789abcdef";
+	descriptor.architecture = static_cast<uint32_t>(HostArchitecture::Unknown);
+	EXPECT_FALSE(ValidateNativeModuleDescriptor(&descriptor, expected, &error));
+
+	descriptor.architecture = static_cast<uint32_t>(expected.architecture);
+	const NativeFunctionEntryV1 unsorted[] = {
+		{ 0x08804100, 0x20, &TestAOTNativeEntry },
+		{ 0x08804000, 0x10, &TestAOTNativeEntry },
+	};
+	descriptor.entries = unsorted;
+	EXPECT_FALSE(ValidateNativeModuleDescriptor(&descriptor, expected, &error));
+
+	descriptor.entries = entries;
+	const NativeFunctionEntryV1 invalid[] = {
+		{ 0x08804001, 0x10, &TestAOTNativeEntry },
+	};
+	descriptor.entries = invalid;
+	descriptor.entryCount = 1;
+	EXPECT_FALSE(ValidateNativeModuleDescriptor(&descriptor, expected, &error));
 	return true;
 }

@@ -1,0 +1,77 @@
+// Copyright (c) 2026 PPSSPP Project.
+// This program is free software: you can redistribute it and/or modify it
+// under the terms of the GNU General Public License version 2.0 or later.
+
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+#include "Common/File/Path.h"
+#include "Core/MIPS/AOT/AOTModule.h"
+
+namespace MIPSComp::AOT {
+
+// A translated entry returns to the PPSSPP CPU dispatcher at every block boundary.
+// FALLBACK must leave the guest state in a form the existing CPU core can resume.
+enum class NativeEntryResult : uint32_t {
+	CompletedBlock = 0,
+	Fallback = 1,
+	Exception = 2,
+};
+
+// C ABI boundary: no STL containers or C++-owned strings cross into the module.
+using NativeFunction = NativeEntryResult (*)(void *mipsState);
+
+struct NativeFunctionEntryV1 {
+	uint32_t guestAddress;
+	uint32_t guestSize;
+	NativeFunction entry;
+};
+
+struct NativeModuleDescriptorV1 {
+	uint32_t structSize;
+	uint32_t abiVersion;
+	uint32_t architecture;
+	const char *gameID;
+	const char *executableHash;
+	const char *translatorVersion;
+	const char *projectRevision;
+	const NativeFunctionEntryV1 *entries;
+	uint32_t entryCount;
+};
+
+using GetNativeModuleDescriptorV1 = const NativeModuleDescriptorV1 *(*)();
+constexpr const char *NATIVE_MODULE_DESCRIPTOR_SYMBOL = "ppsspp_aot_get_module_v1";
+constexpr uint32_t MAX_NATIVE_FUNCTION_ENTRIES = 65536;
+
+// Validates the module manifest without loading executable code.
+bool ValidateNativeModuleDescriptor(const NativeModuleDescriptorV1 *descriptor, const ModuleIdentity &expected, std::string *error = nullptr);
+
+class LoadedNativeModule {
+public:
+	LoadedNativeModule() = default;
+	~LoadedNativeModule();
+	LoadedNativeModule(const LoadedNativeModule &) = delete;
+	LoadedNativeModule &operator=(const LoadedNativeModule &) = delete;
+
+	bool Load(const Path &nativeModulePath, const ModuleIdentity &expected, std::string *error = nullptr);
+	void Unload();
+	bool IsLoaded() const { return libraryHandle_ != nullptr && descriptor_ != nullptr; }
+	const NativeModuleDescriptorV1 *Descriptor() const { return descriptor_; }
+	const NativeFunctionEntryV1 *FindFunction(uint32_t guestAddress) const;
+
+private:
+	void *libraryHandle_ = nullptr;
+	const NativeModuleDescriptorV1 *descriptor_ = nullptr;
+};
+
+}  // namespace MIPSComp::AOT
+
+// Add this to a generated module's descriptor getter definition.
+#if PPSSPP_PLATFORM(WINDOWS)
+#define PPSSPP_AOT_MODULE_EXPORT extern "C" __declspec(dllexport)
+#else
+#define PPSSPP_AOT_MODULE_EXPORT extern "C" __attribute__((visibility("default")))
+#endif
