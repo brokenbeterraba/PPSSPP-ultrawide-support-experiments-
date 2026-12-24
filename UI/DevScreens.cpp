@@ -512,7 +512,8 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 #if PPSSPP_PLATFORM(ANDROID)
 				// Android 14+ requires dynamically loaded code files to be read-only.
 				// The module remains in app-private storage and is made immutable before dlopen().
-				if (chmod(privateModulePath.ToCString(), S_IRUSR | S_IRGRP | S_IROTH) != 0) {
+				const std::string privateModulePathString = privateModulePath.ToCString();
+				if (chmod(privateModulePathString.c_str(), S_IRUSR | S_IRGRP | S_IROTH) != 0) {
 					screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "Could not mark the copied native module as read-only. Android requires this for dynamically loaded code.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
 					return;
 				}
