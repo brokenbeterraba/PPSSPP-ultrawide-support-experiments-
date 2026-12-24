@@ -414,13 +414,6 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.r[28] == 0xFFFFFFF9u);
 				EXPECT_TRUE(mips.r[29] == 0xC0000000u);
 				EXPECT_TRUE(mips.r[30] == 0xFFFFFFFFu);
-				EXPECT_TRUE(mips.r[24] == 0xFFu);
-				EXPECT_TRUE(mips.r[25] == 0x300u);
-				EXPECT_TRUE(mips.r[26] == 0xFFFFF9FFu);
-				EXPECT_TRUE(mips.r[27] == 0xF9FFFFFFu);
-				EXPECT_TRUE(mips.r[28] == 0xFFFFFFF9u);
-				EXPECT_TRUE(mips.r[29] == 0xC0000000u);
-				EXPECT_TRUE(mips.r[30] == 0xFFFFFFFFu);
 				EXPECT_TRUE(mips.pc == interpreted.pc);
 				EXPECT_TRUE(mips.pc == codeAddress + sizeof(code));
 				EXPECT_TRUE(mips.downcount == interpreted.downcount);
