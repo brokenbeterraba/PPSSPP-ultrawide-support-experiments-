@@ -545,13 +545,13 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 	default:
 		return false;
 	}
+}
 
 static bool IsSupportedBranchInstruction(u32 op) {
 	const u32 primary = op >> 26;
 	const u32 rs = (op >> 21) & 31;
 	const u32 rt = (op >> 16) & 31;
 	const u32 rd = (op >> 11) & 31;
-	const u32 sa = (op >> 6) & 31;
 	const u32 funct = op & 63;
 	switch (primary) {
 	case 1:  // BLTZ/BGEZ and link variants (not likely).
