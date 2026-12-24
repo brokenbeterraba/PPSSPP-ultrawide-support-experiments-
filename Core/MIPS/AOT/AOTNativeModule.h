@@ -69,8 +69,9 @@ private:
 
 }  // namespace MIPSComp::AOT
 
+// Loading a native module executes code with PPSSPP's process permissions. Only load modules built from trusted source.
 // Add this to a generated module's descriptor getter definition.
-#if PPSSPP_PLATFORM(WINDOWS)
+#if defined(_WIN32)
 #define PPSSPP_AOT_MODULE_EXPORT extern "C" __declspec(dllexport)
 #else
 #define PPSSPP_AOT_MODULE_EXPORT extern "C" __attribute__((visibility("default")))

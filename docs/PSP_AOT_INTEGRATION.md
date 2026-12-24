@@ -91,6 +91,7 @@ The developer-menu exporter writes an editable `functions.generated.cpp` snapsho
 ### M3 – PPSSPP in-process loader
 - [x] Define a versioned C ABI descriptor for native function tables.
 - [x] Add a platform-gated dynamic-library loader with strict host/game/project identity and function-table validation.
+- [ ] Add an explicit user approval/import flow; never auto-load untrusted native modules by Game ID.
 - [ ] Load a validated host-native module into the existing PPSSPP process.
 - Register native entries in the CPU dispatch path with interpreter/JIT fallback.
 - Keep the feature opt-in until correctness and crash recovery are demonstrated.

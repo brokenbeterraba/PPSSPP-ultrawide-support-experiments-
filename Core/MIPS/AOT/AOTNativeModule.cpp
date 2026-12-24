@@ -96,7 +96,6 @@ bool LoadedNativeModule::Load(const Path &nativeModulePath, const ModuleIdentity
 		return SetError(error, "Refusing to load a native module without a complete identity compatible with this host.");
 	}
 
-	using namespace std;
 	GetNativeModuleDescriptorV1 getDescriptor = nullptr;
 #if PPSSPP_PLATFORM(WINDOWS) && !PPSSPP_PLATFORM(UWP)
 	const std::wstring widePath = nativeModulePath.ToWString();
@@ -110,7 +109,8 @@ bool LoadedNativeModule::Load(const Path &nativeModulePath, const ModuleIdentity
 	const std::string path = nativeModulePath.ToCString();
 	libraryHandle_ = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
 	if (!libraryHandle_) {
-		return SetError(error, dlerror() ? dlerror() : "The host dynamic loader could not open the native AOT module.");
+		const char *loadError = dlerror();
+		return SetError(error, loadError ? loadError : "The host dynamic loader could not open the native AOT module.");
 	}
 	getDescriptor = reinterpret_cast<GetNativeModuleDescriptorV1>(dlsym(libraryHandle_, NATIVE_MODULE_DESCRIPTOR_SYMBOL));
 #else
