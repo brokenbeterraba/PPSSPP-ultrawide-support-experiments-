@@ -133,10 +133,22 @@ bool TestAOTInventorySource() {
 	for (size_t i = 0; i < ARRAY_SIZE(splitInstructions); ++i) {
 		Memory::WriteUnchecked_U32(splitInstructions[i], splitFunctionAddress + static_cast<u32>(i * 4));
 	}
+	const u32 invalidExtAddress = 0x08805200u;
+	const u32 invalidInsAddress = 0x08805210u;
+	Memory::WriteUnchecked_U32(0x7C62F840u, invalidExtAddress);  // EXT size crosses bit 31.
+	Memory::WriteUnchecked_U32(0x7C621104u, invalidInsAddress);  // INS msb is below lsb.
 	FunctionRecord splitFunction;
 	splitFunction.guestAddress = splitFunctionAddress;
 	splitFunction.size = static_cast<u32>(sizeof(splitInstructions));
 	translationInventory.functions.push_back(splitFunction);
+	FunctionRecord invalidExtFunction;
+	invalidExtFunction.guestAddress = invalidExtAddress;
+	invalidExtFunction.size = 4;
+	translationInventory.functions.push_back(invalidExtFunction);
+	FunctionRecord invalidInsFunction;
+	invalidInsFunction.guestAddress = invalidInsAddress;
+	invalidInsFunction.size = 4;
+	translationInventory.functions.push_back(invalidInsFunction);
 	std::vector<NativeBlockRecord> translatedBlocks;
 	std::string translationError;
 	const bool translationReady = TranslateStraightLinePrefixes(translationInventory, &translatedBlocks, &translationError);
@@ -163,6 +175,8 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(translatedBlocks[16].guestAddress == splitFunctionAddress + 8);
 	EXPECT_TRUE(translatedBlocks[16].guestSize == 4);
 	EXPECT_TRUE(translatedBlocks[16].instructions == std::vector<u32>{ splitInstructions[2] });
+	EXPECT_TRUE(std::none_of(translatedBlocks.begin(), translatedBlocks.end(), [&](const NativeBlockRecord &entry) { return entry.guestAddress == invalidExtAddress; }));
+	EXPECT_TRUE(std::none_of(translatedBlocks.begin(), translatedBlocks.end(), [&](const NativeBlockRecord &entry) { return entry.guestAddress == invalidInsAddress; }));
 	nativeBlocks = translatedBlocks;
 	std::string executableHash;
 	std::string hashError;

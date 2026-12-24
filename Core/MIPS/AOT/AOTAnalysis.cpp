@@ -451,6 +451,7 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 		const u32 saValue = sa;
 		const u32 bitOp = AllegrexBitOp(MIPSOpcode(op));
 		if (funct == 0) {  // EXT.
+			if (saValue + rd >= 32) return false;
 			if (rt == 0) return true;
 			const u32 size = rd + 1;
 			const u32 mask = 0xFFFFFFFFu >> (32u - size);
@@ -463,6 +464,7 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			return true;
 		}
 		if (funct == 4) {  // INS.
+			if (rd < saValue) return false;
 			if (rt == 0) return true;
 			const u32 mask = 0xFFFFFFFFu >> (31u - rd);
 			const u32 sourceMask = mask >> saValue;
