@@ -11,6 +11,7 @@
 #endif
 
 #include "Core/MIPS/MIPS.h"
+#include "Core/MIPS/Interpreter.h"
 
 #include "Core/MIPS/AOT/AOTAnalysis.h"
 #include <vector>
@@ -207,6 +208,17 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	mips.r[5] = 0x80000000u;
 	const NativeEntryResult result = descriptor->entries[0].entry(&mips);
 
+	// Run the same Allegrex instructions through PPSSPP's interpreter as the reference path.
+	MIPSState interpreted;
+	interpreted.InitRegisters();
+	interpreted.pc = 0x08804000u;
+	interpreted.r[5] = 0x80000000u;
+	MIPSInt::Int_IType(&interpreted, MIPSOpcode(0x24020001u));
+	MIPSInt::Int_IType(&interpreted, MIPSOpcode(0x24430002u));
+	MIPSInt::Int_IType(&interpreted, MIPSOpcode(0x2864FFFFu));
+	MIPSInt::Int_ShiftType(&interpreted, MIPSOpcode(0x00052903u));
+	MIPSInt::Int_ShiftType(&interpreted, MIPSOpcode(0x00653007u));
+
 	EXPECT_TRUE(result == NativeEntryResult::CompletedBlock);
 	EXPECT_TRUE(mips.r[0] == 0);
 	EXPECT_TRUE(mips.r[2] == 1u);
@@ -214,6 +226,10 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	EXPECT_TRUE(mips.r[4] == 0u);
 	EXPECT_TRUE(mips.r[5] == 0xF8000000u);
 	EXPECT_TRUE(mips.r[6] == 0xFF000000u);
+	for (int i = 0; i <= 6; ++i) {
+		EXPECT_TRUE(mips.r[i] == interpreted.r[i]);
+	}
+	EXPECT_TRUE(mips.pc == interpreted.pc);
 	EXPECT_TRUE(mips.pc == 0x08804014u);
 	EXPECT_TRUE(mips.downcount == 95);
 
