@@ -37,7 +37,7 @@ jobs:
       - name: Install Linux dependencies
         run: |
           sudo apt-get update -y -qq
-          sudo apt-get install -y gdb libsdl3-dev libgl1-mesa-dev libglu1-mesa-dev libsdl3-ttf-dev libfontconfig1-dev libfribidi-dev libcurl4-openssl-dev
+          sudo apt-get install -y libsdl3-dev libgl1-mesa-dev libglu1-mesa-dev libsdl3-ttf-dev libfontconfig1-dev libfribidi-dev libcurl4-openssl-dev
 
       - name: Build headless PPSSPP and unit tests
         env:
@@ -54,5 +54,5 @@ jobs:
       - name: Compile generated native module smoke test
         run: clang++ -std=c++17 -fPIC -shared -I. -Ibuild aot_generated_module_smoke.cpp -o build/libaot_generated_module_smoke.so
 
-      - name: Load and execute generated native module (with crash backtrace)
-        run: gdb --batch --return-child-result -ex 'set pagination off' -ex run -ex 'thread apply all bt full' --args build/PPSSPPUnitTest AOTGeneratedNativeModuleExecution
+      - name: Load and execute generated native module
+        run: build/PPSSPPUnitTest AOTGeneratedNativeModuleExecution

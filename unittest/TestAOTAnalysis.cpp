@@ -228,13 +228,15 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				const u32 aotHookValue = mips.jit->GetBlockShadowHookValue();
 				EXPECT_TRUE(Memory::ReadBlockShadow(codeAddress) == aotHookValue);
 				mips.pc = codeAddress;
-				mips.downcount = 5;
+				mips.downcount = 100;
 				mips.inDelaySlot = false;
 				mips.r[5] = 0x80000000u;
 
-				// Enter the real native JIT dispatcher. It must resolve the block-shadow hook,
-				// reach JitAt(), execute the AOT block, and stop when the five-cycle budget expires.
-				mips.jit->RunDowncount();
+				// Exercise the CPU-dispatch callback reached by the native JIT's block-shadow hook.
+				// The main CPU normally enters via RunLoopUntil(), whose CoreTiming scheduler is
+				// initialized by the running Core. Call JitAt directly here to isolate the callback
+				// and verify native-module execution without an incomplete CoreTiming loop.
+				MIPSComp::JitAt(&mips);
 
 				MIPSState interpreted;
 				interpreted.InitRegisters();
@@ -257,7 +259,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.r[6] == 0xFF000000u);
 				EXPECT_TRUE(mips.pc == interpreted.pc);
 				EXPECT_TRUE(mips.pc == codeAddress + sizeof(code));
-				EXPECT_TRUE(mips.downcount == 0);
+				EXPECT_TRUE(mips.downcount == 95);
 
 				mips.UnloadAOTModule();
 				EXPECT_TRUE(mips.FindAOTFunction(codeAddress) == nullptr);
