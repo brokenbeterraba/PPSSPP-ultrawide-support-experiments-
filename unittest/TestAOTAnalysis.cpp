@@ -12,6 +12,10 @@
 
 #include "Core/MIPS/MIPS.h"
 #include "Core/MIPS/Interpreter.h"
+#include "Core/MIPS/JitCommon/JitCommon.h"
+#include "Core/Core.h"
+#include "Core/System.h"
+#include "Core/MemMap.h"
 
 #include "Core/MIPS/AOT/AOTAnalysis.h"
 #include <vector>
@@ -25,7 +29,7 @@ bool TestAOTInventorySource() {
 	identity.abiVersion = ModuleIdentity::CURRENT_ABI_VERSION;
 	identity.architecture = HostArchitecture::ARM64;
 	identity.gameID = "ULUS12345";
-	identity.executableHash = "0123456789abcdef";
+	identity.executableHash = "2dd400eec4e49a31efcf74fc832c77418ef04772ebca0da3475117761fde641e";
 	identity.translatorVersion = "test-translator";
 	identity.projectRevision = "test-revision";
 	EXPECT_TRUE(IsIdentityComplete(identity));
@@ -177,68 +181,93 @@ bool TestAOTNativeModuleDescriptor() {
 
 bool TestAOTGeneratedNativeModuleExecution() {
 #if PPSSPP_PLATFORM(LINUX) || PPSSPP_PLATFORM(ANDROID) || PPSSPP_PLATFORM(MAC)
-	void *library = dlopen("./build/libaot_generated_module_smoke.so", RTLD_NOW | RTLD_LOCAL);
-	EXPECT_TRUE(library != nullptr);
-	if (!library) return false;
-
-	auto getDescriptor = reinterpret_cast<MIPSComp::AOT::GetNativeModuleDescriptorV1>(
-		dlsym(library, MIPSComp::AOT::NATIVE_MODULE_DESCRIPTOR_SYMBOL));
-	EXPECT_TRUE(getDescriptor != nullptr);
-	if (!getDescriptor) {
-		dlclose(library);
-		return false;
-	}
-
 	using namespace MIPSComp::AOT;
-	const NativeModuleDescriptorV1 *descriptor = getDescriptor();
+	const Path modulePath{ std::string("./build/libaot_generated_module_smoke.so") };
 	ModuleIdentity expected;
 	expected.architecture = GetHostArchitecture();
 	expected.gameID = "ULUS12345";
-	expected.executableHash = "0123456789abcdef";
+	expected.executableHash = "2dd400eec4e49a31efcf74fc832c77418ef04772ebca0da3475117761fde641e";
 	expected.translatorVersion = "test-translator";
 	expected.projectRevision = "test-revision";
-	std::string error;
-	EXPECT_TRUE(ValidateNativeModuleDescriptor(descriptor, expected, &error));
-	if (!descriptor || descriptor->entryCount != 1) {
-		dlclose(library);
-		return false;
+
+	// Recreate the guest memory containing the exact instructions translated into the .so.
+	EXPECT_FALSE(Memory::IsActive());
+	if (Memory::IsActive()) return false;
+	Memory::g_MemorySize = Memory::RAM_NORMAL_SIZE;
+	const bool memoryReady = Memory::Init(Memory::MemMapSetupFlags::Default);
+	EXPECT_TRUE(memoryReady);
+	if (!memoryReady) return false;
+	const u32 codeAddress = 0x08804000u;
+	const u32 code[] = { 0x24020001u, 0x24430002u, 0x2864FFFFu, 0x00052903u, 0x00653007u };
+	for (u32 i = 0; i < ARRAY_SIZE(code); ++i) {
+		Memory::WriteUnchecked_U32(code[i], codeAddress + i * 4);
 	}
 
-	MIPSState mips;
-	mips.InitRegisters();
-	mips.pc = 0x08804000u;
-	mips.downcount = 100;
-	mips.inDelaySlot = false;
-	mips.r[5] = 0x80000000u;
-	const NativeEntryResult result = descriptor->entries[0].entry(&mips);
+	const CPUCore oldCPUCore = PSP_CoreParameter().cpuCore;
+	MIPSState *oldCurrentMIPS = currentMIPS;
+	const CoreState oldCoreState = coreState;
+	PSP_CoreParameter().cpuCore = CPUCore::JIT;
+	coreState = CORE_RUNNING_CPU;
 
-	// Run the same Allegrex instructions through PPSSPP's interpreter as the reference path.
-	MIPSState interpreted;
-	interpreted.InitRegisters();
-	interpreted.pc = 0x08804000u;
-	interpreted.r[5] = 0x80000000u;
-	MIPSInt::Int_IType(&interpreted, MIPSOpcode(0x24020001u));
-	MIPSInt::Int_IType(&interpreted, MIPSOpcode(0x24430002u));
-	MIPSInt::Int_IType(&interpreted, MIPSOpcode(0x2864FFFFu));
-	MIPSInt::Int_ShiftType(&interpreted, MIPSOpcode(0x00052903u));
-	MIPSInt::Int_ShiftType(&interpreted, MIPSOpcode(0x00653007u));
+	bool success = true;
+	{
+		MIPSState mips;
+		currentMIPS = &mips;
+		mips.Init();
+		EXPECT_TRUE(mips.jit != nullptr);
+		if (!mips.jit) {
+			success = false;
+		} else {
+			std::string error;
+			const bool loaded = mips.LoadAOTModule(modulePath, expected, &error);
+			EXPECT_TRUE(loaded);
+			if (!loaded) {
+				printf("AOT module load failed: %s\n", error.c_str());
+				success = false;
+			} else {
+				EXPECT_TRUE(mips.FindAOTFunction(codeAddress) != nullptr);
+				mips.pc = codeAddress;
+				mips.downcount = 100;
+				mips.inDelaySlot = false;
+				mips.r[5] = 0x80000000u;
 
-	EXPECT_TRUE(result == NativeEntryResult::CompletedBlock);
-	EXPECT_TRUE(mips.r[0] == 0);
-	EXPECT_TRUE(mips.r[2] == 1u);
-	EXPECT_TRUE(mips.r[3] == 3u);
-	EXPECT_TRUE(mips.r[4] == 0u);
-	EXPECT_TRUE(mips.r[5] == 0xF8000000u);
-	EXPECT_TRUE(mips.r[6] == 0xFF000000u);
-	for (int i = 0; i <= 6; ++i) {
-		EXPECT_TRUE(mips.r[i] == interpreted.r[i]);
+				// Exercise the same dispatcher entry reached by the native JIT block-shadow hook.
+				MIPSComp::JitAt(&mips);
+
+				MIPSState interpreted;
+				interpreted.InitRegisters();
+				interpreted.pc = codeAddress;
+				interpreted.r[5] = 0x80000000u;
+				MIPSInt::Int_IType(&interpreted, MIPSOpcode(code[0]));
+				MIPSInt::Int_IType(&interpreted, MIPSOpcode(code[1]));
+				MIPSInt::Int_IType(&interpreted, MIPSOpcode(code[2]));
+				MIPSInt::Int_ShiftType(&interpreted, MIPSOpcode(code[3]));
+				MIPSInt::Int_ShiftType(&interpreted, MIPSOpcode(code[4]));
+
+				EXPECT_TRUE(mips.r[0] == 0);
+				for (int i = 0; i <= 6; ++i) {
+					EXPECT_TRUE(mips.r[i] == interpreted.r[i]);
+				}
+				EXPECT_TRUE(mips.r[2] == 1u);
+				EXPECT_TRUE(mips.r[3] == 3u);
+				EXPECT_TRUE(mips.r[4] == 0u);
+				EXPECT_TRUE(mips.r[5] == 0xF8000000u);
+				EXPECT_TRUE(mips.r[6] == 0xFF000000u);
+				EXPECT_TRUE(mips.pc == interpreted.pc);
+				EXPECT_TRUE(mips.pc == codeAddress + sizeof(code));
+				EXPECT_TRUE(mips.downcount == 95);
+
+				mips.UnloadAOTModule();
+				EXPECT_TRUE(mips.FindAOTFunction(codeAddress) == nullptr);
+			}
+		}
+		mips.Shutdown();
 	}
-	EXPECT_TRUE(mips.pc == interpreted.pc);
-	EXPECT_TRUE(mips.pc == 0x08804014u);
-	EXPECT_TRUE(mips.downcount == 95);
-
-	dlclose(library);
-	return true;
+	currentMIPS = oldCurrentMIPS;
+	PSP_CoreParameter().cpuCore = oldCPUCore;
+	coreState = oldCoreState;
+	Memory::Shutdown();
+	return success;
 #else
 	return true;
 #endif
