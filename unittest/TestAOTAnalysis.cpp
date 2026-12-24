@@ -30,7 +30,7 @@ bool TestAOTInventorySource() {
 	function.hasHash = true;
 	function.usesVFPU = true;
 	function.isStraightLeaf = false;
-	function.name = "quoted\\\"name\n";
+	function.name = "quoted\\\"name\n\x01";
 	inventory.functions.push_back(function);
 
 	const std::string source = GenerateEditableInventorySource(inventory, identity);
