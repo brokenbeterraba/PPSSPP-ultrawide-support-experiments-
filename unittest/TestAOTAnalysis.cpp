@@ -220,7 +220,6 @@ bool TestAOTGeneratedNativeModuleExecution() {
 		} else {
 			std::string error;
 			const bool loaded = mips.LoadAOTModule(modulePath, expected, &error);
-			EXPECT_TRUE(loaded);
 			if (!loaded) {
 				printf("AOT module load failed: %s\n", error.c_str());
 				success = false;
