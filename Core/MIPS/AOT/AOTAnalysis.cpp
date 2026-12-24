@@ -220,7 +220,7 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			} else {  // SWR.
 				out << "\tif (!runtime->writeU32(opaque, alignedAddress" << index << ", (" << source
 					<< " << " << shift << ") | (" << memoryValue << " & (0x00FFFFFFu >> (24u - " << shift
-					<< "))))) return NativeEntryResult::Fallback;\n";
+					<< ")))))) return NativeEntryResult::Fallback;\n";
 			}
 			return true;
 		}
