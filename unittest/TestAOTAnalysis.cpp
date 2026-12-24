@@ -85,6 +85,23 @@ bool TestAOTInventorySource() {
 		Memory::WriteUnchecked_U32(block.instructions[i], address);
 		block.downcountAmount += MIPSGetInstructionCycleEstimate(Memory::ReadUnchecked_Instruction(address));
 	}
+	FunctionInventory translationInventory;
+	FunctionRecord translationFunction;
+	translationFunction.guestAddress = block.guestAddress;
+	translationFunction.size = block.guestSize;
+	translationInventory.functions.push_back(translationFunction);
+	std::vector<NativeBlockRecord> translatedBlocks;
+	std::string translationError;
+	const bool translationReady = TranslateStraightLinePrefixes(translationInventory, &translatedBlocks, &translationError);
+	EXPECT_TRUE(translationReady);
+	EXPECT_TRUE(translatedBlocks.size() == 1);
+	if (!translationReady || translatedBlocks.size() != 1) {
+		Memory::Shutdown();
+		return false;
+	}
+	EXPECT_TRUE(translatedBlocks[0].instructions == block.instructions);
+	EXPECT_TRUE(translatedBlocks[0].downcountAmount == block.downcountAmount);
+	nativeBlocks = translatedBlocks;
 	std::string executableHash;
 	std::string hashError;
 	const bool hashReady = ComputeExecutableHashForRanges({ { block.guestAddress, block.guestSize } }, &executableHash, &hashError);
@@ -93,7 +110,7 @@ bool TestAOTInventorySource() {
 		Memory::Shutdown();
 		return false;
 	}
-	nativeBlocks.push_back(block);
+	// Generate the shared module from the translator's actual output, not a hand-built block.
 	identity.architecture = GetHostArchitecture();
 	identity.executableHash = executableHash;
 	const std::string nativeSource = GenerateEditableNativeModuleSource(nativeBlocks, identity);
