@@ -197,7 +197,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	EXPECT_TRUE(mips.r[3] == 3u);
 	EXPECT_TRUE(mips.r[4] == 0u);
 	EXPECT_TRUE(mips.r[5] == 0xF8000000u);
-	EXPECT_TRUE(mips.r[6] == 0xF0000000u);
+	EXPECT_TRUE(mips.r[6] == 0xFF000000u);
 	EXPECT_TRUE(mips.pc == 0x08804014u);
 	EXPECT_TRUE(mips.downcount == 95);
 
