@@ -154,15 +154,15 @@ bool TestAOTInventorySource() {
 		EXPECT_TRUE(translatedBlocks[i + 1].instructions.size() == 1);
 		EXPECT_TRUE(translatedBlocks[i + 1].instructions[0] == memoryInstructions[i]);
 	}
-	EXPECT_TRUE(translatedBlocks[13].guestAddress == splitFunctionAddress);
-	EXPECT_TRUE(translatedBlocks[13].guestSize == 4);
-	EXPECT_TRUE(translatedBlocks[13].instructions == std::vector<u32>{ splitInstructions[0] });
-	EXPECT_TRUE(translatedBlocks[14].guestAddress == splitFunctionAddress + 4);
+	EXPECT_TRUE(translatedBlocks[14].guestAddress == splitFunctionAddress);
 	EXPECT_TRUE(translatedBlocks[14].guestSize == 4);
-	EXPECT_TRUE(translatedBlocks[14].instructions == std::vector<u32>{ splitInstructions[1] });
-	EXPECT_TRUE(translatedBlocks[15].guestAddress == splitFunctionAddress + 8);
+	EXPECT_TRUE(translatedBlocks[14].instructions == std::vector<u32>{ splitInstructions[0] });
+	EXPECT_TRUE(translatedBlocks[15].guestAddress == splitFunctionAddress + 4);
 	EXPECT_TRUE(translatedBlocks[15].guestSize == 4);
-	EXPECT_TRUE(translatedBlocks[15].instructions == std::vector<u32>{ splitInstructions[2] });
+	EXPECT_TRUE(translatedBlocks[15].instructions == std::vector<u32>{ splitInstructions[1] });
+	EXPECT_TRUE(translatedBlocks[16].guestAddress == splitFunctionAddress + 8);
+	EXPECT_TRUE(translatedBlocks[16].guestSize == 4);
+	EXPECT_TRUE(translatedBlocks[16].instructions == std::vector<u32>{ splitInstructions[2] });
 	nativeBlocks = translatedBlocks;
 	std::string executableHash;
 	std::string hashError;
