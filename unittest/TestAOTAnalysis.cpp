@@ -5,6 +5,7 @@
 #include <string>
 
 #include "Core/MIPS/AOT/AOTAnalysis.h"
+#include <vector>
 #include "Core/MIPS/AOT/AOTNativeModule.h"
 #include "unittest/UnitTest.h"
 
@@ -42,7 +43,23 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(source.find("EDITABLE METADATA ONLY") != std::string::npos);
 	EXPECT_TRUE(source.find("quoted") != std::string::npos);
 	EXPECT_TRUE(source.find("\\\\") != std::string::npos);
-	EXPECT_TRUE(source.find("\\001") != std::string::npos);
+		EXPECT_TRUE(source.find("\\001") != std::string::npos);
+
+	std::vector<NativeBlockRecord> nativeBlocks;
+	NativeBlockRecord block;
+	block.guestAddress = 0x08804000;
+	block.guestSize = 8;
+	block.instructions = { 0x24020001u, 0x24430002u };  // addiu v0, zero, 1; addiu v1, v0, 2.
+	nativeBlocks.push_back(block);
+	identity.executableHash = "0123456789abcdef";
+	const std::string nativeSource = GenerateEditableNativeModuleSource(nativeBlocks, identity);
+	EXPECT_TRUE(!nativeSource.empty());
+	EXPECT_TRUE(nativeSource.find("AotBlock_8804000") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("mips->downcount -= 2") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("NativeEntryResult::CompletedBlock") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("ppsspp_aot_get_module_v1") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("mips->r[2] = a0") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("mips->r[3] = a1") != std::string::npos);
 
 	identity.executableHash.clear();
 	EXPECT_FALSE(IsIdentityComplete(identity));

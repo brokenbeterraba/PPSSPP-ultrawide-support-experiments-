@@ -28,6 +28,14 @@ struct FunctionInventory {
 	std::vector<FunctionRecord> functions;
 };
 
+// A single straight-line Allegrex block. Entries intentionally stop before branches,
+// memory operations, coprocessor instructions, and anything not proven by the translator.
+struct NativeBlockRecord {
+	u32 guestAddress = 0;
+	u32 guestSize = 0;
+	std::vector<u32> instructions;
+};
+
 // Scans a loaded PSP code range with PPSSPP's existing function analyzer when no
 // function entries are known yet, then copies the discovered function metadata.
 // This exports analysis metadata only; it does not translate or execute native code.
@@ -36,5 +44,18 @@ bool AnalyzeCodeRange(u32 startAddress, u32 size, FunctionInventory *inventory, 
 // Creates an editable C++ inventory source file for an AOT project. The resulting
 // file records guest function boundaries and provenance, not host-native instructions.
 std::string GenerateEditableInventorySource(const FunctionInventory &inventory, const ModuleIdentity &identity);
+
+// Fingerprints the loaded instruction bytes for all analyzed functions using canonical PSP
+// little-endian encoding. The digest is used to prevent loading a module for a different build.
+bool ComputeExecutableHash(const FunctionInventory &inventory, std::string *hash, std::string *error = nullptr);
+
+// Translates only the supported straight-line prefix at each discovered function entry.
+// Each emitted entry ends before the first unsupported/control-flow instruction.
+bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vector<NativeBlockRecord> *blocks, std::string *error = nullptr);
+
+// Emits an editable C++ shared-module source file with actual native entry functions and the
+// PPSSPP AOT ABI descriptor. It must be compiled for the same host architecture as PPSSPP.
+std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockRecord> &blocks, const ModuleIdentity &identity);
+
 
 }  // namespace MIPSComp::AOT

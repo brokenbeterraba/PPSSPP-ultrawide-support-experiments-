@@ -1,10 +1,12 @@
 #include "ppsspp_config.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <iomanip>
 #include <sstream>
 #include <utility>
 
+#include "Common/Crypto/sha256.h"
 #include "Core/MemMap.h"
 #include "Core/MIPS/AOT/AOTAnalysis.h"
 #include "Core/MIPS/MIPSAnalyst.h"
@@ -138,6 +140,332 @@ std::string GenerateEditableInventorySource(const FunctionInventory &inventory, 
 	out << std::dec << "};\n";
 	out << "inline constexpr std::size_t kFunctionCount = sizeof(kFunctions) / sizeof(kFunctions[0]);\n";
 	out << "}  // namespace ppsspp_aot_project\n";
+	return out.str();
+}
+
+
+
+// Emits one instruction from the deliberately conservative, non-trapping ALU subset.
+static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &out) {
+	const u32 primary = op >> 26;
+	const u32 rs = (op >> 21) & 31;
+	const u32 rt = (op >> 16) & 31;
+	const u32 rd = (op >> 11) & 31;
+	const u32 sa = (op >> 6) & 31;
+	const u32 funct = op & 63;
+	const u32 imm = op & 0xFFFF;
+
+	auto emitA = [&] { out << "\tconst std::uint32_t a" << index << " = mips->r[" << rs << "];\n"; };
+	auto emitB = [&] { out << "\tconst std::uint32_t b" << index << " = mips->r[" << rt << "];\n"; };
+	auto emitResult = [&](u32 dest, const std::string &expression) {
+		if (dest != 0) {
+			out << "\tmips->r[" << dest << "] = " << expression << ";\n";
+		}
+	};
+
+	if (primary == 0) {
+		switch (funct) {
+		case 0:  // SLL, including NOP.
+			if (rs != 0) return false;
+			if (rd == 0) return true;
+			emitB();
+			emitResult(rd, "b" + std::to_string(index) + " << " + std::to_string(sa) + "u");
+			return true;
+		case 2:  // SRL (ROTR has rs != 0 and is intentionally left to the JIT).
+			if (rs != 0) return false;
+			if (rd == 0) return true;
+			emitB();
+			emitResult(rd, "b" + std::to_string(index) + " >> " + std::to_string(sa) + "u");
+			return true;
+		case 3:  // SRA.
+			if (rs != 0) return false;
+			if (rd == 0) return true;
+			emitB();
+			emitResult(rd, "static_cast<std::uint32_t>(static_cast<std::int32_t>(b" + std::to_string(index) + ") >> " + std::to_string(sa) + ")");
+			return true;
+		case 4:  // SLLV.
+			if (sa != 0) return false;
+			if (rd == 0) return true;
+			emitA(); emitB();
+			emitResult(rd, "b" + std::to_string(index) + " << (a" + std::to_string(index) + " & 31u)");
+			return true;
+		case 6:  // SRLV.
+			if (sa != 0) return false;
+			if (rd == 0) return true;
+			emitA(); emitB();
+			emitResult(rd, "b" + std::to_string(index) + " >> (a" + std::to_string(index) + " & 31u)");
+			return true;
+		case 7:  // SRAV.
+			if (sa != 0) return false;
+			if (rd == 0) return true;
+			emitA(); emitB();
+			emitResult(rd, "static_cast<std::uint32_t>(static_cast<std::int32_t>(b" + std::to_string(index) + ") >> (a" + std::to_string(index) + " & 31u))");
+			return true;
+		case 10:  // MOVZ.
+		case 11:  // MOVN.
+			if (sa != 0 || rd == 0) return sa == 0;
+			emitA(); emitB();
+			out << "\tif (b" << index << (funct == 10 ? " == 0" : " != 0") << ") mips->r[" << rd << "] = a" << index << ";\n";
+			return true;
+		case 33:  // ADDU.
+		case 35:  // SUBU.
+		case 36:  // AND.
+		case 37:  // OR.
+		case 38:  // XOR.
+		case 39:  // NOR.
+		case 42:  // SLT.
+		case 43:  // SLTU.
+			if (sa != 0 || rd == 0) return sa == 0;
+			emitA(); emitB();
+			switch (funct) {
+			case 33: emitResult(rd, "a" + std::to_string(index) + " + b" + std::to_string(index)); break;
+			case 35: emitResult(rd, "a" + std::to_string(index) + " - b" + std::to_string(index)); break;
+			case 36: emitResult(rd, "a" + std::to_string(index) + " & b" + std::to_string(index)); break;
+			case 37: emitResult(rd, "a" + std::to_string(index) + " | b" + std::to_string(index)); break;
+			case 38: emitResult(rd, "a" + std::to_string(index) + " ^ b" + std::to_string(index)); break;
+			case 39: emitResult(rd, "~(a" + std::to_string(index) + " | b" + std::to_string(index) + ")"); break;
+			case 42: emitResult(rd, "(static_cast<std::int32_t>(a" + std::to_string(index) + ") < static_cast<std::int32_t>(b" + std::to_string(index) + ")) ? 1u : 0u"); break;
+			case 43: emitResult(rd, "(a" + std::to_string(index) + " < b" + std::to_string(index) + ") ? 1u : 0u"); break;
+			}
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	// Immediate integer instructions. ADDI (with overflow exception) is deliberately not included.
+	switch (primary) {
+	case 9:  // ADDIU.
+		if (rt == 0) return true;
+		emitA();
+		out << "\tmips->r[" << rt << "] = a" << index
+			<< " + static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(0x"
+			<< std::hex << std::uppercase << imm << std::dec << "u)));\n";
+		return true;
+	case 10:  // SLTI.
+		if (rt == 0) return true;
+		emitA();
+		out << "\tmips->r[" << rt << "] = (static_cast<std::int32_t>(a" << index
+			<< ") < static_cast<std::int32_t>(static_cast<std::int16_t>(0x"
+			<< std::hex << std::uppercase << imm << std::dec << "u))) ? 1u : 0u;\n";
+		return true;
+	case 11:  // SLTIU (the immediate is sign-extended before the unsigned compare).
+		if (rt == 0) return true;
+		emitA();
+		out << "\tmips->r[" << rt << "] = (a" << index
+			<< " < static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(0x"
+			<< std::hex << std::uppercase << imm << std::dec << "u)))) ? 1u : 0u;\n";
+		return true;
+	case 12:  // ANDI.
+	case 13:  // ORI.
+	case 14:  // XORI.
+		if (rt == 0) return true;
+		emitA();
+		out << "\tmips->r[" << rt << "] = a" << index << (primary == 12 ? " & " : primary == 13 ? " | " : " ^ ")
+			<< "0x" << std::hex << std::uppercase << imm << std::dec << "u;\n";
+		return true;
+	case 15:  // LUI.
+		if (rs != 0) return false;
+		if (rt == 0) return true;
+		out << "\tmips->r[" << rt << "] = 0x" << std::hex << std::uppercase << (imm << 16) << std::dec << "u;\n";
+		return true;
+	default:
+		return false;
+	}
+}
+
+bool ComputeExecutableHash(const FunctionInventory &inventory, std::string *hash, std::string *error) {
+	if (!hash) {
+		return SetError(error, "The executable hash output pointer is null.");
+	}
+	hash->clear();
+	if (!Memory::IsActive() || inventory.functions.empty()) {
+		return SetError(error, "Loaded PSP memory and an analyzed function inventory are required to fingerprint the executable.");
+	}
+
+	std::vector<FunctionRecord> functions = inventory.functions;
+	std::sort(functions.begin(), functions.end(), [](const FunctionRecord &a, const FunctionRecord &b) {
+		return a.guestAddress < b.guestAddress;
+	});
+
+	uint64_t totalBytes = 0;
+	for (const FunctionRecord &function : functions) {
+		if (function.size < 4 || (function.guestAddress & 3) != 0 || (function.size & 3) != 0 ||
+			function.guestAddress > 0xFFFFFFFFu - function.size) {
+			return SetError(error, "An analyzed function has invalid address or size metadata.");
+		}
+		totalBytes += function.size;
+		if (totalBytes > 64u * 1024u * 1024u) {
+			return SetError(error, "The analyzed code inventory is too large to fingerprint safely.");
+		}
+	}
+
+	sha256_context context{};
+	sha256_starts(&context);
+	for (const FunctionRecord &function : functions) {
+		const u32 end = function.guestAddress + function.size;
+		for (u32 address = function.guestAddress; address < end; address += 4) {
+			if (!Memory::IsValid4AlignedAddress(address)) {
+				return SetError(error, "An analyzed function contains an unmapped PSP instruction address.");
+			}
+		}
+
+		// Include address and size to distinguish identical instruction bytes at different guest locations.
+		const u8 metadata[8] = {
+			(u8)function.guestAddress, (u8)(function.guestAddress >> 8),
+			(u8)(function.guestAddress >> 16), (u8)(function.guestAddress >> 24),
+			(u8)function.size, (u8)(function.size >> 8),
+			(u8)(function.size >> 16), (u8)(function.size >> 24),
+		};
+		sha256_update(&context, metadata, sizeof(metadata));
+
+		for (u32 address = function.guestAddress; address < end; address += 4) {
+			const u32 instruction = Memory::ReadUnchecked_Instruction(address);
+			const u8 bytes[4] = {
+				(u8)instruction, (u8)(instruction >> 8),
+				(u8)(instruction >> 16), (u8)(instruction >> 24),
+			};
+			sha256_update(&context, bytes, sizeof(bytes));
+		}
+	}
+
+	u8 digest[32];
+	sha256_finish(&context, digest);
+	std::ostringstream out;
+	out << std::hex << std::nouppercase << std::setfill('0');
+	for (u8 byte : digest) {
+		out << std::setw(2) << (unsigned int)byte;
+	}
+	*hash = out.str();
+	if (error) error->clear();
+	return true;
+}
+
+bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vector<NativeBlockRecord> *blocks, std::string *error) {
+	if (!blocks) {
+		return SetError(error, "The native block output pointer is null.");
+	}
+	blocks->clear();
+	if (!Memory::IsActive()) {
+		return SetError(error, "PSP memory is not initialized.");
+	}
+	if (inventory.functions.empty()) {
+		return SetError(error, "No analyzed PSP functions are available for translation.");
+	}
+
+	constexpr size_t MAX_PREFIX_INSTRUCTIONS = 64;
+	constexpr size_t MAX_NATIVE_ENTRIES = 65536;
+	for (const FunctionRecord &function : inventory.functions) {
+		if (blocks->size() >= MAX_NATIVE_ENTRIES) {
+			break;
+		}
+		if (function.size < 4 || (function.guestAddress & 3) != 0 ||
+			(function.size & 3) != 0 || function.guestAddress > 0xFFFFFFFFu - function.size) {
+			continue;
+		}
+
+		NativeBlockRecord block;
+		block.guestAddress = function.guestAddress;
+		const u32 end = function.guestAddress + function.size;
+		for (u32 address = function.guestAddress;
+			address < end && block.instructions.size() < MAX_PREFIX_INSTRUCTIONS;
+			address += 4) {
+			if (!Memory::IsValid4AlignedAddress(address)) {
+				break;
+			}
+			const u32 opcode = Memory::ReadUnchecked_Instruction(address);
+			std::ostringstream ignored;
+			if (!EmitSimpleAluInstruction(opcode, 0, ignored)) {
+				break;
+			}
+			block.instructions.push_back(opcode);
+		}
+
+		if (!block.instructions.empty()) {
+			block.guestSize = (u32)block.instructions.size() * 4;
+			blocks->push_back(std::move(block));
+		}
+	}
+
+	std::sort(blocks->begin(), blocks->end(), [](const NativeBlockRecord &a, const NativeBlockRecord &b) {
+		return a.guestAddress < b.guestAddress;
+	});
+	// A function analyzer can report overlapping aliases. Keep the earliest, non-overlapping entry.
+	std::vector<NativeBlockRecord> nonOverlapping;
+	for (NativeBlockRecord &block : *blocks) {
+		if (!nonOverlapping.empty()) {
+			const NativeBlockRecord &previous = nonOverlapping.back();
+			if (block.guestAddress < previous.guestAddress + previous.guestSize) {
+				continue;
+			}
+		}
+		nonOverlapping.push_back(std::move(block));
+	}
+	*blocks = std::move(nonOverlapping);
+
+	if (blocks->empty()) {
+		return SetError(error, "No analyzed function starts with the supported straight-line Allegrex ALU subset; all entries were left for the ordinary JIT.");
+	}
+	if (error) error->clear();
+	return true;
+}
+
+std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockRecord> &blocks, const ModuleIdentity &identity) {
+	if (!IsIdentityComplete(identity) || blocks.empty()) {
+		return {};
+	}
+
+	std::ostringstream out;
+	out << "// Generated by PPSSPP's integrated PSP AOT translator prototype.\\n";
+	out << "// EDITABLE NATIVE SOURCE: compile this file as a shared module for the same host as PPSSPP.\\n";
+	out << "// Supported instructions: a conservative non-trapping integer ALU subset; all other PCs use the PPSSPP JIT.\\n";
+	out << "#include <cstdint>\\n#include <cstddef>\\n";
+	out << "#include \\"Core/MIPS/MIPS.h\\"\\n";
+	out << "#include \\"Core/MIPS/AOT/AOTNativeModule.h\\"\\n\\n";
+	out << "using namespace MIPSComp::AOT;\\n\\n";
+
+	for (const NativeBlockRecord &block : blocks) {
+		if (block.instructions.empty() || block.guestSize != block.instructions.size() * 4 ||
+			block.guestAddress > 0xFFFFFFFFu - block.guestSize) {
+			return {};
+		}
+		out << "static NativeEntryResult AotBlock_" << std::hex << std::uppercase << block.guestAddress
+			<< "(void *opaque) {\\n";
+		out << "\\tif (!opaque) return NativeEntryResult::Fallback;\\n";
+		out << "\\tauto *mips = static_cast<MIPSState *>(opaque);\\n";
+		out << "\\tif (mips->pc != 0x" << block.guestAddress << "u || mips->inDelaySlot) return NativeEntryResult::Fallback;\\n";
+		for (size_t i = 0; i < block.instructions.size(); ++i) {
+			std::ostringstream instruction;
+			if (!EmitSimpleAluInstruction(block.instructions[i], i, instruction)) {
+				return {};
+			}
+			out << instruction.str();
+		}
+		out << "\\tmips->r[0] = 0;\\n";
+		out << "\\tmips->pc = 0x" << (block.guestAddress + block.guestSize) << "u;\\n";
+		out << "\\tmips->downcount -= " << std::dec << block.instructions.size() << ";\\n";
+		out << "\\treturn NativeEntryResult::CompletedBlock;\\n";
+		out << "}\\n\\n";
+	}
+
+	out << "static const NativeFunctionEntryV1 kNativeEntries[] = {\\n";
+	for (const NativeBlockRecord &block : blocks) {
+		out << "\\t{ 0x" << std::hex << std::uppercase << block.guestAddress << "u, 0x" << block.guestSize
+			<< "u, &AotBlock_" << block.guestAddress << " },\\n";
+	}
+	out << std::dec << "};\\n";
+	out << "static const NativeModuleDescriptorV1 kNativeModule = {\\n";
+	out << "\\tsizeof(NativeModuleDescriptorV1), " << identity.abiVersion << "u, "
+		<< "static_cast<std::uint32_t>(" << "HostArchitecture::" << HostArchitectureName(identity.architecture) << "),\\n";
+	out << "\\t\\"" << EscapeCppString(identity.gameID) << "\\",\\n";
+	out << "\\t\\"" << EscapeCppString(identity.executableHash) << "\\",\\n";
+	out << "\\t\\"" << EscapeCppString(identity.translatorVersion) << "\\",\\n";
+	out << "\\t\\"" << EscapeCppString(identity.projectRevision) << "\\",\\n";
+	out << "\\tkNativeEntries, static_cast<std::uint32_t>(sizeof(kNativeEntries) / sizeof(kNativeEntries[0]))\\n";
+	out << "};\\n\\n";
+	out << "PPSSPP_AOT_MODULE_EXPORT const NativeModuleDescriptorV1 *ppsspp_aot_get_module_v1() {\\n";
+	out << "\\treturn &kNativeModule;\\n";
+	out << "}\\n";
 	return out.str();
 }
 

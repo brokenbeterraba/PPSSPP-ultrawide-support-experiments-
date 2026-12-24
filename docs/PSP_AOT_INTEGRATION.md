@@ -82,7 +82,10 @@ artifact identity.
 The developer-menu exporter writes an editable `functions.generated.cpp` snapshot for functions already discovered by PPSSPP. A unit test covers project identity metadata, emitted guest-function records, and escaped function names. The executable hash remains empty until the exact loaded ELF/PRX can be fingerprinted; consequently the generated identity is deliberately incomplete and cannot authorize native-module loading. It does not emit translated function bodies or executable ARM64/x86-64 code.
 
 ### M2 – first executable subset
-- Reuse `MIPSComp::IRFrontend::DoJit()` as the existing MIPS-to-IR lowering stage, then introduce a function/block-level AOT layer above its basic-block IR.
+- [x] Add an initial static translator for a conservative straight-line Allegrex integer ALU subset (ADDIU, logical immediates, shifts, ADDU/SUBU, logic, comparisons, MOVZ/MOVN).
+- [x] Emit editable C++ native entry functions, a function table, and the versioned PPSSPP module descriptor.
+- [x] Fingerprint the analyzed loaded PSP instruction bytes using SHA-256 for module/game identity.
+- [ ] Reuse `MIPSComp::IRFrontend::DoJit()` as the broader MIPS-to-IR lowering stage, then introduce a full function/block-level AOT layer above its basic-block IR.
 - Reuse `IRNativeBackend::CompileBlock()` only after separating its current JIT dispatcher/state dependencies from the reusable native-code emission path.
 - Emit self-contained native entries with explicit relocation/import metadata and a stable `MIPSState`/runtime ABI; do not persist raw JIT code pointers.
 - Translate a deliberately small, testable Allegrex subset first; reject or fallback for unsupported operations.
@@ -110,8 +113,7 @@ The developer-menu exporter writes an editable `functions.generated.cpp` snapsho
 M0's identity model is present, but its Android build verification is still pending. M1
 now has a Core-side snapshot API and a developer-menu export action that writes editable
 function metadata to `PSP/SYSTEM/DUMP/AOTProjects/<gameID>/functions.generated.cpp`.
-The exported identity intentionally has no executable hash, so it is not loadable as a
-native module. Unit coverage and a focused Linux CI workflow exercise the source
+The exporter now fingerprints analyzed loaded code and emits both an editable function inventory and a `module.generated.cpp` containing real native C++ functions for the supported ALU prefix of each analyzed function. The C++ source must still be compiled into a host shared library with the matching PPSSPP toolchain before it can be loaded. The supported subset excludes branches, delay slots, memory, VFPU/FPU and exceptions; execution returns to the PPSSPP JIT at the first unsupported instruction. Unit coverage and a focused Linux CI workflow exercise the source
 inventory generator and native module descriptor validation. The focused workflow also rebuilds when the MIPSState or JitAt dispatch integration changes.
 
 The existing PPSSPP IR JIT already provides `IRFrontend::DoJit()` for MIPS-to-IR block
