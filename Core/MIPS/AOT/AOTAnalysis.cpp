@@ -549,9 +549,9 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 
 static bool IsSupportedBranchInstruction(u32 op) {
 	const u32 primary = op >> 26;
-	const u32 rs = (op >> 21) & 31;
 	const u32 rt = (op >> 16) & 31;
 	const u32 rd = (op >> 11) & 31;
+	const u32 sa = (op >> 6) & 31;
 	const u32 funct = op & 63;
 	switch (primary) {
 	case 1:  // BLTZ/BGEZ and link variants (not likely).
@@ -772,6 +772,9 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 		const u32 end = function.guestAddress + function.size;
 		std::vector<u32> directBranchTargets;
 		for (u32 scan = function.guestAddress; scan < end; scan += 4) {
+			if (!Memory::IsValid4AlignedAddress(scan)) {
+				break;
+			}
 			const u32 op = Memory::ReadUnchecked_Instruction(scan).encoding;
 			if (IsSupportedBranchInstruction(op)) {
 				const u32 primary = op >> 26;
@@ -828,7 +831,7 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 				if (!block.instructions.empty()) {
 					flushBlock();
 				}
-				if (address > end - 8 || !Memory::IsValid4AlignedAddress(address + 4)) {
+				if (function.size < 8 || address > end - 8 || !Memory::IsValid4AlignedAddress(address + 4)) {
 					break;
 				}
 				const u32 delayOp = Memory::ReadUnchecked_Instruction(address + 4).encoding;
