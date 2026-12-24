@@ -21,7 +21,7 @@ enum class HostArchitecture {
 };
 
 struct ModuleIdentity {
-	static constexpr unsigned int CURRENT_ABI_VERSION = 1;
+	static constexpr unsigned int CURRENT_ABI_VERSION = 2;
 
 	unsigned int abiVersion = CURRENT_ABI_VERSION;
 	HostArchitecture architecture = HostArchitecture::Unknown;

@@ -202,18 +202,10 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			<< " = a" << index << " + static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(0x"
 			<< std::hex << std::uppercase << imm << std::dec << "u)));\n";
 
-		const char *validCheck = "IsValidAddress";
-		if (primary == 33 || primary == 37 || primary == 41) {
-			validCheck = "IsValid2AlignedAddress";
-		} else if (primary == 35 || primary == 43) {
-			validCheck = "IsValid4AlignedAddress";
-		}
-		out << "\tif (!mips->space || !mips->space->" << validCheck
-			<< "(address" << index << ")) return NativeEntryResult::Fallback;\n";
-
 		if (isMergeAccess) {
 			out << "\tconst std::uint32_t alignedAddress" << index << " = address" << index << " & 0xFFFFFFFCu;\n";
-			out << "\tconst std::uint32_t memoryValue" << index << " = mips->space->ReadUnchecked_U32(alignedAddress" << index << ");\n";
+			out << "\tstd::uint32_t memoryValue" << index << " = 0;\n";
+			out << "\tif (!runtime->readU32(opaque, alignedAddress" << index << ", &memoryValue" << index << ")) return NativeEntryResult::Fallback;\n";
 			const std::string memoryValue = "memoryValue" + std::to_string(index);
 			const std::string address = "address" + std::to_string(index);
 			const std::string source = "b" + std::to_string(index);
@@ -225,13 +217,13 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 				out << "\tmips->r[" << rt << "] = (" << source << " & (0xFFFFFF00u << (24u - " << shift
 					<< "))) | (" << memoryValue << " >> " << shift << ");\n";
 			} else if (primary == 42) {  // SWL.
-				out << "\tmips->space->WriteUnchecked_U32((" << source << " >> (24u - " << shift
-					<< ")) | (" << memoryValue << " & (0xFFFFFF00u << " << shift
-					<< ")), alignedAddress" << index << ");\n";
+				out << "\tif (!runtime->writeU32(opaque, alignedAddress" << index << ", (" << source
+					<< " >> (24u - " << shift << ")) | (" << memoryValue << " & (0xFFFFFF00u << " << shift
+					<< ")))) return NativeEntryResult::Fallback;\n";
 			} else {  // SWR.
-				out << "\tmips->space->WriteUnchecked_U32((" << source << " << " << shift
-					<< ") | (" << memoryValue << " & (0x00FFFFFFu >> (24u - " << shift
-					<< "))), alignedAddress" << index << ");\n";
+				out << "\tif (!runtime->writeU32(opaque, alignedAddress" << index << ", (" << source
+					<< " << " << shift << ") | (" << memoryValue << " & (0x00FFFFFFu >> (24u - " << shift
+					<< ")))) return NativeEntryResult::Fallback;\n";
 			}
 			return true;
 		}
@@ -239,41 +231,37 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 		switch (primary) {
 		case 32:  // LB.
 		case 36:  // LBU.
-			out << "\tconst std::uint32_t memoryValue" << index
-				<< " = mips->space->ReadUnchecked_U8(address" << index << ");\n";
+			out << "\tstd::uint32_t memoryValue" << index << " = 0;\n";
+			out << "\tif (!runtime->readU8(opaque, address" << index << ", &memoryValue" << index << ")) return NativeEntryResult::Fallback;\n";
 			if (primary == 32) {
-				out << "\tmips->r[" << rt << "] = (memoryValue" << index
-					<< " & 0x80u) ? (memoryValue" << index
-					<< " | 0xFFFFFF00u) : memoryValue" << index << ";\n";
+				out << "\tmips->r[" << rt << "] = (memoryValue" << index << " & 0x80u) ? (memoryValue" << index << " | 0xFFFFFF00u) : memoryValue" << index << ";\n";
 			} else {
 				out << "\tmips->r[" << rt << "] = memoryValue" << index << ";\n";
 			}
 			break;
 		case 33:  // LH.
 		case 37:  // LHU.
-			out << "\tconst std::uint32_t memoryValue" << index
-				<< " = mips->space->ReadUnchecked_U16(address" << index << ");\n";
+			out << "\tstd::uint32_t memoryValue" << index << " = 0;\n";
+			out << "\tif (!runtime->readU16(opaque, address" << index << ", &memoryValue" << index << ")) return NativeEntryResult::Fallback;\n";
 			if (primary == 33) {
-				out << "\tmips->r[" << rt << "] = (memoryValue" << index
-					<< " & 0x8000u) ? (memoryValue" << index
-					<< " | 0xFFFF0000u) : memoryValue" << index << ";\n";
+				out << "\tmips->r[" << rt << "] = (memoryValue" << index << " & 0x8000u) ? (memoryValue" << index << " | 0xFFFF0000u) : memoryValue" << index << ";\n";
 			} else {
 				out << "\tmips->r[" << rt << "] = memoryValue" << index << ";\n";
 			}
 			break;
 		case 35:  // LW.
-			out << "\tmips->r[" << rt << "] = mips->space->ReadUnchecked_U32(address" << index << ");\n";
+			out << "\tstd::uint32_t memoryValue" << index << " = 0;\n";
+			out << "\tif (!runtime->readU32(opaque, address" << index << ", &memoryValue" << index << ")) return NativeEntryResult::Fallback;\n";
+			out << "\tmips->r[" << rt << "] = memoryValue" << index << ";\n";
 			break;
 		case 40:  // SB.
-			out << "\tmips->space->WriteUnchecked_U8(static_cast<std::uint8_t>(b" << index
-				<< "), address" << index << ");\n";
+			out << "\tif (!runtime->writeU8(opaque, address" << index << ", b" << index << ")) return NativeEntryResult::Fallback;\n";
 			break;
 		case 41:  // SH.
-			out << "\tmips->space->WriteUnchecked_U16(static_cast<std::uint16_t>(b" << index
-				<< "), address" << index << ");\n";
+			out << "\tif (!runtime->writeU16(opaque, address" << index << ", b" << index << ")) return NativeEntryResult::Fallback;\n";
 			break;
 		case 43:  // SW.
-			out << "\tmips->space->WriteUnchecked_U32(b" << index << ", address" << index << ");\n";
+			out << "\tif (!runtime->writeU32(opaque, address" << index << ", b" << index << ")) return NativeEntryResult::Fallback;\n";
 			break;
 		}
 		return true;
@@ -791,8 +779,8 @@ std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockReco
 			return {};
 		}
 		out << "static NativeEntryResult AotBlock_" << std::hex << std::uppercase << block.guestAddress
-			<< "(void *opaque) {" << '\n';
-		out << "\tif (!opaque) return NativeEntryResult::Fallback;" << '\n';
+			<< "(void *opaque, const NativeRuntimeAPIv1 *runtime) {" << '\n';
+		out << "\tif (!opaque || !runtime || runtime->structSize < sizeof(NativeRuntimeAPIv1)) return NativeEntryResult::Fallback;" << '\n';
 		out << "\tauto *mips = static_cast<MIPSState *>(opaque);" << '\n';
 		out << "\tif (mips->pc != 0x" << block.guestAddress << "u || mips->inDelaySlot) return NativeEntryResult::Fallback;" << '\n';
 		for (size_t i = 0; i < block.instructions.size(); ++i) {

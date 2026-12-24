@@ -21,8 +21,21 @@ enum class NativeEntryResult : uint32_t {
 	Exception = 2,
 };
 
-// C ABI boundary: no STL containers or C++-owned strings cross into the module.
-using NativeFunction = NativeEntryResult (*)(void *mipsState);
+// Validated host memory operations are passed as callbacks. Generated modules must not
+// directly reference private PPSSPP globals or inline AddressSpace implementation symbols.
+struct NativeRuntimeAPIv1 {
+	uint32_t structSize;
+	bool (*readU8)(void *mipsState, uint32_t address, uint32_t *value);
+	bool (*readU16)(void *mipsState, uint32_t address, uint32_t *value);
+	bool (*readU32)(void *mipsState, uint32_t address, uint32_t *value);
+	bool (*writeU8)(void *mipsState, uint32_t address, uint32_t value);
+	bool (*writeU16)(void *mipsState, uint32_t address, uint32_t value);
+	bool (*writeU32)(void *mipsState, uint32_t address, uint32_t value);
+};
+
+// ABI v2 passes this table explicitly at every native block entry.
+using NativeFunction = NativeEntryResult (*)(void *mipsState, const NativeRuntimeAPIv1 *runtime);
+const NativeRuntimeAPIv1 *GetNativeRuntimeAPIv1();
 
 struct NativeFunctionEntryV1 {
 	uint32_t guestAddress;
