@@ -647,7 +647,7 @@ static bool EmitBranchAndDelaySlot(u32 branchOp, u32 delayOp, size_t index, std:
 		out << "\tmips->r[" << rd << "] = branchPC" << index << " + 8u;\n";
 	}
 	out << "\tif (branchTaken" << index << ") { mips->nextPC = branchTarget" << index << "; mips->inDelaySlot = true; }\n";
-	out << "\\tmips->pc = branchPC" << index << " + 4u;\\n";
+	out << "\tmips->pc = branchPC" << index << " + 4u;\n";
 	std::ostringstream delayCode;
 	if (!EmitSimpleAluInstruction(delayOp, index + 1, delayCode)) {
 		return false;
