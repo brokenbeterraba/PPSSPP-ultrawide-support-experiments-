@@ -91,26 +91,53 @@ bool TestAOTInventorySource() {
 		Memory::WriteUnchecked_U32(block.instructions[i], address);
 		block.downcountAmount += MIPSGetInstructionCycleEstimate(Memory::ReadUnchecked_Instruction(address));
 	}
+	const u32 memoryFunctionAddresses[] = {
+		0x08805000u, 0x08805010u, 0x08805020u, 0x08805030u,
+		0x08805040u, 0x08805050u, 0x08805060u, 0x08805070u,
+	};
+	const u32 memoryInstructions[] = {
+		0x8D4B0000u,  // LW r11, 0(r10)
+		0xAD4C0008u,  // SW r12, 8(r10)
+		0x814D0000u,  // LB r13, 0(r10)
+		0x914E0001u,  // LBU r14, 1(r10)
+		0x854F0002u,  // LH r15, 2(r10)
+		0x95500004u,  // LHU r16, 4(r10)
+		0xA151000Cu,  // SB r17, 12(r10)
+		0xA552000Eu,  // SH r18, 14(r10)
+	};
 	FunctionInventory translationInventory;
 	FunctionRecord translationFunction;
 	translationFunction.guestAddress = block.guestAddress;
 	translationFunction.size = block.guestSize;
 	translationInventory.functions.push_back(translationFunction);
+	for (size_t i = 0; i < ARRAY_SIZE(memoryInstructions); ++i) {
+		Memory::WriteUnchecked_U32(memoryInstructions[i], memoryFunctionAddresses[i]);
+		FunctionRecord memoryFunction;
+		memoryFunction.guestAddress = memoryFunctionAddresses[i];
+		memoryFunction.size = 4;
+		translationInventory.functions.push_back(memoryFunction);
+	}
 	std::vector<NativeBlockRecord> translatedBlocks;
 	std::string translationError;
 	const bool translationReady = TranslateStraightLinePrefixes(translationInventory, &translatedBlocks, &translationError);
 	EXPECT_TRUE(translationReady);
-	EXPECT_TRUE(translatedBlocks.size() == 1);
-	if (!translationReady || translatedBlocks.size() != 1) {
+	EXPECT_TRUE(translatedBlocks.size() == 1 + ARRAY_SIZE(memoryInstructions));
+	if (!translationReady || translatedBlocks.size() != 1 + ARRAY_SIZE(memoryInstructions)) {
 		Memory::Shutdown();
 		return false;
 	}
 	EXPECT_TRUE(translatedBlocks[0].instructions == block.instructions);
 	EXPECT_TRUE(translatedBlocks[0].downcountAmount == block.downcountAmount);
+	for (size_t i = 0; i < ARRAY_SIZE(memoryInstructions); ++i) {
+		EXPECT_TRUE(translatedBlocks[i + 1].guestAddress == memoryFunctionAddresses[i]);
+		EXPECT_TRUE(translatedBlocks[i + 1].guestSize == 4);
+		EXPECT_TRUE(translatedBlocks[i + 1].instructions.size() == 1);
+		EXPECT_TRUE(translatedBlocks[i + 1].instructions[0] == memoryInstructions[i]);
+	}
 	nativeBlocks = translatedBlocks;
 	std::string executableHash;
 	std::string hashError;
-	const bool hashReady = ComputeExecutableHashForRanges({ { block.guestAddress, block.guestSize } }, &executableHash, &hashError);
+	const bool hashReady = ComputeExecutableHash(translatedBlocks, &executableHash, &hashError);
 	EXPECT_TRUE(hashReady);
 	if (!hashReady) {
 		Memory::Shutdown();
@@ -148,6 +175,14 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("0xFFu") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("destinationMask") == std::string::npos);
 	EXPECT_TRUE(nativeSource.find("a36 ^ 0x80000000u") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("AotBlock_8805000") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("mips->space->ReadUnchecked_U32(address0)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("mips->space->ReadUnchecked_U8(address0)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("mips->space->ReadUnchecked_U16(address0)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("mips->space->WriteUnchecked_U8(static_cast<std::uint8_t>(b0), address0)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("mips->space->WriteUnchecked_U16(static_cast<std::uint16_t>(b0), address0)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("mips->space->WriteUnchecked_U32(b0, address0)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("return NativeEntryResult::Fallback") != std::string::npos);
 
 	FILE *generatedModule = std::fopen("aot_generated_module_smoke.cpp", "wb");
 	EXPECT_TRUE(generatedModule != nullptr);
@@ -255,7 +290,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	ModuleIdentity expected;
 	expected.architecture = GetHostArchitecture();
 	expected.gameID = "ULUS12345";
-	expected.executableHash = "2dd400eec4e49a31efcf74fc832c77418ef04772ebca0da3475117761fde641e";
+	expected.executableHash.clear();
 	expected.translatorVersion = "test-translator";
 	expected.projectRevision = "test-revision";
 
@@ -289,9 +324,23 @@ bool TestAOTGeneratedNativeModuleExecution() {
 		Memory::WriteUnchecked_U32(code[i], address);
 		totalCycles += MIPSGetInstructionCycleEstimate(Memory::ReadUnchecked_Instruction(address));
 	}
+	const u32 memoryFunctionAddresses[] = {
+		0x08805000u, 0x08805010u, 0x08805020u, 0x08805030u,
+		0x08805040u, 0x08805050u, 0x08805060u, 0x08805070u,
+	};
+	const u32 memoryInstructions[] = {
+		0x8D4B0000u, 0xAD4C0008u, 0x814D0000u, 0x914E0001u,
+		0x854F0002u, 0x95500004u, 0xA151000Cu, 0xA552000Eu,
+	};
+	std::vector<CodeRange> executableRanges;
+	executableRanges.push_back({ codeAddress, static_cast<u32>(sizeof(code)) });
+	for (size_t i = 0; i < ARRAY_SIZE(memoryInstructions); ++i) {
+		Memory::WriteUnchecked_U32(memoryInstructions[i], memoryFunctionAddresses[i]);
+		executableRanges.push_back({ memoryFunctionAddresses[i], 4 });
+	}
 	std::string currentExecutableHash;
 	std::string hashError;
-	const bool hashReady = ComputeExecutableHashForRanges({ { codeAddress, static_cast<u32>(sizeof(code)) } }, &currentExecutableHash, &hashError);
+	const bool hashReady = ComputeExecutableHashForRanges(executableRanges, &currentExecutableHash, &hashError);
 	EXPECT_TRUE(hashReady);
 	if (!hashReady) {
 		Memory::Shutdown();
@@ -427,8 +476,66 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.downcount == interpreted.downcount);
 				EXPECT_TRUE(mips.downcount == 1000 - totalCycles);
 
+				// Exercise each standalone memory entry against PPSSPP's memory interpreter.
+				const u32 dataAddress = 0x08806000u;
+				Memory::WriteUnchecked_U32(0x12347F80u, dataAddress);
+				Memory::WriteUnchecked_U32(0xFEED8000u, dataAddress + 4);
+				Memory::WriteUnchecked_U32(0, dataAddress + 8);
+				Memory::WriteUnchecked_U32(0, dataAddress + 12);
+				mips.r[10] = dataAddress;
+				mips.r[12] = 0xA1B2C3D4u;
+				mips.r[17] = 0xDEADBEEFu;
+				mips.r[18] = 0xCAFEBABEu;
+				MIPSState interpretedMemory;
+				interpretedMemory.InitRegisters();
+				interpretedMemory.space = mips.space;
+				for (size_t i = 0; i < ARRAY_SIZE(memoryInstructions); ++i) {
+					mips.pc = memoryFunctionAddresses[i];
+					mips.downcount = 100;
+					interpretedMemory.pc = memoryFunctionAddresses[i];
+					interpretedMemory.downcount = 100;
+					for (int reg = 0; reg < 32; ++reg) {
+						interpretedMemory.r[reg] = mips.r[reg];
+					}
+
+					MIPSComp::JitAt(&mips);
+					const Memory::Opcode memoryOpcode = Memory::ReadUnchecked_Instruction(memoryFunctionAddresses[i]);
+					MIPSInt::Int_ITypeMem(&interpretedMemory, MIPSOpcode(memoryOpcode));
+					interpretedMemory.downcount -= MIPSGetInstructionCycleEstimate(memoryOpcode);
+
+					EXPECT_TRUE(mips.pc == interpretedMemory.pc);
+					EXPECT_TRUE(mips.pc == memoryFunctionAddresses[i] + 4);
+					for (int reg = 0; reg < 32; ++reg) {
+						EXPECT_TRUE(mips.r[reg] == interpretedMemory.r[reg]);
+					}
+					EXPECT_TRUE(mips.downcount == interpretedMemory.downcount);
+				}
+				EXPECT_TRUE(mips.r[11] == 0x12347F80u);
+				EXPECT_TRUE(mips.r[13] == 0xFFFFFF80u);
+				EXPECT_TRUE(mips.r[14] == 0x7Fu);
+				EXPECT_TRUE(mips.r[15] == 0x1234u);
+				EXPECT_TRUE(mips.r[16] == 0x8000u);
+				EXPECT_TRUE(Memory::ReadUnchecked_U32(dataAddress + 8) == 0xA1B2C3D4u);
+				EXPECT_TRUE(Memory::ReadUnchecked_U32(dataAddress + 12) == 0xBABE00EFu);
+
+				// A misaligned load must fall back without committing a register or PC change.
+				const NativeFunctionEntryV1 *misalignedEntry = mips.FindAOTFunction(memoryFunctionAddresses[0]);
+				EXPECT_TRUE(misalignedEntry != nullptr);
+				if (misalignedEntry) {
+					mips.pc = memoryFunctionAddresses[0];
+					mips.downcount = 100;
+					mips.r[10] = dataAddress + 1;
+					mips.r[11] = 0x13579BDFu;
+					const NativeEntryResult fallback = misalignedEntry->entry(&mips);
+					EXPECT_TRUE(fallback == NativeEntryResult::Fallback);
+					EXPECT_TRUE(mips.pc == memoryFunctionAddresses[0]);
+					EXPECT_TRUE(mips.downcount == 100);
+					EXPECT_TRUE(mips.r[11] == 0x13579BDFu);
+				}
+
 				mips.UnloadAOTModule();
 				EXPECT_TRUE(mips.FindAOTFunction(codeAddress) == nullptr);
+				EXPECT_TRUE(mips.FindAOTFunction(memoryFunctionAddresses[0]) == nullptr);
 				EXPECT_TRUE(Memory::ReadBlockShadow(codeAddress) != aotHookValue);
 			}
 		}
