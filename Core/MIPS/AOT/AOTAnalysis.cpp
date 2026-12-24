@@ -11,6 +11,7 @@
 #include "Core/MIPS/AOT/AOTAnalysis.h"
 #include "Core/MIPS/MIPSAnalyst.h"
 #include "Core/MIPS/MIPSTables.h"
+#include "Core/MIPS/MIPSCodeUtils.h"
 
 namespace MIPSComp::AOT {
 
@@ -206,7 +207,7 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			emitA(); emitB();
 			emitResult(rd, "AotArithmeticShiftRight(b" + std::to_string(index) + ", a" + std::to_string(index) + ")");
 			return true;
-				case 22:  // CLZ.
+		case 22:  // CLZ.
 		case 23:  // CLO.
 			if (rt != 0 || sa != 0) return false;
 			if (rd != 0) {
@@ -215,7 +216,7 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 					<< (funct == 23 ? "~" : "") << "a" << index << ");\n";
 			}
 			return true;
-case 16:  // MFHI.
+		case 16:  // MFHI.
 			if (rs != 0 || rt != 0 || sa != 0) return false;
 			if (rd != 0) out << "\tmips->r[" << rd << "] = mips->hi;\n";
 			return true;
@@ -332,6 +333,62 @@ case 16:  // MFHI.
 		default:
 			return false;
 		}
+	}
+
+	// Allegrex SPECIAL3 integer operations.
+	if (primary == 31) {
+		const u32 saValue = sa;
+		const u32 bitOp = AllegrexBitOp(MIPSOpcode(op));
+		if (funct == 0) {  // EXT.
+			if (rt == 0) return true;
+			const u32 size = rd + 1;
+			const u32 mask = 0xFFFFFFFFu >> (32u - size);
+			emitA();
+			emitResult(rt, "(a" + std::to_string(index) + " >> " + std::to_string(saValue) + "u) & 0x" + [&]() {
+				std::ostringstream value;
+				value << std::hex << std::uppercase << mask;
+				return value.str();
+			}() + "u");
+			return true;
+		}
+		if (funct == 4) {  // INS.
+			if (rt == 0) return true;
+			const u32 mask = 0xFFFFFFFFu >> (31u - rd);
+			const u32 sourceMask = mask >> saValue;
+			const u32 destinationMask = sourceMask << saValue;
+			emitA(); emitB();
+			out << "\tmips->r[" << rt << "] = (b" << index << " & ~0x"
+				<< std::hex << std::uppercase << destinationMask << "u) | ((a" << index
+				<< " & 0x" << sourceMask << "u) << " << std::dec << saValue << "u);\n";
+			return true;
+		}
+		if (funct == 0x20) {  // Allegrex SEB/SEH/BITREV/WSBH/WSBW.
+			if (rd == 0) return true;
+			emitB();
+			std::string expression;
+			switch (bitOp) {
+			case 2:  // WSBH.
+				expression = "((b" + std::to_string(index) + " & 0xFF00FF00u) >> 8) | ((b" + std::to_string(index) + " & 0x00FF00FFu) << 8)";
+				break;
+			case 3:  // WSBW.
+				expression = "((b" + std::to_string(index) + " & 0x000000FFu) << 24) | ((b" + std::to_string(index) + " & 0x0000FF00u) << 8) | ((b" + std::to_string(index) + " & 0x00FF0000u) >> 8) | ((b" + std::to_string(index) + " & 0xFF000000u) >> 24)";
+				break;
+			case 16:  // SEB.
+				expression = "(b" + std::to_string(index) + " & 0x80u) ? (b" + std::to_string(index) + " | 0xFFFFFF00u) : (b" + std::to_string(index) + " & 0xFFu)";
+				break;
+			case 20:  // BITREV.
+				expression = "AotReverseBits32(b" + std::to_string(index) + ")";
+				break;
+			case 24:  // SEH.
+				expression = "(b" + std::to_string(index) + " & 0x8000u) ? (b" + std::to_string(index) + " | 0xFFFF0000u) : (b" + std::to_string(index) + " & 0xFFFFu)";
+				break;
+			default:
+				return false;
+			}
+			emitResult(rd, expression);
+			return true;
+		}
+		return false;
 	}
 
 	// Immediate integer instructions. ADDI (with overflow exception) is deliberately not included.
@@ -552,6 +609,11 @@ std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockReco
 	out << "\tif (shift == 0) return value;" << '\n';
 	out << "\tstd::uint32_t result = value >> shift;" << '\n';
 	out << "\tif (value & 0x80000000u) result |= 0xFFFFFFFFu << (32u - shift);" << '\n';
+	out << "\treturn result;" << '\n';
+	out << "}" << '\n' << '\n';
+	out << "static inline std::uint32_t AotReverseBits32(std::uint32_t value) {" << '\n';
+	out << "\tstd::uint32_t result = 0;" << '\n';
+	out << "\tfor (unsigned int i = 0; i < 32; ++i) { result = (result << 1) | (value & 1u); value >>= 1; }" << '\n';
 	out << "\treturn result;" << '\n';
 	out << "}" << '\n' << '\n';
 	out << "static inline std::uint32_t AotCountLeadingZeros(std::uint32_t value) {" << '\n';

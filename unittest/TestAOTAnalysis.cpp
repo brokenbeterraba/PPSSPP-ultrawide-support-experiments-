@@ -13,6 +13,7 @@
 #include "Core/MIPS/MIPS.h"
 #include "Core/MIPS/Interpreter.h"
 #include "Core/MIPS/MIPSTables.h"
+#include "Core/MIPS/MIPSCodeUtils.h"
 #include "Core/MIPS/JitCommon/JitCommon.h"
 #include "Core/Core.h"
 #include "Core/System.h"
@@ -74,6 +75,8 @@ bool TestAOTInventorySource() {
 		0x0352001Bu, 0x00003812u, 0x00009810u,  // DIVU by zero, MFLO, MFHI.
 		0x0109001Cu, 0x01CF001Du, 0x02D7002Eu, 0x035B002Fu,  // MADD, MADDU, MSUB, MSUBU.
 		0x02400816u, 0x02E0B017u, 0x0109902Cu, 0x0109B82Du,  // CLZ, CLO, MAX, MIN.
+		0x7DD83A00u, 0x7D397A04u,  // EXT, INS.
+		0x7C08D0A0u, 0x7C08D0E0u, 0x7C08DC20u, 0x7C09E520u, 0x7C0EFE20u,  // WSBH, WSBW, SEB, BITREV, SEH.
 	};
 	block.guestSize = static_cast<u32>(block.instructions.size() * 4);
 	EXPECT_FALSE(Memory::IsActive());
@@ -138,6 +141,9 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("resultBits33") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotCountLeadingZeros(a34)") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotCountLeadingZeros(~a35)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("AotReverseBits32(b43)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("0xFFu") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("destinationMask") == std::string::npos);
 	EXPECT_TRUE(nativeSource.find("a36 ^ 0x80000000u") != std::string::npos);
 
 	FILE *generatedModule = std::fopen("aot_generated_module_smoke.cpp", "wb");
@@ -270,6 +276,8 @@ bool TestAOTGeneratedNativeModuleExecution() {
 		0x0352001Bu, 0x00003812u, 0x00009810u,
 		0x0109001Cu, 0x01CF001Du, 0x02D7002Eu, 0x035B002Fu,
 		0x02400816u, 0x02E0B017u, 0x0109902Cu, 0x0109B82Du,
+		0x7DD83A00u, 0x7D397A04u,
+		0x7C08D0A0u, 0x7C08D0E0u, 0x7C08DC20u, 0x7C09E520u, 0x7C0EFE20u,
 	};
 	int totalCycles = 0;
 	for (u32 i = 0; i < ARRAY_SIZE(code); ++i) {
@@ -360,8 +368,14 @@ bool TestAOTGeneratedNativeModuleExecution() {
 						MIPSInt::Int_MulDivType(&interpreted, MIPSOpcode(code[i]));
 					} else if (i < 36 && i >= 34) {
 						MIPSInt::Int_RType2(&interpreted, MIPSOpcode(code[i]));
-					} else if (i >= 36) {
+					} else if (i >= 36 && i < 38) {
 						MIPSInt::Int_RType3(&interpreted, MIPSOpcode(code[i]));
+					} else if (i == 38 || i == 39) {
+						MIPSInt::Int_Special3(&interpreted, MIPSOpcode(code[i]));
+					} else if (i == 40 || i == 41) {
+						MIPSInt::Int_Allegrex2(&interpreted, MIPSOpcode(code[i]));
+					} else if (i >= 42) {
+						MIPSInt::Int_Allegrex(&interpreted, MIPSOpcode(code[i]));
 					}
 				}
 
@@ -398,6 +412,13 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.r[22] == 32u);
 				EXPECT_TRUE(mips.r[18] == 3u);
 				EXPECT_TRUE(mips.r[23] == 0xFFFFFFF9u);
+				EXPECT_TRUE(mips.r[24] == 0xFFu);
+				EXPECT_TRUE(mips.r[25] == 0x300u);
+				EXPECT_TRUE(mips.r[26] == 0xFFFFF9FFu);
+				EXPECT_TRUE(mips.r[27] == 0xF9FFFFFFu);
+				EXPECT_TRUE(mips.r[28] == 0xFFFFFFF9u);
+				EXPECT_TRUE(mips.r[29] == 0xC0000000u);
+				EXPECT_TRUE(mips.r[30] == 0xFFFFFFFFu);
 				EXPECT_TRUE(mips.pc == interpreted.pc);
 				EXPECT_TRUE(mips.pc == codeAddress + sizeof(code));
 				EXPECT_TRUE(mips.downcount == interpreted.downcount);
