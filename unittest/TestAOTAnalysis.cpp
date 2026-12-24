@@ -5,6 +5,7 @@
 #include "ppsspp_config.h"
 
 #include <cstdio>
+#include <algorithm>
 #include <string>
 #if PPSSPP_PLATFORM(LINUX) || PPSSPP_PLATFORM(ANDROID) || PPSSPP_PLATFORM(MAC)
 #include <dlfcn.h>
