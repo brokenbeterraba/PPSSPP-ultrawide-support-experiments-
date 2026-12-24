@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/persistent-jit-cache
+      - feature/psp-aot-recompiler
   workflow_dispatch:
     inputs:
       buildVariant:

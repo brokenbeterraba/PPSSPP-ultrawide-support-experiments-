@@ -1,5 +1,12 @@
 set(CoreExtra)
 
+# PSP static recompilation infrastructure. Keep it in Core so generated modules
+# are managed by the same emulator runtime rather than a separate application.
+list(APPEND CoreExtra
+	MIPS/AOT/AOTModule.cpp
+	MIPS/AOT/AOTModule.h
+)
+
 list(APPEND CoreExtra
 	MIPS/IR/IRAnalysis.cpp
 	MIPS/IR/IRAnalysis.h
