@@ -1,4 +1,4 @@
-name: PSP AOT inventory tests
+name: PSP AOT integration tests
 
 on:
   push:
@@ -7,6 +7,9 @@ on:
     paths:
       - 'Core/MIPS/AOT/**'
       - 'Core/MIPS/MIPSAnalyst.*'
+      - 'Core/MIPS/MIPS.h'
+      - 'Core/MIPS/MIPS.cpp'
+      - 'Core/MIPS/JitCommon/JitCommon.cpp'
       - 'UI/DevScreens.cpp'
       - 'unittest/UnitTest.cpp'
       - 'unittest/TestAOTAnalysis.cpp'
@@ -44,3 +47,6 @@ jobs:
 
       - name: Run AOT inventory unit test
         run: build/PPSSPPUnitTest AOTInventorySource
+
+      - name: Run AOT native module descriptor unit test
+        run: build/PPSSPPUnitTest AOTNativeModuleDescriptor

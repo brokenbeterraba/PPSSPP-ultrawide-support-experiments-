@@ -112,7 +112,7 @@ now has a Core-side snapshot API and a developer-menu export action that writes 
 function metadata to `PSP/SYSTEM/DUMP/AOTProjects/<gameID>/functions.generated.cpp`.
 The exported identity intentionally has no executable hash, so it is not loadable as a
 native module. Unit coverage and a focused Linux CI workflow exercise the source
-inventory generator and native module descriptor validation.
+inventory generator and native module descriptor validation. The focused workflow also rebuilds when the MIPSState or JitAt dispatch integration changes.
 
 The existing PPSSPP IR JIT already provides `IRFrontend::DoJit()` for MIPS-to-IR block
 lowering and `IRNativeBackend::CompileBlock()` for host code emission into runtime
