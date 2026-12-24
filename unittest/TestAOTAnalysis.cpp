@@ -105,6 +105,12 @@ bool TestAOTInventorySource() {
 		0xA151000Cu,  // SB r17, 12(r10)
 		0xA552000Eu,  // SH r18, 14(r10)
 	};
+	const u32 splitFunctionAddress = 0x08805100u;
+	const u32 splitInstructions[] = {
+		0x24050007u,  // ADDIU r5, r0, 7
+		0x8D460000u,  // LW r6, 0(r10)
+		0x24A70001u,  // ADDIU r7, r5, 1
+	};
 	FunctionInventory translationInventory;
 	FunctionRecord translationFunction;
 	translationFunction.guestAddress = block.guestAddress;
@@ -117,12 +123,19 @@ bool TestAOTInventorySource() {
 		memoryFunction.size = 4;
 		translationInventory.functions.push_back(memoryFunction);
 	}
+	for (size_t i = 0; i < ARRAY_SIZE(splitInstructions); ++i) {
+		Memory::WriteUnchecked_U32(splitInstructions[i], splitFunctionAddress + static_cast<u32>(i * 4));
+	}
+	FunctionRecord splitFunction;
+	splitFunction.guestAddress = splitFunctionAddress;
+	splitFunction.size = sizeof(splitInstructions);
+	translationInventory.functions.push_back(splitFunction);
 	std::vector<NativeBlockRecord> translatedBlocks;
 	std::string translationError;
 	const bool translationReady = TranslateStraightLinePrefixes(translationInventory, &translatedBlocks, &translationError);
 	EXPECT_TRUE(translationReady);
-	EXPECT_TRUE(translatedBlocks.size() == 1 + ARRAY_SIZE(memoryInstructions));
-	if (!translationReady || translatedBlocks.size() != 1 + ARRAY_SIZE(memoryInstructions)) {
+	EXPECT_TRUE(translatedBlocks.size() == 1 + ARRAY_SIZE(memoryInstructions) + 3);
+	if (!translationReady || translatedBlocks.size() != 1 + ARRAY_SIZE(memoryInstructions) + 3) {
 		Memory::Shutdown();
 		return false;
 	}
@@ -134,6 +147,15 @@ bool TestAOTInventorySource() {
 		EXPECT_TRUE(translatedBlocks[i + 1].instructions.size() == 1);
 		EXPECT_TRUE(translatedBlocks[i + 1].instructions[0] == memoryInstructions[i]);
 	}
+	EXPECT_TRUE(translatedBlocks[9].guestAddress == splitFunctionAddress);
+	EXPECT_TRUE(translatedBlocks[9].guestSize == 4);
+	EXPECT_TRUE(translatedBlocks[9].instructions == std::vector<u32>{ splitInstructions[0] });
+	EXPECT_TRUE(translatedBlocks[10].guestAddress == splitFunctionAddress + 4);
+	EXPECT_TRUE(translatedBlocks[10].guestSize == 4);
+	EXPECT_TRUE(translatedBlocks[10].instructions == std::vector<u32>{ splitInstructions[1] });
+	EXPECT_TRUE(translatedBlocks[11].guestAddress == splitFunctionAddress + 8);
+	EXPECT_TRUE(translatedBlocks[11].guestSize == 4);
+	EXPECT_TRUE(translatedBlocks[11].instructions == std::vector<u32>{ splitInstructions[2] });
 	nativeBlocks = translatedBlocks;
 	std::string executableHash;
 	std::string hashError;
@@ -176,6 +198,9 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("destinationMask") == std::string::npos);
 	EXPECT_TRUE(nativeSource.find("a36 ^ 0x80000000u") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotBlock_8805000") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("AotBlock_8805100") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("AotBlock_8805104") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("AotBlock_8805108") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->space->ReadUnchecked_U32(address0)") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->space->ReadUnchecked_U8(address0)") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->space->ReadUnchecked_U16(address0)") != std::string::npos);
@@ -332,11 +357,18 @@ bool TestAOTGeneratedNativeModuleExecution() {
 		0x8D4B0000u, 0xAD4C0008u, 0x814D0000u, 0x914E0001u,
 		0x854F0002u, 0x95500004u, 0xA151000Cu, 0xA552000Eu,
 	};
+	const u32 splitFunctionAddress = 0x08805100u;
+	const u32 splitInstructions[] = { 0x24050007u, 0x8D460000u, 0x24A70001u };
 	std::vector<CodeRange> executableRanges;
 	executableRanges.push_back({ codeAddress, static_cast<u32>(sizeof(code)) });
 	for (size_t i = 0; i < ARRAY_SIZE(memoryInstructions); ++i) {
 		Memory::WriteUnchecked_U32(memoryInstructions[i], memoryFunctionAddresses[i]);
 		executableRanges.push_back({ memoryFunctionAddresses[i], 4 });
+	}
+	for (size_t i = 0; i < ARRAY_SIZE(splitInstructions); ++i) {
+		const u32 address = splitFunctionAddress + static_cast<u32>(i * 4);
+		Memory::WriteUnchecked_U32(splitInstructions[i], address);
+		executableRanges.push_back({ address, 4 });
 	}
 	std::string currentExecutableHash;
 	std::string hashError;
@@ -517,6 +549,42 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.r[16] == 0x8000u);
 				EXPECT_TRUE(Memory::ReadUnchecked_U32(dataAddress + 8) == 0xA1B2C3D4u);
 				EXPECT_TRUE(Memory::ReadUnchecked_U32(dataAddress + 12) == 0xBABE00EFu);
+
+				// A real function is split into ALU, memory, and ALU entries around its LW.
+				mips.r[10] = dataAddress;
+				mips.r[5] = 0;
+				mips.r[6] = 0;
+				mips.r[7] = 0;
+				MIPSState interpretedSplit;
+				interpretedSplit.InitRegisters();
+				interpretedSplit.space = mips.space;
+				for (size_t i = 0; i < ARRAY_SIZE(splitInstructions); ++i) {
+					const u32 address = splitFunctionAddress + static_cast<u32>(i * 4);
+					mips.pc = address;
+					mips.downcount = 100;
+					interpretedSplit.pc = address;
+					interpretedSplit.downcount = 100;
+					for (int reg = 0; reg < 32; ++reg) {
+						interpretedSplit.r[reg] = mips.r[reg];
+					}
+					MIPSComp::JitAt(&mips);
+					const Memory::Opcode opcode = Memory::ReadUnchecked_Instruction(address);
+					if (i == 1) {
+						MIPSInt::Int_ITypeMem(&interpretedSplit, MIPSOpcode(opcode));
+					} else {
+						MIPSInt::Int_IType(&interpretedSplit, MIPSOpcode(opcode));
+					}
+					interpretedSplit.downcount -= MIPSGetInstructionCycleEstimate(opcode);
+					EXPECT_TRUE(mips.pc == interpretedSplit.pc);
+					EXPECT_TRUE(mips.pc == address + 4);
+					for (int reg = 0; reg < 32; ++reg) {
+						EXPECT_TRUE(mips.r[reg] == interpretedSplit.r[reg]);
+					}
+					EXPECT_TRUE(mips.downcount == interpretedSplit.downcount);
+				}
+				EXPECT_TRUE(mips.r[5] == 7u);
+				EXPECT_TRUE(mips.r[6] == 0x12347F80u);
+				EXPECT_TRUE(mips.r[7] == 8u);
 
 				// A misaligned load must fall back without committing a register or PC change.
 				const NativeFunctionEntryV1 *misalignedEntry = mips.FindAOTFunction(memoryFunctionAddresses[0]);
