@@ -128,7 +128,7 @@ bool TestAOTInventorySource() {
 	}
 	FunctionRecord splitFunction;
 	splitFunction.guestAddress = splitFunctionAddress;
-	splitFunction.size = sizeof(splitInstructions);
+	splitFunction.size = static_cast<u32>(sizeof(splitInstructions));
 	translationInventory.functions.push_back(splitFunction);
 	std::vector<NativeBlockRecord> translatedBlocks;
 	std::string translationError;
