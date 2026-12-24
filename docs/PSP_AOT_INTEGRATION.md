@@ -68,7 +68,7 @@ artifact identity.
 ### M0 – integrated foundation
 - [x] Add AOT module identity and host-architecture model to PPSSPP Core.
 - [x] Document the in-process integration contract.
-- [ ] Complete and verify the latest Android PPSSPP build from the AOT branch (the M0 foundation-only build passed; later integration revisions still require a successful run).
+- [ ] Complete and verify the latest Android PPSSPP build from the AOT branch (the latest revision is still building; earlier integration revisions have produced APK artifacts).
 
 ### M1 – analysis/export prototype (in progress)
 - [x] Expose a stable copy of PPSSPP's analyzed function records for an address range.
@@ -82,24 +82,25 @@ artifact identity.
 The developer-menu exporter writes a four-file editable project under `PSP/SYSTEM/DUMP/AOTProjects/<gameID>/`: `functions.generated.cpp`, `module.generated.cpp`, `CMakeLists.txt`, and `README.md`. The project can be shared as a ZIP. Unit coverage checks metadata, escaped names, and generated native source.
 
 ### M2 – first executable subset
-- [x] Add an initial static translator for a conservative straight-line Allegrex integer ALU subset (ADDIU, logical immediates, shifts, ADDU/SUBU, logic, comparisons, MOVZ/MOVN).
+- [x] Add an initial static translator for a conservative straight-line Allegrex integer ALU subset (ADDIU, logical immediates, fixed/variable shifts including SRA/SRAV, ADDU/SUBU, logic, comparisons, MOVZ/MOVN).
 - [x] Emit editable C++ native entry functions, a function table, and the versioned PPSSPP module descriptor.
 - [x] Fingerprint the analyzed loaded PSP instruction bytes using SHA-256 for module/game identity.
 - [ ] Reuse `MIPSComp::IRFrontend::DoJit()` as the broader MIPS-to-IR lowering stage, then introduce a full function/block-level AOT layer above its basic-block IR.
 - Reuse `IRNativeBackend::CompileBlock()` only after separating its current JIT dispatcher/state dependencies from the reusable native-code emission path.
 - Emit self-contained native entries with explicit relocation/import metadata and a stable `MIPSState`/runtime ABI; do not persist raw JIT code pointers.
 - Translate a deliberately small, testable Allegrex subset first; reject or fallback for unsupported operations.
-- Compare results against the interpreter for registers, memory, PC, delay slots, and exception state.
+- [x] Compare generated native ALU execution against PPSSPP's interpreter for GPRs and PC in the Linux integration test.
+- [ ] Extend equivalence coverage to memory accesses, branches/delay slots, and exception behavior.
 
 ### M3 – PPSSPP in-process loader
 - [x] Define a versioned C ABI descriptor for native function tables.
 - [x] Add a platform-gated dynamic-library loader with strict host/game/project identity and function-table validation.
 - [x] Add an explicit user-selected module import action; copy the library into app-private storage and queue loading on the emulation CPU thread.
 - [x] Recompute the native code-range SHA-256 from current PSP memory before accepting a selected module.
-- [ ] Verify the complete load/execute/fallback path with a real generated module in a running game.
+- [x] Verify generated module loading, block-shadow installation, JitAt dispatch, native execution, unload, and interpreter equivalence in the focused Linux integration test.
+- [ ] Verify loading and fallback with a real game-generated module during gameplay.
 - [x] Add MIPSState ownership and load/unload APIs for native modules.
 - [x] Route AOT entries through JitAt before ordinary JIT compilation, preserving JIT fallback.
-- [ ] Add a user-facing import/approval action and verify loading a real module in a running emulator.
 - Keep the feature opt-in until correctness and crash recovery are demonstrated.
 
 ### M4 – dynamic code and overlays
@@ -116,11 +117,9 @@ The developer-menu exporter writes a four-file editable project under `PSP/SYSTE
 
 ## Current implementation status
 
-M0's identity model is present, but its Android build verification is still pending. M1
-now has a Core-side snapshot API and a developer-menu export action that writes editable
-function metadata to `PSP/SYSTEM/DUMP/AOTProjects/<gameID>/functions.generated.cpp`.
-The exporter fingerprints the analyzed loaded function inventory (guest addresses, sizes and instruction bytes), then emits editable native C++ functions for the supported ALU prefix of each analyzed function. The source is compiled into a host shared library with the matching PPSSPP/NDK toolchain. The translator uses PPSSPP's instruction-cycle estimates and explicitly implements signed comparisons and arithmetic shifts with 32-bit bit operations. The supported subset excludes branches, delay slots, memory, VFPU/FPU, syscalls and exceptions; execution returns to the PPSSPP JIT at the first unsupported instruction. Unit coverage and a focused Linux CI workflow exercise the source
-inventory generator and native module descriptor validation. The focused workflow also compiles the generated source into a host shared library, loads it through the host dynamic linker, validates its descriptor, and executes a generated block against a real test MIPSState. Native entries are installed in the active JIT block-shadow table so the dispatcher reaches JitAt() at those exact basic-block boundaries. Module unloading restores those block-shadow entries, preserves actual HLE replacement hooks, and invalidates the whole module if a PSP instruction-cache invalidation overlaps any translated range. AOT modules are also dropped on save-state loads and CPU-core switches, because both can change guest code or native dispatcher identity.
+M0's identity model and in-process loader foundation are present. An Android build from an earlier integration revision succeeded, while the latest revision's APK build is still running. M1 has a Core-side snapshot API and a developer-menu export action that writes the four-file editable project to `PSP/SYSTEM/DUMP/AOTProjects/<gameID>/`. The exporter fingerprints analyzed guest code (addresses, sizes and instruction bytes) and emits editable native C++ functions for the supported ALU prefix of each analyzed function. The exported project builds a host shared library with the matching PPSSPP/NDK toolchain and now checks the exact PPSSPP Git revision from the build directory before compiling. The translator uses PPSSPP instruction-cycle estimates and implements signed comparisons and arithmetic shifts with 32-bit bit operations. The current subset excludes branches, delay slots, memory, VFPU/FPU, syscalls and exceptions; unsupported blocks remain on the ordinary JIT path.
+
+The focused Linux CI workflow now performs the full synthetic integration chain successfully: it generates editable C++, compiles the shared library, loads it through `MIPSState::LoadAOTModule()`, validates module identity and the live PSP-code SHA-256, installs the JIT block-shadow hook, executes through `MIPSComp::JitAt()`, compares GPRs and PC against PPSSPP's interpreter, then unloads the module and checks that the block-shadow entry is restored. This proves that a generated native block can run inside PPSSPP's real CPU dispatch path for the tested integer ALU instructions. It does not yet prove whole-game compatibility or performance.
 
 The existing PPSSPP IR JIT already provides `IRFrontend::DoJit()` for MIPS-to-IR block
 lowering and `IRNativeBackend::CompileBlock()` for host code emission into runtime
