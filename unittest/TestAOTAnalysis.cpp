@@ -49,22 +49,22 @@ bool TestAOTInventorySource() {
 	std::vector<NativeBlockRecord> nativeBlocks;
 	NativeBlockRecord block;
 	block.guestAddress = 0x08804000;
-	block.guestSize = 8;
-	block.downcountAmount = 2;
-	block.instructions = { 0x24020001u, 0x24430002u };  // addiu v0, zero, 1; addiu v1, v0, 2.
+	block.guestSize = 16;
+	block.downcountAmount = 4;
+	block.instructions = { 0x24020001u, 0x24430002u, 0x2864FFFFu, 0x00052903u };  // ADDIU, ADDIU, SLTI, SRA.
 	nativeBlocks.push_back(block);
 	identity.executableHash = "0123456789abcdef";
 	const std::string nativeSource = GenerateEditableNativeModuleSource(nativeBlocks, identity);
 	EXPECT_TRUE(!nativeSource.empty());
 	EXPECT_TRUE(nativeSource.find("AotBlock_8804000") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("mips->downcount -= 2") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("mips->downcount -= 4") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("NativeEntryResult::CompletedBlock") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("ppsspp_aot_get_module_v1") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("2u,") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->r[2] = a0") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->r[3] = a1") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("0x80000000u") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("imm0") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("imm2") != std::string::npos);
 
 	FILE *generatedModule = std::fopen("aot_generated_module_smoke.cpp", "wb");
 	EXPECT_TRUE(generatedModule != nullptr);

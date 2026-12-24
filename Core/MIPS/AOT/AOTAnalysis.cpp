@@ -182,7 +182,11 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			if (rs != 0) return false;
 			if (rd == 0) return true;
 			emitB();
-			emitResult(rd, "((b" + std::to_string(index) + " >> " + std::to_string(sa) + "u) | ((b" + std::to_string(index) + " & 0x80000000u) ? (0xFFFFFFFFu << (32u - " + std::to_string(sa) + "u)) : 0u))");
+			if (sa == 0) {
+				emitResult(rd, "b" + std::to_string(index));
+			} else {
+				emitResult(rd, "(b" + std::to_string(index) + " >> " + std::to_string(sa) + "u) | ((b" + std::to_string(index) + " & 0x80000000u) ? (0xFFFFFFFFu << (32u - " + std::to_string(sa) + "u)) : 0u))");
+			}
 			return true;
 		case 4:  // SLLV.
 			if (sa != 0) return false;
