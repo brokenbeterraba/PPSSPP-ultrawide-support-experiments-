@@ -543,6 +543,119 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 	default:
 		return false;
 	}
+
+static bool IsSupportedBranchInstruction(u32 op) {
+	const u32 primary = op >> 26;
+	const u32 rs = (op >> 21) & 31;
+	const u32 rt = (op >> 16) & 31;
+	const u32 rd = (op >> 11) & 31;
+	const u32 sa = (op >> 6) & 31;
+	const u32 funct = op & 63;
+	switch (primary) {
+	case 1:  // BLTZ/BGEZ and link variants (not likely).
+		return rt == 0 || rt == 1 || rt == 16 || rt == 17;
+	case 2:  // J.
+	case 3:  // JAL.
+		return true;
+	case 4:  // BEQ.
+	case 5:  // BNE.
+		return true;
+	case 6:  // BLEZ.
+	case 7:  // BGTZ.
+		return rt == 0;
+	case 0:
+		if (funct == 8) return rt == 0 && rd == 0 && sa == 0;  // JR.
+		if (funct == 9) return rt == 0 && sa == 0;              // JALR.
+		return false;
+	default:
+		return false;
+	}
+}
+
+static bool EmitBranchAndDelaySlot(u32 branchOp, u32 delayOp, size_t index, std::ostringstream &out) {
+	if (!IsSupportedBranchInstruction(branchOp) || IsSupportedBranchInstruction(delayOp) || IsSimpleMemoryInstruction(delayOp)) {
+		return false;
+	}
+	const u32 primary = branchOp >> 26;
+	const u32 rs = (branchOp >> 21) & 31;
+	const u32 rt = (branchOp >> 16) & 31;
+	const u32 rd = (branchOp >> 11) & 31;
+	const u32 funct = branchOp & 63;
+	const u32 imm = branchOp & 0xFFFF;
+	std::string condition = "true";
+	std::string target;
+	bool linkToRA = false;
+	bool linkToRD = false;
+
+	switch (primary) {
+	case 1:
+		if (rt == 0) {
+			condition = "static_cast<std::int32_t>(mips->r[" + std::to_string(rs) + "]) < 0";
+		} else if (rt == 1) {
+			condition = "static_cast<std::int32_t>(mips->r[" + std::to_string(rs) + "]) >= 0";
+		} else if (rt == 16) {
+			condition = "static_cast<std::int32_t>(mips->r[" + std::to_string(rs) + "]) < 0";
+			linkToRA = true;
+		} else {
+			condition = "static_cast<std::int32_t>(mips->r[" + std::to_string(rs) + "]) >= 0";
+			linkToRA = true;
+		}
+		target = "branchPC" + std::to_string(index) + " + 4u + static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(0x" +
+			[&]() { std::ostringstream v; v << std::hex << std::uppercase << imm; return v.str(); }() + "u)) * 4)";
+		break;
+	case 2:
+	case 3:
+		target = "(branchPC" + std::to_string(index) + " & 0xF0000000u) | (0x" +
+			[&]() { std::ostringstream v; v << std::hex << std::uppercase << (branchOp & 0x03FFFFFFu); return v.str(); }() + "u << 2)";
+		linkToRA = primary == 3;
+		break;
+	case 4:
+		condition = "mips->r[" + std::to_string(rs) + "] == mips->r[" + std::to_string(rt) + "]";
+		target = "branchPC" + std::to_string(index) + " + 4u + static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(0x" +
+			[&]() { std::ostringstream v; v << std::hex << std::uppercase << imm; return v.str(); }() + "u)) * 4)";
+		break;
+	case 5:
+		condition = "mips->r[" + std::to_string(rs) + "] != mips->r[" + std::to_string(rt) + "]";
+		target = "branchPC" + std::to_string(index) + " + 4u + static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(0x" +
+			[&]() { std::ostringstream v; v << std::hex << std::uppercase << imm; return v.str(); }() + "u)) * 4)";
+		break;
+	case 6:
+		condition = "static_cast<std::int32_t>(mips->r[" + std::to_string(rs) + "]) <= 0";
+		target = "branchPC" + std::to_string(index) + " + 4u + static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(0x" +
+			[&]() { std::ostringstream v; v << std::hex << std::uppercase << imm; return v.str(); }() + "u)) * 4)";
+		break;
+	case 7:
+		condition = "static_cast<std::int32_t>(mips->r[" + std::to_string(rs) + "]) > 0";
+		target = "branchPC" + std::to_string(index) + " + 4u + static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(0x" +
+			[&]() { std::ostringstream v; v << std::hex << std::uppercase << imm; return v.str(); }() + "u)) * 4)";
+		break;
+	case 0:
+		target = "(mips->r[" + std::to_string(rs) + "] & ~3u)";
+		linkToRD = funct == 9 && rd != 0;
+		break;
+	default:
+		return false;
+	}
+
+	out << "\tconst std::uint32_t branchPC" << index << " = mips->pc;\n";
+	out << "\tconst bool branchTaken" << index << " = " << condition << ";\n";
+	out << "\tconst std::uint32_t branchTarget" << index << " = " << target << ";\n";
+	if (linkToRA) {
+		out << "\tmips->r[31] = branchPC" << index << " + 8u;\n";
+	}
+	if (linkToRD) {
+		out << "\tmips->r[" << rd << "] = branchPC" << index << " + 8u;\n";
+	}
+	out << "\tif (branchTaken" << index << ") { mips->nextPC = branchTarget" << index << "; mips->inDelaySlot = true; }\n";
+	out << "\tstd::uint32_t delayResult" << index << " = 0;\n";
+	std::ostringstream delayCode;
+	if (!EmitSimpleAluInstruction(delayOp, index + 1, delayCode)) {
+		return false;
+	}
+	out << delayCode.str();
+	out << "\tmips->inDelaySlot = false;\n";
+	out << "\tmips->pc = branchTaken" << index << " ? branchTarget" << index << " : branchPC" << index << " + 8u;\n";
+	return true;
 }
 
 bool ComputeExecutableHashForRanges(const std::vector<CodeRange> &ranges, std::string *hash, std::string *error) {
@@ -682,6 +795,35 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 			const u32 opcode = opcodeObject.encoding;
 			const bool memoryInstruction = IsSimpleMemoryInstruction(opcode);
 
+			if (IsSupportedBranchInstruction(opcode)) {
+				if (!block.instructions.empty()) {
+					flushBlock();
+				}
+				if (address > end - 8 || !Memory::IsValid4AlignedAddress(address + 4)) {
+					break;
+				}
+				const u32 delayOp = Memory::ReadUnchecked_Instruction(address + 4).encoding;
+				std::ostringstream delayCheck;
+				if (IsSimpleMemoryInstruction(delayOp) || IsSupportedBranchInstruction(delayOp) ||
+					!EmitSimpleAluInstruction(delayOp, 1, delayCheck)) {
+					break;
+				}
+				const int branchCycles = MIPSGetInstructionCycleEstimate(opcodeObject);
+				const int delayCycles = MIPSGetInstructionCycleEstimate(Memory::ReadUnchecked_Instruction(address + 4));
+				if (branchCycles <= 0 || delayCycles <= 0 || blocks->size() >= MAX_NATIVE_ENTRIES) {
+					break;
+				}
+				NativeBlockRecord branchBlock;
+				branchBlock.guestAddress = address;
+				branchBlock.guestSize = 8;
+				branchBlock.instructions = { opcode, delayOp };
+				branchBlock.downcountAmount = branchCycles + delayCycles;
+				blocks->push_back(std::move(branchBlock));
+				translatedInstructionCount += 2;
+				address += 4;
+				continue;
+			}
+
 			// Split before a memory operation. Its native entry must be independently
 			// callable so an invalid/MMIO fallback cannot leave earlier instructions committed.
 			if (memoryInstruction && !block.instructions.empty()) {
@@ -782,15 +924,24 @@ std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockReco
 		out << "\tif (!opaque || !runtime || runtime->structSize < sizeof(NativeRuntimeAPIv1)) return NativeEntryResult::Fallback;" << '\n';
 		out << "\tauto *mips = static_cast<MIPSState *>(opaque);" << '\n';
 		out << "\tif (mips->pc != 0x" << block.guestAddress << "u || mips->inDelaySlot) return NativeEntryResult::Fallback;" << '\n';
-		for (size_t i = 0; i < block.instructions.size(); ++i) {
-			std::ostringstream instruction;
-			if (!EmitSimpleAluInstruction(block.instructions[i], i, instruction)) {
+		const bool branchBlock = block.instructions.size() == 2 && IsSupportedBranchInstruction(block.instructions[0]);
+		if (branchBlock) {
+			if (!EmitBranchAndDelaySlot(block.instructions[0], block.instructions[1], 0, out)) {
 				return {};
 			}
-			out << instruction.str();
+		} else {
+			for (size_t i = 0; i < block.instructions.size(); ++i) {
+				std::ostringstream instruction;
+				if (!EmitSimpleAluInstruction(block.instructions[i], i, instruction)) {
+					return {};
+				}
+				out << instruction.str();
+			}
 		}
 		out << "\tmips->r[0] = 0;" << '\n';
-		out << "\tmips->pc = 0x" << (block.guestAddress + block.guestSize) << "u;" << '\n';
+		if (!branchBlock) {
+			out << "\tmips->pc = 0x" << (block.guestAddress + block.guestSize) << "u;" << '\n';
+		}
 		out << "\tmips->downcount -= " << std::dec << block.downcountAmount << ";" << '\n';
 		out << "\treturn NativeEntryResult::CompletedBlock;" << '\n';
 		out << "}" << '\n' << '\n';

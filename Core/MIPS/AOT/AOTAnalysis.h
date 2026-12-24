@@ -28,8 +28,8 @@ struct FunctionInventory {
 	std::vector<FunctionRecord> functions;
 };
 
-// A single straight-line Allegrex block. Branches and coprocessor instructions are excluded.
-// The conservative memory subset is allowed only as a standalone one-instruction block.
+// A native Allegrex block is a straight-line sequence, a supported branch plus its safe delay
+// slot, or a standalone memory operation. Branch pairs are terminal control-flow blocks.
 struct CodeRange {
 	u32 guestAddress = 0;
 	u32 guestSize = 0;
@@ -57,9 +57,9 @@ bool ComputeExecutableHashForRanges(const std::vector<CodeRange> &ranges, std::s
 bool ComputeExecutableHash(const FunctionInventory &inventory, std::string *hash, std::string *error = nullptr);
 bool ComputeExecutableHash(const std::vector<NativeBlockRecord> &blocks, std::string *hash, std::string *error = nullptr);
 
-// Translates supported straight-line integer sequences into dispatcher-visible native blocks.
-// Basic RAM accesses split the sequence and become independent one-instruction entries;
-// unsupported/control-flow instructions remain on the ordinary JIT path.
+// Translates supported integer sequences into dispatcher-visible native blocks. Basic RAM
+// accesses split the sequence into standalone entries; simple branches are paired with a safe
+// delay-slot instruction. Unsupported control flow remains on the ordinary JIT path.
 bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vector<NativeBlockRecord> *blocks, std::string *error = nullptr);
 
 // Emits an editable C++ shared-module source file with actual native entry functions and the
