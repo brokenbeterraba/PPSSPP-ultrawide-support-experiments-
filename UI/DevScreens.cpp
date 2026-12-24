@@ -36,6 +36,8 @@
 #include "Common/File/AndroidStorage.h"
 #include "Common/File/DirListing.h"
 #include "Common/File/FileUtil.h"
+#include "Core/MIPS/MIPS.h"
+#include "Common/System/Request.h"
 #include "Common/Data/Text/I18n.h"
 #include "Common/Data/Text/Parsers.h"
 #include "Common/Data/Encoding/Utf8.h"
@@ -167,6 +169,8 @@ static bool CopyFileContents(const Path &src, const Path &dest) {
 	}
 	return success;
 }
+
+static unsigned int aotModuleImportSequence = 0;
 
 static bool WriteAOTProjectFile(const Path &path, const std::string &contents, std::string *error) {
 	FILE *file = File::OpenCFile(path, "wb");
@@ -469,6 +473,57 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 			message += "\n\nThe complete editable project was also sent to the system share menu.";
 		}
 		screenManager()->push(new MessagePopupScreen(dev->T("AOT export"), message, GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
+	});
+
+	genCodeGroup->Add(new Choice(dev->T("Load trusted AOT module...")))->OnClick.Add([this, dev](UI::EventParams &e) {
+		UpdateUIState(UISTATE_PAUSEMENU);
+		System_BrowseForFile(GetRequesterToken(), "Select a trusted PPSSPP AOT native module", BrowseFileType::ANY,
+			[this, dev](std::string_view response, int) {
+				if (response.empty()) {
+					return;
+				}
+				if (!currentMIPS) {
+					screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "No active PSP CPU is available.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
+					return;
+				}
+
+				const Path source(std::string(response));
+				const Path moduleDirectory = GetSysDirectory(DIRECTORY_APP_CACHE) / "AOTModules";
+				if (!File::CreateFullPath(moduleDirectory)) {
+					screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "Could not create the app-private AOT module directory.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
+					return;
+				}
+
+				std::string extension = ".so";
+#if PPSSPP_PLATFORM(WINDOWS) && !PPSSPP_PLATFORM(UWP)
+				extension = ".dll";
+#elif PPSSPP_PLATFORM(MAC)
+				extension = ".dylib";
+#endif
+				const Path privateModulePath = moduleDirectory / ("aot-module-" + std::to_string(++aotModuleImportSequence) + extension);
+				if (!File::Copy(source, privateModulePath)) {
+					screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "Could not copy the selected module into app-private storage. Select a local native module built for this PPSSPP version and architecture.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
+					return;
+				}
+
+				MIPSComp::AOT::ModuleIdentity identity;
+				identity.architecture = MIPSComp::AOT::GetHostArchitecture();
+				identity.gameID = g_Config.GetGameID();
+				identity.translatorVersion = "allegrex-straightline-v1";
+				identity.projectRevision = "editable-aot-project-v1";
+				// The loader recomputes the selected module's code-range fingerprint from live PSP memory.
+				if (!currentMIPS->RequestAOTModuleLoad(privateModulePath, identity)) {
+					screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "The module is incompatible with the active PSP CPU or host architecture.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
+					return;
+				}
+
+				screenManager()->push(new MessagePopupScreen(dev->T("AOT import queued"),
+					"Only load native modules you built or fully trust. They execute with PPSSPP's app permissions; identity checks are not a sandbox.\n\nThe module was copied into app-private storage and queued. Resume gameplay to let the CPU dispatcher validate its code fingerprint and load it.",
+					GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
+			},
+			[this, dev](int) {
+				screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "The native module picker could not be opened.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
+			});
 	});
 	genCodeGroup->Add(new Choice(dev->T("Jit Compare")))->OnClick.Add([this](UI::EventParams &e) {
 		UpdateUIState(UISTATE_PAUSEMENU);
