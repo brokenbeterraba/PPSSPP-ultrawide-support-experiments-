@@ -252,6 +252,7 @@ static bool ExportEditableAOTProject(const Path &gamePath, std::vector<ShareZipE
 	const Path modulePath = folder / "module.generated.cpp";
 	const Path cmakePath = folder / "CMakeLists.txt";
 	const Path readmePath = folder / "README.md";
+	const std::string expectedGitVersion = identity.projectRevision.substr(std::string("editable-aot-project-v1:").size());
 	const std::string cmake = R"AOTCMAKE(cmake_minimum_required(VERSION 3.18)
 project(PPSSPP_AOT_Module LANGUAGES CXX)
 
@@ -263,6 +264,14 @@ if(NOT EXISTS "$ENV{PPSSPP_SOURCE_DIR}/Core/MIPS/MIPS.h")
 endif()
 if(NOT EXISTS "$ENV{PPSSPP_BUILD_DIR}/ppsspp_config.h")
 	message(FATAL_ERROR "PPSSPP_BUILD_DIR must contain the matching ppsspp_config.h")
+endif()
+if(NOT EXISTS "$ENV{PPSSPP_BUILD_DIR}/git-version.cpp")
+	message(FATAL_ERROR "PPSSPP_BUILD_DIR must contain the generated git-version.cpp")
+endif()
+file(READ "$ENV{PPSSPP_BUILD_DIR}/git-version.cpp" PPSSPP_VERSION_SOURCE)
+string(REGEX MATCH "PPSSPP_GIT_VERSION = \\"([^\\"]+)\\"" _ "${PPSSPP_VERSION_SOURCE}")
+if(NOT CMAKE_MATCH_1 STREQUAL ")AOTCMAKE" + expectedGitVersion + R"AOTCMAKE(")
+	message(FATAL_ERROR "This AOT source project targets a different PPSSPP Git revision")
 endif()
 
 add_library(ppsspp_aot_module MODULE module.generated.cpp)
