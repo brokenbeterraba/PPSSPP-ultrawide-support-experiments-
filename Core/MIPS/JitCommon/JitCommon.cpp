@@ -64,6 +64,9 @@ namespace MIPSComp {
 			return;
 		}
 
+		// Import requests are handled here on the emulation CPU thread, never on the UI thread.
+		mips->ProcessPendingAOTModuleLoad();
+
 		// AOT entries are basic-block boundaries. They return to this dispatcher after one block,
 		// keeping CoreTiming, interrupts, breakpoints, and block-shadow checks in PPSSPP's control.
 		// Delay slots are never entered through this hook.

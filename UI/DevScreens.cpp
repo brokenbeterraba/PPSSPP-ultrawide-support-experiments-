@@ -223,10 +223,9 @@ static bool ExportEditableAOTProject(const Path &gamePath, std::vector<ShareZipE
 	identity.gameID = g_Config.GetGameID();
 	identity.translatorVersion = "allegrex-straightline-v1";
 	identity.projectRevision = "editable-aot-project-v1";
-	if (!MIPSComp::AOT::ComputeExecutableHash(inventory, &identity.executableHash, error)) return false;
-
 	std::vector<MIPSComp::AOT::NativeBlockRecord> nativeBlocks;
 	if (!MIPSComp::AOT::TranslateStraightLinePrefixes(inventory, &nativeBlocks, error)) return false;
+	if (!MIPSComp::AOT::ComputeExecutableHash(nativeBlocks, &identity.executableHash, error)) return false;
 	const std::string inventorySource = MIPSComp::AOT::GenerateEditableInventorySource(inventory, identity);
 	const std::string moduleSource = MIPSComp::AOT::GenerateEditableNativeModuleSource(nativeBlocks, identity);
 	if (inventorySource.empty() || moduleSource.empty()) {

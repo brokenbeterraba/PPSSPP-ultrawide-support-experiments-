@@ -48,6 +48,17 @@
 #include "Core/HLE/ReplaceTables.h"
 #include "Core/MIPS/MeCore.h"
 
+namespace {
+struct PendingAOTLoadRequest {
+	MIPSState *owner = nullptr;
+	Path modulePath;
+	MIPSComp::AOT::ModuleIdentity identity;
+};
+std::mutex g_aotLoadRequestMutex;
+PendingAOTLoadRequest g_pendingAOTLoadRequest;
+bool g_hasPendingAOTLoadRequest = false;
+}
+
 MIPSState mipsr4k;
 MIPSState *currentMIPS = &mipsr4k;
 MIPSDebugInterface debugr4k(&mipsr4k);
@@ -316,6 +327,13 @@ static void UpdateBlockShadowHook(const MIPSComp::JitInterface *jit) {
 }
 
 void MIPSState::Shutdown() {
+	{
+		std::lock_guard<std::mutex> guard(g_aotLoadRequestMutex);
+		if (g_hasPendingAOTLoadRequest && g_pendingAOTLoadRequest.owner == this) {
+			g_hasPendingAOTLoadRequest = false;
+			g_pendingAOTLoadRequest.owner = nullptr;
+		}
+	}
 	UnloadAOTModule();
 	MIPSComp::JitInterface *oldjit = jit;
 	if (oldjit) {
@@ -427,6 +445,44 @@ bool MIPSState::LoadAOTModule(const Path &modulePath, const MIPSComp::AOT::Modul
 
 	if (error) error->clear();
 	return true;
+}
+
+bool MIPSState::RequestAOTModuleLoad(const Path &modulePath, const MIPSComp::AOT::ModuleIdentity &identity, std::string *error) {
+	if (IsMediaEngine() || modulePath.empty() || identity.abiVersion != MIPSComp::AOT::ModuleIdentity::CURRENT_ABI_VERSION ||
+		!MIPSComp::AOT::IsCompatibleWithHost(identity) || identity.gameID.empty() ||
+		identity.translatorVersion.empty() || identity.projectRevision.empty()) {
+		if (error) *error = "The AOT module request has an invalid path or incompatible game/host identity.";
+		return false;
+	}
+	std::lock_guard<std::mutex> guard(g_aotLoadRequestMutex);
+	g_pendingAOTLoadRequest.owner = this;
+	g_pendingAOTLoadRequest.modulePath = modulePath;
+	g_pendingAOTLoadRequest.identity = identity;
+	g_hasPendingAOTLoadRequest = true;
+	if (error) error->clear();
+	return true;
+}
+
+void MIPSState::ProcessPendingAOTModuleLoad() {
+	Path modulePath;
+	MIPSComp::AOT::ModuleIdentity identity;
+	{
+		std::lock_guard<std::mutex> guard(g_aotLoadRequestMutex);
+		if (!g_hasPendingAOTLoadRequest || g_pendingAOTLoadRequest.owner != this) {
+			return;
+		}
+		modulePath = g_pendingAOTLoadRequest.modulePath;
+		identity = g_pendingAOTLoadRequest.identity;
+		g_hasPendingAOTLoadRequest = false;
+		g_pendingAOTLoadRequest.owner = nullptr;
+	}
+
+	std::string error;
+	if (!LoadAOTModule(modulePath, identity, &error)) {
+		ERROR_LOG(Log::CPU, "AOT module load failed: %s", error.c_str());
+	} else {
+		INFO_LOG(Log::CPU, "AOT native module loaded and validated: %s", modulePath.ToVisualString().c_str());
+	}
 }
 
 void MIPSState::UnloadAOTModule() {
