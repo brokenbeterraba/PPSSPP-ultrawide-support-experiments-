@@ -21,6 +21,7 @@
 
 #include <cstddef>
 #include <cstring>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -30,6 +31,13 @@
 #include "Core/Opcode.h"
 
 class PointerWrap;
+class Path;
+
+namespace MIPSComp::AOT {
+struct ModuleIdentity;
+struct NativeFunctionEntryV1;
+class LoadedNativeModule;
+}
 
 namespace MIPSComp {
 class JitInterface;
@@ -199,6 +207,11 @@ public:
 	void Reset();
 	void UpdateCore(CPUCore desired);
 
+	// Native AOT modules are loaded/unloaded on the emulation CPU thread only.
+	bool LoadAOTModule(const Path &modulePath, const MIPSComp::AOT::ModuleIdentity &identity, std::string *error = nullptr);
+	void UnloadAOTModule();
+	const MIPSComp::AOT::NativeFunctionEntryV1 *FindAOTFunction(u32 guestAddress) const;
+
 	void DoState(PointerWrap &p);
 	// For the next DoState load: keep the JIT blocks entirely inside these (address, size) ranges,
 	// code the load leaves as it is, instead of starting the JIT over.
@@ -335,6 +348,8 @@ public:
 	MIPSComp::JitInterface *jit = nullptr;
 	// What this CPU sees of memory. The main CPU's is Memory::g_mainSpace.
 	const Memory::AddressSpace *space = nullptr;
+	// Owned native module; kept separate from JIT state so CPU core switches can reuse it.
+	MIPSComp::AOT::LoadedNativeModule *aotModule_ = nullptr;
 };
 
 // Access control ('private') break standard layout. Let's not allow it, to avoid excessive

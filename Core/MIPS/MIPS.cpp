@@ -39,6 +39,7 @@
 #include "Core/MIPS/MIPSDebugInterface.h"
 #include "Core/MIPS/MIPSVFPUUtils.h"
 #include "Core/MIPS/IR/IRJit.h"
+#include "Core/MIPS/AOT/AOTNativeModule.h"
 #include "Core/Reporting.h"
 #include "Core/Core.h"
 #include "Core/System.h"
@@ -303,6 +304,7 @@ MIPSState::MIPSState() {
 }
 
 MIPSState::~MIPSState() {
+	UnloadAOTModule();
 }
 
 // The block shadow's replacement hook entries have to match the JIT's dispatcher.
@@ -311,6 +313,7 @@ static void UpdateBlockShadowHook(const MIPSComp::JitInterface *jit) {
 }
 
 void MIPSState::Shutdown() {
+	UnloadAOTModule();
 	MIPSComp::JitInterface *oldjit = jit;
 	if (oldjit) {
 		oldjit->FlushProfile();
@@ -393,6 +396,55 @@ void MIPSState::InitRegisters() {
 
 const float vfpuPrefixConstants[8] = { 0.f, 1.f, 2.f, 0.5f, 3.f, 1.f / 3.f, 0.25f, 1.f / 6.f };
 
+
+
+bool MIPSState::LoadAOTModule(const Path &modulePath, const MIPSComp::AOT::ModuleIdentity &identity, std::string *error) {
+	if (IsMediaEngine()) {
+		if (error) *error = "Native AOT modules can only be loaded for the main PSP CPU.";
+		return false;
+	}
+
+	auto *module = new MIPSComp::AOT::LoadedNativeModule();
+	if (!module->Load(modulePath, identity, error)) {
+		delete module;
+		return false;
+	}
+
+	// Replace an older module only after the new one has passed ABI and identity validation.
+	UnloadAOTModule();
+	aotModule_ = module;
+
+	const MIPSComp::AOT::NativeModuleDescriptorV1 *descriptor = aotModule_->Descriptor();
+	for (u32 i = 0; i < descriptor->entryCount; ++i) {
+		const MIPSComp::AOT::NativeFunctionEntryV1 &entry = descriptor->entries[i];
+		// Remove any JIT translations for code now owned by the AOT module. JitAt() will
+		// route those PCs to the native entry before considering the ordinary JIT compiler.
+		InvalidateICacheRangeImmediate(entry.guestAddress, entry.guestSize);
+	}
+
+	if (error) error->clear();
+	return true;
+}
+
+void MIPSState::UnloadAOTModule() {
+	if (!aotModule_) {
+		return;
+	}
+	const MIPSComp::AOT::NativeModuleDescriptorV1 *descriptor = aotModule_->Descriptor();
+	if (descriptor) {
+		for (u32 i = 0; i < descriptor->entryCount; ++i) {
+			const MIPSComp::AOT::NativeFunctionEntryV1 &entry = descriptor->entries[i];
+			// A fallback JIT block may have been compiled while the module was active.
+			InvalidateICacheRangeImmediate(entry.guestAddress, entry.guestSize);
+		}
+	}
+	delete aotModule_;
+	aotModule_ = nullptr;
+}
+
+const MIPSComp::AOT::NativeFunctionEntryV1 *MIPSState::FindAOTFunction(u32 guestAddress) const {
+	return aotModule_ ? aotModule_->FindFunction(guestAddress) : nullptr;
+}
 
 void MIPSState::UpdateCore(CPUCore desired) {
 	if (PSP_CoreParameter().cpuCore == desired) {
