@@ -10,6 +10,7 @@
 #include "Core/MemMap.h"
 #include "Core/MIPS/AOT/AOTAnalysis.h"
 #include "Core/MIPS/MIPSAnalyst.h"
+#include "Core/MIPS/MIPSTables.h"
 
 namespace MIPSComp::AOT {
 
@@ -320,7 +321,7 @@ bool ComputeExecutableHash(const FunctionInventory &inventory, std::string *hash
 		sha256_update(&context, metadata, sizeof(metadata));
 
 		for (u32 address = function.guestAddress; address < end; address += 4) {
-			const u32 instruction = static_cast<u32>(Memory::ReadUnchecked_Instruction(address));
+			const u32 instruction = Memory::ReadUnchecked_Instruction(address).encoding;
 			const u8 bytes[4] = {
 				(u8)instruction, (u8)(instruction >> 8),
 				(u8)(instruction >> 16), (u8)(instruction >> 24),
@@ -373,10 +374,17 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 			if (!Memory::IsValid4AlignedAddress(address)) {
 				break;
 			}
-			const u32 opcode = static_cast<u32>(Memory::ReadUnchecked_Instruction(address));
+			const Memory::Opcode opcodeObject = Memory::ReadUnchecked_Instruction(address);
+			const u32 opcode = opcodeObject.encoding;
 			std::ostringstream ignored;
 			if (!EmitSimpleAluInstruction(opcode, 0, ignored)) {
 				break;
+			}
+			const int instructionCycles = MIPSGetInstructionCycleEstimate(opcodeObject);
+			if (instructionCycles <= 0) {
+				break;
+			}
+			block.instructions.push_back(opcode);
 			}
 			block.instructions.push_back(opcode);
 		}
@@ -426,7 +434,7 @@ std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockReco
 	out << "using namespace MIPSComp::AOT;" << '\n' << '\n';
 
 	for (const NativeBlockRecord &block : blocks) {
-		if (block.instructions.empty() || block.guestSize != block.instructions.size() * 4 ||
+		if (block.instructions.empty() || block.downcountAmount <= 0 || block.guestSize != block.instructions.size() * 4 ||
 			block.guestAddress > 0xFFFFFFFFu - block.guestSize) {
 			return {};
 		}
@@ -444,7 +452,7 @@ std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockReco
 		}
 		out << "\tmips->r[0] = 0;" << '\n';
 		out << "\tmips->pc = 0x" << (block.guestAddress + block.guestSize) << "u;" << '\n';
-		out << "\tmips->downcount -= " << std::dec << block.instructions.size() << ";" << '\n';
+		out << "\tmips->downcount -= " << std::dec << block.downcountAmount << ";" << '\n';
 		out << "\treturn NativeEntryResult::CompletedBlock;" << '\n';
 		out << "}" << '\n' << '\n';
 	}

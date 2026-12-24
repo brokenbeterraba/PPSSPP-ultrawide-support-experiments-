@@ -49,6 +49,7 @@ bool TestAOTInventorySource() {
 	NativeBlockRecord block;
 	block.guestAddress = 0x08804000;
 	block.guestSize = 8;
+	block.downcountAmount = 2;
 	block.instructions = { 0x24020001u, 0x24430002u };  // addiu v0, zero, 1; addiu v1, v0, 2.
 	nativeBlocks.push_back(block);
 	identity.executableHash = "0123456789abcdef";

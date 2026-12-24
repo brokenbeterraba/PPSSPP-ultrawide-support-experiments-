@@ -33,6 +33,7 @@ struct FunctionInventory {
 struct NativeBlockRecord {
 	u32 guestAddress = 0;
 	u32 guestSize = 0;
+	int downcountAmount = 0;
 	std::vector<u32> instructions;
 };
 
