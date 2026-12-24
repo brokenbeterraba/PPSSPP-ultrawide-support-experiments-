@@ -56,19 +56,20 @@ bool TestAOTInventorySource() {
 	std::vector<NativeBlockRecord> nativeBlocks;
 	NativeBlockRecord block;
 	block.guestAddress = 0x08804000;
-	block.guestSize = 16;
-	block.downcountAmount = 4;
-	block.instructions = { 0x24020001u, 0x24430002u, 0x2864FFFFu, 0x00052903u };  // ADDIU, ADDIU, SLTI, SRA.
+	block.guestSize = 20;
+	block.downcountAmount = 5;
+	block.instructions = { 0x24020001u, 0x24430002u, 0x2864FFFFu, 0x00052903u, 0x00653007u };  // ADDIU, ADDIU, SLTI, SRA, SRAV.
 	nativeBlocks.push_back(block);
 	identity.architecture = GetHostArchitecture();
 	identity.executableHash = "0123456789abcdef";
 	const std::string nativeSource = GenerateEditableNativeModuleSource(nativeBlocks, identity);
 	EXPECT_TRUE(!nativeSource.empty());
 	EXPECT_TRUE(nativeSource.find("AotBlock_8804000") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("mips->downcount -= 4") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("mips->downcount -= 5") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("AotArithmeticShiftRight(b4, a4)") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("NativeEntryResult::CompletedBlock") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("ppsspp_aot_get_module_v1") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("2u,") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find(std::to_string(static_cast<uint32_t>(identity.architecture)) + "u,") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->r[2] = a0") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->r[3] = a1") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("0x80000000u") != std::string::npos);
@@ -196,8 +197,9 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	EXPECT_TRUE(mips.r[3] == 3u);
 	EXPECT_TRUE(mips.r[4] == 0u);
 	EXPECT_TRUE(mips.r[5] == 0xF8000000u);
-	EXPECT_TRUE(mips.pc == 0x08804010u);
-	EXPECT_TRUE(mips.downcount == 96);
+	EXPECT_TRUE(mips.r[6] == 0xF0000000u);
+	EXPECT_TRUE(mips.pc == 0x08804014u);
+	EXPECT_TRUE(mips.downcount == 95);
 
 	dlclose(library);
 	return true;
