@@ -25,11 +25,12 @@
 #include <algorithm>
 #include <cstring>
 #include <utility>
+
+#include "ppsspp_config.h"
+
 #if PPSSPP_PLATFORM(ANDROID)
 #include <sys/stat.h>
 #endif
-
-#include "ppsspp_config.h"
 
 #include "Common/Common.h"
 #include "Common/System/Display.h"
