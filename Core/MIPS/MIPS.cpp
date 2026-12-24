@@ -433,7 +433,7 @@ bool MIPSState::LoadAOTModule(const Path &modulePath, const MIPSComp::AOT::Modul
 	}
 
 	const u32 hookValue = jit->GetBlockShadowHookValue();
-	if (hookValue <= Memory::BLOCK_SHADOW_HOOK_NO_JIT) {
+	if (hookValue <= Memory::BLOCK_SHADOW_HOOK_NO_JIT || hookValue == 0xFFFFFFFFu) {
 		delete module;
 		if (error) *error = "The active CPU dispatcher does not expose a valid native AOT entry hook.";
 		return false;
@@ -445,6 +445,18 @@ bool MIPSState::LoadAOTModule(const Path &modulePath, const MIPSComp::AOT::Modul
 	// Invalidate any JIT blocks before publishing the module. Then mark each AOT entry
 	// with the native dispatcher's compile-hook address so execution reaches JitAt().
 	const MIPSComp::AOT::NativeModuleDescriptorV1 *descriptor = module->Descriptor();
+	for (u32 i = 0; i < descriptor->entryCount; ++i) {
+		const MIPSComp::AOT::NativeFunctionEntryV1 &entry = descriptor->entries[i];
+		const u64 end = static_cast<u64>(entry.guestAddress) + entry.guestSize;
+		for (u64 pc = entry.guestAddress; pc < end; pc += 4) {
+			if (Replacement_IsHooked(static_cast<u32>(pc))) {
+				delete module;
+				if (error) *error = "The selected AOT module overlaps an existing PPSSPP HLE replacement; rebuild the project without that block.";
+				return false;
+			}
+		}
+	}
+
 	for (u32 i = 0; i < descriptor->entryCount; ++i) {
 		const MIPSComp::AOT::NativeFunctionEntryV1 &entry = descriptor->entries[i];
 		InvalidateICacheRangeImmediate(entry.guestAddress, entry.guestSize);

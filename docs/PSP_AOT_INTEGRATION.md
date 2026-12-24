@@ -103,8 +103,11 @@ The developer-menu exporter writes a four-file editable project under `PSP/SYSTE
 - Keep the feature opt-in until correctness and crash recovery are demonstrated.
 
 ### M4 – dynamic code and overlays
-- Track executable memory writes and PSP cache invalidation.
-- Compile/reload overlay modules and invalidate stale function bindings.
+- [x] Unload the active AOT module when a PSP instruction-cache invalidation overlaps one of its native code ranges.
+- [x] Clear AOT block-shadow hooks on unload while preserving installed HLE replacement hooks.
+- [x] Drop AOT modules on save-state loads and CPU-core switches to avoid stale memory/dispatcher bindings.
+- [ ] Track executable memory writes that are not followed by PSP cache invalidation.
+- [ ] Compile/reload overlay modules and invalidate stale function bindings.
 - Add per-game coverage and fallback reports.
 
 ### M5 – editable game projects and optimization
@@ -117,7 +120,7 @@ M0's identity model is present, but its Android build verification is still pend
 now has a Core-side snapshot API and a developer-menu export action that writes editable
 function metadata to `PSP/SYSTEM/DUMP/AOTProjects/<gameID>/functions.generated.cpp`.
 The exporter fingerprints the analyzed loaded function inventory (guest addresses, sizes and instruction bytes), then emits editable native C++ functions for the supported ALU prefix of each analyzed function. The source is compiled into a host shared library with the matching PPSSPP/NDK toolchain. The translator uses PPSSPP's instruction-cycle estimates and explicitly implements signed comparisons and arithmetic shifts with 32-bit bit operations. The supported subset excludes branches, delay slots, memory, VFPU/FPU, syscalls and exceptions; execution returns to the PPSSPP JIT at the first unsupported instruction. Unit coverage and a focused Linux CI workflow exercise the source
-inventory generator and native module descriptor validation. The focused workflow also rebuilds when the MIPSState or JitAt dispatch integration changes.
+inventory generator and native module descriptor validation. The focused workflow also compiles the generated source into a host shared library, loads it through the host dynamic linker, validates its descriptor, and executes a generated block against a real test MIPSState. Native entries are installed in the active JIT block-shadow table so the dispatcher reaches JitAt() at those exact basic-block boundaries. Module unloading restores those block-shadow entries, preserves actual HLE replacement hooks, and invalidates the whole module if a PSP instruction-cache invalidation overlaps any translated range. AOT modules are also dropped on save-state loads and CPU-core switches, because both can change guest code or native dispatcher identity.
 
 The existing PPSSPP IR JIT already provides `IRFrontend::DoJit()` for MIPS-to-IR block
 lowering and `IRNativeBackend::CompileBlock()` for host code emission into runtime

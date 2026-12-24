@@ -352,7 +352,7 @@ public:
 	MIPSComp::JitInterface *jit = nullptr;
 	// What this CPU sees of memory. The main CPU's is Memory::g_mainSpace.
 	const Memory::AddressSpace *space = nullptr;
-	// Owned native module; kept separate from JIT state so CPU core switches can reuse it.
+	// Owned native module, tied to the currently active native JIT dispatcher.
 	MIPSComp::AOT::LoadedNativeModule *aotModule_ = nullptr;
 	// Block-shadow value installed at each AOT entry so the native dispatcher routes it through JitAt().
 	u32 aotBlockShadowHookValue_ = 0;
