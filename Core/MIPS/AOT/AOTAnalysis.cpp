@@ -208,65 +208,65 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			return true;
 		case 16:  // MFHI.
 			if (rs != 0 || rt != 0 || sa != 0) return false;
-			if (rd != 0) out << "\tmips->r[" << rd << "] = mips->hi;\\n";
+			if (rd != 0) out << "\tmips->r[" << rd << "] = mips->hi;\n";
 			return true;
 		case 17:  // MTHI.
 			if (rt != 0 || rd != 0 || sa != 0) return false;
 			emitA();
-			out << "\tmips->hi = a" << index << ";\\n";
+			out << "\tmips->hi = a" << index << ";\n";
 			return true;
 		case 18:  // MFLO.
 			if (rs != 0 || rt != 0 || sa != 0) return false;
-			if (rd != 0) out << "\tmips->r[" << rd << "] = mips->lo;\\n";
+			if (rd != 0) out << "\tmips->r[" << rd << "] = mips->lo;\n";
 			return true;
 		case 19:  // MTLO.
 			if (rt != 0 || rd != 0 || sa != 0) return false;
 			emitA();
-			out << "\tmips->lo = a" << index << ";\\n";
+			out << "\tmips->lo = a" << index << ";\n";
 			return true;
 		case 24:  // MULT (signed 32 x 32 -> HI:LO).
 			if (rd != 0 || sa != 0) return false;
 			emitA(); emitB();
 			out << "\tconst std::uint64_t productBits" << index
 				<< " = static_cast<std::uint64_t>(static_cast<std::int64_t>(static_cast<std::int32_t>(a" << index
-				<< ")) * static_cast<std::int64_t>(static_cast<std::int32_t>(b" << index << ")));\\n";
-			out << "\tmips->lo = static_cast<std::uint32_t>(productBits" << index << ");\\n";
-			out << "\tmips->hi = static_cast<std::uint32_t>(productBits" << index << " >> 32);\\n";
+				<< ")) * static_cast<std::int64_t>(static_cast<std::int32_t>(b" << index << ")));\n";
+			out << "\tmips->lo = static_cast<std::uint32_t>(productBits" << index << ");\n";
+			out << "\tmips->hi = static_cast<std::uint32_t>(productBits" << index << " >> 32);\n";
 			return true;
 		case 25:  // MULTU (unsigned 32 x 32 -> HI:LO).
 			if (rd != 0 || sa != 0) return false;
 			emitA(); emitB();
 			out << "\tconst std::uint64_t productBits" << index << " = static_cast<std::uint64_t>(a" << index
-				<< ") * static_cast<std::uint64_t>(b" << index << ");\\n";
-			out << "\tmips->lo = static_cast<std::uint32_t>(productBits" << index << ");\\n";
-			out << "\tmips->hi = static_cast<std::uint32_t>(productBits" << index << " >> 32);\\n";
+				<< ") * static_cast<std::uint64_t>(b" << index << ");\n";
+			out << "\tmips->lo = static_cast<std::uint32_t>(productBits" << index << ");\n";
+			out << "\tmips->hi = static_cast<std::uint32_t>(productBits" << index << " >> 32);\n";
 			return true;
 		case 26:  // DIV (signed, with PSP zero-divisor and overflow behavior).
 			if (rd != 0 || sa != 0) return false;
 			emitA(); emitB();
-			out << "\tconst std::int32_t dividend" << index << " = static_cast<std::int32_t>(a" << index << ");\\n";
-			out << "\tconst std::int32_t divisor" << index << " = static_cast<std::int32_t>(b" << index << ");\\n";
-			out << "\tif (divisor" << index << " == 0) {\\n";
-			out << "\t\tmips->lo = dividend" << index << " < 0 ? 1u : 0xFFFFFFFFu;\\n";
-			out << "\t\tmips->hi = a" << index << ";\\n";
-			out << "\t} else if (a" << index << " == 0x80000000u && b" << index << " == 0xFFFFFFFFu) {\\n";
-			out << "\t\tmips->lo = 0x80000000u;\\n";
-			out << "\t\tmips->hi = 0;\\n";
-			out << "\t} else {\\n";
-			out << "\t\tmips->lo = static_cast<std::uint32_t>(dividend" << index << " / divisor" << index << ");\\n";
-			out << "\t\tmips->hi = static_cast<std::uint32_t>(dividend" << index << " % divisor" << index << ");\\n";
-			out << "\t}\\n";
+			out << "\tconst std::int32_t dividend" << index << " = static_cast<std::int32_t>(a" << index << ");\n";
+			out << "\tconst std::int32_t divisor" << index << " = static_cast<std::int32_t>(b" << index << ");\n";
+			out << "\tif (divisor" << index << " == 0) {\n";
+			out << "\t\tmips->lo = dividend" << index << " < 0 ? 1u : 0xFFFFFFFFu;\n";
+			out << "\t\tmips->hi = a" << index << ";\n";
+			out << "\t} else if (a" << index << " == 0x80000000u && b" << index << " == 0xFFFFFFFFu) {\n";
+			out << "\t\tmips->lo = 0x80000000u;\n";
+			out << "\t\tmips->hi = 0;\n";
+			out << "\t} else {\n";
+			out << "\t\tmips->lo = static_cast<std::uint32_t>(dividend" << index << " / divisor" << index << ");\n";
+			out << "\t\tmips->hi = static_cast<std::uint32_t>(dividend" << index << " % divisor" << index << ");\n";
+			out << "\t}\n";
 			return true;
 		case 27:  // DIVU (unsigned, with PSP zero-divisor behavior).
 			if (rd != 0 || sa != 0) return false;
 			emitA(); emitB();
-			out << "\tif (b" << index << " != 0) {\\n";
-			out << "\t\tmips->lo = a" << index << " / b" << index << ";\\n";
-			out << "\t\tmips->hi = a" << index << " % b" << index << ";\\n";
-			out << "\t} else {\\n";
-			out << "\t\tmips->lo = a" << index << " <= 0xFFFFu ? 0xFFFFu : 0xFFFFFFFFu;\\n";
-			out << "\t\tmips->hi = a" << index << ";\\n";
-			out << "\t}\\n";
+			out << "\tif (b" << index << " != 0) {\n";
+			out << "\t\tmips->lo = a" << index << " / b" << index << ";\n";
+			out << "\t\tmips->hi = a" << index << " % b" << index << ";\n";
+			out << "\t} else {\n";
+			out << "\t\tmips->lo = a" << index << " <= 0xFFFFu ? 0xFFFFu : 0xFFFFFFFFu;\n";
+			out << "\t\tmips->hi = a" << index << ";\n";
+			out << "\t}\n";
 			return true;
 		case 10:  // MOVZ.
 		case 11:  // MOVN.
