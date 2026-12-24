@@ -234,6 +234,7 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("runtime->writeU8(opaque, address0, b0)") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("runtime->writeU16(opaque, address0, b0)") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("runtime->writeU32(opaque, address0, b0)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("runtime->writeU32(opaque, alignedAddress0, (b0 <<") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("alignedAddress0") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("0x00FFFFFFu >>") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("0xFFFFFF00u <<") != std::string::npos);
