@@ -57,7 +57,7 @@ bool ComputeExecutableHashForRanges(const std::vector<CodeRange> &ranges, std::s
 bool ComputeExecutableHash(const FunctionInventory &inventory, std::string *hash, std::string *error = nullptr);
 bool ComputeExecutableHash(const std::vector<NativeBlockRecord> &blocks, std::string *hash, std::string *error = nullptr);
 
-// Translates only the supported straight-line prefix at each discovered function entry.
+// Translates only the supported straight-line integer prefix at each discovered function entry.
 // Each emitted entry ends before the first unsupported/control-flow instruction.
 bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vector<NativeBlockRecord> *blocks, std::string *error = nullptr);
 
