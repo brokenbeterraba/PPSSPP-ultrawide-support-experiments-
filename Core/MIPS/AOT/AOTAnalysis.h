@@ -30,6 +30,11 @@ struct FunctionInventory {
 
 // A single straight-line Allegrex block. Entries intentionally stop before branches,
 // memory operations, coprocessor instructions, and anything not proven by the translator.
+struct CodeRange {
+	u32 guestAddress = 0;
+	u32 guestSize = 0;
+};
+
 struct NativeBlockRecord {
 	u32 guestAddress = 0;
 	u32 guestSize = 0;
@@ -46,9 +51,11 @@ bool AnalyzeCodeRange(u32 startAddress, u32 size, FunctionInventory *inventory, 
 // file records guest function boundaries and provenance, not host-native instructions.
 std::string GenerateEditableInventorySource(const FunctionInventory &inventory, const ModuleIdentity &identity);
 
-// Fingerprints the loaded instruction bytes for all analyzed functions using canonical PSP
-// little-endian encoding. The digest is used to prevent loading a module for a different build.
+// Fingerprints guest code ranges using canonical PSP little-endian instruction bytes.
+// Module hashes cover exactly the native entries, so they can be revalidated at import time.
+bool ComputeExecutableHashForRanges(const std::vector<CodeRange> &ranges, std::string *hash, std::string *error = nullptr);
 bool ComputeExecutableHash(const FunctionInventory &inventory, std::string *hash, std::string *error = nullptr);
+bool ComputeExecutableHash(const std::vector<NativeBlockRecord> &blocks, std::string *hash, std::string *error = nullptr);
 
 // Translates only the supported straight-line prefix at each discovered function entry.
 // Each emitted entry ends before the first unsupported/control-flow instruction.

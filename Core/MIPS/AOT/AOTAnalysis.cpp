@@ -279,52 +279,51 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 	}
 }
 
-bool ComputeExecutableHash(const FunctionInventory &inventory, std::string *hash, std::string *error) {
+bool ComputeExecutableHashForRanges(const std::vector<CodeRange> &ranges, std::string *hash, std::string *error) {
 	if (!hash) {
 		return SetError(error, "The executable hash output pointer is null.");
 	}
 	hash->clear();
-	if (!Memory::IsActive() || inventory.functions.empty()) {
-		return SetError(error, "Loaded PSP memory and an analyzed function inventory are required to fingerprint the executable.");
+	if (!Memory::IsActive() || ranges.empty()) {
+		return SetError(error, "Loaded PSP memory and at least one code range are required to fingerprint native entries.");
 	}
 
-	std::vector<FunctionRecord> functions = inventory.functions;
-	std::sort(functions.begin(), functions.end(), [](const FunctionRecord &a, const FunctionRecord &b) {
+	std::vector<CodeRange> sorted = ranges;
+	std::sort(sorted.begin(), sorted.end(), [](const CodeRange &a, const CodeRange &b) {
 		return a.guestAddress < b.guestAddress;
 	});
 
 	uint64_t totalBytes = 0;
-	for (const FunctionRecord &function : functions) {
-		if (function.size < 4 || (function.guestAddress & 3) != 0 || (function.size & 3) != 0 ||
-			function.guestAddress > 0xFFFFFFFFu - function.size) {
-			return SetError(error, "An analyzed function has invalid address or size metadata.");
+	for (const CodeRange &range : sorted) {
+		if (range.guestSize < 4 || (range.guestAddress & 3) != 0 || (range.guestSize & 3) != 0 ||
+			range.guestAddress > 0xFFFFFFFFu - range.guestSize) {
+			return SetError(error, "A native code range has invalid address or size metadata.");
 		}
-		totalBytes += function.size;
+		totalBytes += range.guestSize;
 		if (totalBytes > 64u * 1024u * 1024u) {
-			return SetError(error, "The analyzed code inventory is too large to fingerprint safely.");
+			return SetError(error, "The native code ranges are too large to fingerprint safely.");
 		}
 	}
 
 	sha256_context context{};
 	sha256_starts(&context);
-	for (const FunctionRecord &function : functions) {
-		const u32 end = function.guestAddress + function.size;
-		for (u32 address = function.guestAddress; address < end; address += 4) {
+	for (const CodeRange &range : sorted) {
+		const u32 end = range.guestAddress + range.guestSize;
+		for (u32 address = range.guestAddress; address < end; address += 4) {
 			if (!Memory::IsValid4AlignedAddress(address)) {
-				return SetError(error, "An analyzed function contains an unmapped PSP instruction address.");
+				return SetError(error, "A native code range contains an unmapped PSP instruction address.");
 			}
 		}
 
-		// Include address and size to distinguish identical instruction bytes at different guest locations.
 		const u8 metadata[8] = {
-			(u8)function.guestAddress, (u8)(function.guestAddress >> 8),
-			(u8)(function.guestAddress >> 16), (u8)(function.guestAddress >> 24),
-			(u8)function.size, (u8)(function.size >> 8),
-			(u8)(function.size >> 16), (u8)(function.size >> 24),
+			(u8)range.guestAddress, (u8)(range.guestAddress >> 8),
+			(u8)(range.guestAddress >> 16), (u8)(range.guestAddress >> 24),
+			(u8)range.guestSize, (u8)(range.guestSize >> 8),
+			(u8)(range.guestSize >> 16), (u8)(range.guestSize >> 24),
 		};
 		sha256_update(&context, metadata, sizeof(metadata));
 
-		for (u32 address = function.guestAddress; address < end; address += 4) {
+		for (u32 address = range.guestAddress; address < end; address += 4) {
 			const u32 instruction = Memory::ReadUnchecked_Instruction(address).encoding;
 			const u8 bytes[4] = {
 				(u8)instruction, (u8)(instruction >> 8),
@@ -344,6 +343,24 @@ bool ComputeExecutableHash(const FunctionInventory &inventory, std::string *hash
 	*hash = out.str();
 	if (error) error->clear();
 	return true;
+}
+
+bool ComputeExecutableHash(const FunctionInventory &inventory, std::string *hash, std::string *error) {
+	std::vector<CodeRange> ranges;
+	ranges.reserve(inventory.functions.size());
+	for (const FunctionRecord &function : inventory.functions) {
+		ranges.push_back({ function.guestAddress, function.size });
+	}
+	return ComputeExecutableHashForRanges(ranges, hash, error);
+}
+
+bool ComputeExecutableHash(const std::vector<NativeBlockRecord> &blocks, std::string *hash, std::string *error) {
+	std::vector<CodeRange> ranges;
+	ranges.reserve(blocks.size());
+	for (const NativeBlockRecord &block : blocks) {
+		ranges.push_back({ block.guestAddress, block.guestSize });
+	}
+	return ComputeExecutableHashForRanges(ranges, hash, error);
 }
 
 bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vector<NativeBlockRecord> *blocks, std::string *error) {

@@ -14,6 +14,7 @@
 #endif
 
 #include "Core/MIPS/AOT/AOTNativeModule.h"
+#include "Core/MIPS/AOT/AOTAnalysis.h"
 
 namespace MIPSComp::AOT {
 
@@ -28,27 +29,15 @@ static bool SameString(const char *moduleValue, const std::string &expected) {
 	return moduleValue && expected == moduleValue;
 }
 
-bool ValidateNativeModuleDescriptor(const NativeModuleDescriptorV1 *descriptor, const ModuleIdentity &expected, std::string *error) {
-	if (!IsIdentityComplete(expected) || !IsCompatibleWithHost(expected)) {
-		return SetError(error, "The expected module identity is incomplete or incompatible with this host.");
-	}
+static bool ValidateNativeModuleTable(const NativeModuleDescriptorV1 *descriptor, std::string *error) {
 	if (!descriptor) {
 		return SetError(error, "The native module returned a null descriptor.");
 	}
 	if (descriptor->structSize < sizeof(NativeModuleDescriptorV1)) {
 		return SetError(error, "The native module descriptor is smaller than ABI v1 requires.");
 	}
-	if (descriptor->abiVersion != expected.abiVersion || descriptor->abiVersion != ModuleIdentity::CURRENT_ABI_VERSION) {
+	if (descriptor->abiVersion != ModuleIdentity::CURRENT_ABI_VERSION) {
 		return SetError(error, "The native module ABI version does not match PPSSPP.");
-	}
-	if (descriptor->architecture != static_cast<uint32_t>(expected.architecture)) {
-		return SetError(error, "The native module was compiled for a different host architecture.");
-	}
-	if (!SameString(descriptor->gameID, expected.gameID) ||
-		!SameString(descriptor->executableHash, expected.executableHash) ||
-		!SameString(descriptor->translatorVersion, expected.translatorVersion) ||
-		!SameString(descriptor->projectRevision, expected.projectRevision)) {
-		return SetError(error, "The native module identity does not match the currently loaded game project.");
 	}
 	if (descriptor->entryCount == 0 || descriptor->entryCount > MAX_NATIVE_FUNCTION_ENTRIES || !descriptor->entries) {
 		return SetError(error, "The native module has an empty, oversized, or missing function table.");
@@ -66,10 +55,28 @@ bool ValidateNativeModuleDescriptor(const NativeModuleDescriptorV1 *descriptor, 
 		}
 		previousAddress = entry.guestAddress;
 	}
+	return true;
+}
 
-	if (error) {
-		error->clear();
+bool ValidateNativeModuleDescriptor(const NativeModuleDescriptorV1 *descriptor, const ModuleIdentity &expected, std::string *error) {
+	if (!IsIdentityComplete(expected) || !IsCompatibleWithHost(expected)) {
+		return SetError(error, "The expected module identity is incomplete or incompatible with this host.");
 	}
+	if (!ValidateNativeModuleTable(descriptor, error)) {
+		return false;
+	}
+	if (descriptor->abiVersion != expected.abiVersion ||
+		descriptor->architecture != static_cast<uint32_t>(expected.architecture)) {
+		return SetError(error, "The native module ABI version or architecture does not match this host.");
+	}
+	if (!SameString(descriptor->gameID, expected.gameID) ||
+		!SameString(descriptor->executableHash, expected.executableHash) ||
+		!SameString(descriptor->translatorVersion, expected.translatorVersion) ||
+		!SameString(descriptor->projectRevision, expected.projectRevision)) {
+		return SetError(error, "The native module identity does not match the currently loaded game project.");
+	}
+
+	if (error) error->clear();
 	return true;
 }
 
@@ -92,8 +99,9 @@ void LoadedNativeModule::Unload() {
 
 bool LoadedNativeModule::Load(const Path &nativeModulePath, const ModuleIdentity &expected, std::string *error) {
 	Unload();
-	if (!IsIdentityComplete(expected) || !IsCompatibleWithHost(expected)) {
-		return SetError(error, "Refusing to load a native module without a complete identity compatible with this host.");
+	if (expected.abiVersion != ModuleIdentity::CURRENT_ABI_VERSION || !IsCompatibleWithHost(expected) ||
+		expected.gameID.empty() || expected.translatorVersion.empty() || expected.projectRevision.empty()) {
+		return SetError(error, "Refusing to load a native module with incomplete or incompatible game/host identity.");
 	}
 
 	GetNativeModuleDescriptorV1 getDescriptor = nullptr;
@@ -124,7 +132,36 @@ bool LoadedNativeModule::Load(const Path &nativeModulePath, const ModuleIdentity
 	}
 
 	descriptor_ = getDescriptor();
-	if (!ValidateNativeModuleDescriptor(descriptor_, expected, error)) {
+	if (!ValidateNativeModuleTable(descriptor_, error)) {
+		Unload();
+		return false;
+	}
+	if (descriptor_->architecture != static_cast<uint32_t>(expected.architecture) ||
+		!SameString(descriptor_->gameID, expected.gameID) ||
+		!SameString(descriptor_->translatorVersion, expected.translatorVersion) ||
+		!SameString(descriptor_->projectRevision, expected.projectRevision)) {
+		Unload();
+		return SetError(error, "The selected module targets a different game, architecture, translator, or project revision.");
+	}
+
+	std::vector<CodeRange> ranges;
+	ranges.reserve(descriptor_->entryCount);
+	for (uint32_t i = 0; i < descriptor_->entryCount; ++i) {
+		ranges.push_back({ descriptor_->entries[i].guestAddress, descriptor_->entries[i].guestSize });
+	}
+	std::string currentCodeHash;
+	if (!ComputeExecutableHashForRanges(ranges, &currentCodeHash, error)) {
+		Unload();
+		return false;
+	}
+	if (!expected.executableHash.empty() && expected.executableHash != currentCodeHash) {
+		Unload();
+		return SetError(error, "The selected AOT module does not match the code currently loaded in PSP memory.");
+	}
+
+	ModuleIdentity resolvedIdentity = expected;
+	resolvedIdentity.executableHash = currentCodeHash;
+	if (!ValidateNativeModuleDescriptor(descriptor_, resolvedIdentity, error)) {
 		Unload();
 		return false;
 	}
