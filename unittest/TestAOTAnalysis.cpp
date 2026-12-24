@@ -2,6 +2,7 @@
 // This program is free software: you can redistribute it and/or modify it
 // under the terms of the GNU General Public License version 2.0 or later.
 
+#include <cstdio>
 #include <string>
 
 #include "Core/MIPS/AOT/AOTAnalysis.h"
@@ -62,6 +63,16 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("2u,") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->r[2] = a0") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->r[3] = a1") != std::string::npos);
+
+	FILE *generatedModule = std::fopen("aot_generated_module_smoke.cpp", "wb");
+	EXPECT_TRUE(generatedModule != nullptr);
+	if (!generatedModule) {
+		return false;
+	}
+	const size_t written = std::fwrite(nativeSource.data(), 1, nativeSource.size(), generatedModule);
+	const int closeResult = std::fclose(generatedModule);
+	EXPECT_TRUE(written == nativeSource.size());
+	EXPECT_TRUE(closeResult == 0);
 
 	identity.executableHash.clear();
 	EXPECT_FALSE(IsIdentityComplete(identity));

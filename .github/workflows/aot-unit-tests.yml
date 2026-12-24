@@ -50,3 +50,6 @@ jobs:
 
       - name: Run AOT native module descriptor unit test
         run: build/PPSSPPUnitTest AOTNativeModuleDescriptor
+
+      - name: Compile generated native module smoke test
+        run: clang++ -std=c++17 -fPIC -shared -I. -Ibuild aot_generated_module_smoke.cpp -o build/libaot_generated_module_smoke.so
