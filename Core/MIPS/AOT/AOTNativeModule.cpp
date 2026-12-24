@@ -15,8 +15,64 @@
 
 #include "Core/MIPS/AOT/AOTNativeModule.h"
 #include "Core/MIPS/AOT/AOTAnalysis.h"
+#include "Core/MIPS/MIPS.h"
 
 namespace MIPSComp::AOT {
+
+static bool RuntimeReadU8(void *opaque, uint32_t address, uint32_t *value) {
+	MIPSState *mips = static_cast<MIPSState *>(opaque);
+	if (!mips || !mips->space || !value || !mips->space->IsValidAddress(address)) return false;
+	*value = mips->space->ReadUnchecked_U8(address);
+	return true;
+}
+
+static bool RuntimeReadU16(void *opaque, uint32_t address, uint32_t *value) {
+	MIPSState *mips = static_cast<MIPSState *>(opaque);
+	if (!mips || !mips->space || !value || !mips->space->IsValid2AlignedAddress(address)) return false;
+	*value = mips->space->ReadUnchecked_U16(address);
+	return true;
+}
+
+static bool RuntimeReadU32(void *opaque, uint32_t address, uint32_t *value) {
+	MIPSState *mips = static_cast<MIPSState *>(opaque);
+	if (!mips || !mips->space || !value || !mips->space->IsValid4AlignedAddress(address)) return false;
+	*value = mips->space->ReadUnchecked_U32(address);
+	return true;
+}
+
+static bool RuntimeWriteU8(void *opaque, uint32_t address, uint32_t value) {
+	MIPSState *mips = static_cast<MIPSState *>(opaque);
+	if (!mips || !mips->space || !mips->space->IsValidAddress(address)) return false;
+	mips->space->WriteUnchecked_U8(static_cast<u8>(value), address);
+	return true;
+}
+
+static bool RuntimeWriteU16(void *opaque, uint32_t address, uint32_t value) {
+	MIPSState *mips = static_cast<MIPSState *>(opaque);
+	if (!mips || !mips->space || !mips->space->IsValid2AlignedAddress(address)) return false;
+	mips->space->WriteUnchecked_U16(static_cast<u16>(value), address);
+	return true;
+}
+
+static bool RuntimeWriteU32(void *opaque, uint32_t address, uint32_t value) {
+	MIPSState *mips = static_cast<MIPSState *>(opaque);
+	if (!mips || !mips->space || !mips->space->IsValid4AlignedAddress(address)) return false;
+	mips->space->WriteUnchecked_U32(value, address);
+	return true;
+}
+
+const NativeRuntimeAPIv1 *GetNativeRuntimeAPIv1() {
+	static const NativeRuntimeAPIv1 api = {
+		sizeof(NativeRuntimeAPIv1),
+		&RuntimeReadU8,
+		&RuntimeReadU16,
+		&RuntimeReadU32,
+		&RuntimeWriteU8,
+		&RuntimeWriteU16,
+		&RuntimeWriteU32,
+	};
+	return &api;
+}
 
 static bool SetError(std::string *error, const char *message) {
 	if (error) {

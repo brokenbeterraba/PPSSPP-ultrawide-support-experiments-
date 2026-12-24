@@ -78,7 +78,7 @@ namespace MIPSComp {
 			if (const AOT::NativeFunctionEntryV1 *native = mips->FindAOTFunction(mips->pc)) {
 				const u32 originalPC = mips->pc;
 				const int originalDowncount = mips->downcount;
-				const AOT::NativeEntryResult result = native->entry(mips);
+				const AOT::NativeEntryResult result = native->entry(mips, AOT::GetNativeRuntimeAPIv1());
 				mips->r[0] = 0;
 
 				if (result == AOT::NativeEntryResult::CompletedBlock) {

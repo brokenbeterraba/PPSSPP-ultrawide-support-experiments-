@@ -51,7 +51,7 @@ bool TestAOTInventorySource() {
 	inventory.functions.push_back(function);
 
 	const std::string source = GenerateEditableInventorySource(inventory, identity);
-	EXPECT_TRUE(source.find("kAotAbiVersion = 1") != std::string::npos);
+	EXPECT_TRUE(source.find("kAotAbiVersion = 2") != std::string::npos);
 	EXPECT_TRUE(source.find("kGameId[] = \"ULUS12345\"") != std::string::npos);
 	EXPECT_TRUE(source.find("0x8804000u") != std::string::npos);
 	EXPECT_TRUE(source.find("0x123456789ABCDEF0ULL") != std::string::npos);
@@ -210,12 +210,12 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("AotBlock_8805100") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotBlock_8805104") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotBlock_8805108") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("mips->space->ReadUnchecked_U32(address0)") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("mips->space->ReadUnchecked_U8(address0)") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("mips->space->ReadUnchecked_U16(address0)") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("mips->space->WriteUnchecked_U8(static_cast<std::uint8_t>(b0), address0)") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("mips->space->WriteUnchecked_U16(static_cast<std::uint16_t>(b0), address0)") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("mips->space->WriteUnchecked_U32(b0, address0)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("runtime->readU32(opaque, address0, &memoryValue0)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("runtime->readU8(opaque, address0, &memoryValue0)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("runtime->readU16(opaque, address0, &memoryValue0)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("runtime->writeU8(opaque, address0, b0)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("runtime->writeU16(opaque, address0, b0)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("runtime->writeU32(opaque, address0, b0)") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("alignedAddress0") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("0x00FFFFFFu >>") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("0xFFFFFF00u <<") != std::string::npos);
@@ -237,7 +237,7 @@ bool TestAOTInventorySource() {
 }
 
 
-static MIPSComp::AOT::NativeEntryResult TestAOTNativeEntry(void *) {
+static MIPSComp::AOT::NativeEntryResult TestAOTNativeEntry(void *, const MIPSComp::AOT::NativeRuntimeAPIv1 *) {
 	return MIPSComp::AOT::NativeEntryResult::Fallback;
 }
 
@@ -620,7 +620,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 					mips.downcount = 100;
 					mips.r[10] = dataAddress + 1;
 					mips.r[11] = 0x13579BDFu;
-					const NativeEntryResult fallback = misalignedEntry->entry(&mips);
+					const NativeEntryResult fallback = misalignedEntry->entry(&mips, GetNativeRuntimeAPIv1());
 					EXPECT_TRUE(fallback == NativeEntryResult::Fallback);
 					EXPECT_TRUE(mips.pc == memoryFunctionAddresses[0]);
 					EXPECT_TRUE(mips.downcount == 100);
