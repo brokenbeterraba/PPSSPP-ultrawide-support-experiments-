@@ -257,6 +257,7 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("AotBlock_880530C") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("branchTaken0") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->pc = branchPC0 + 4u;") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("runtime->readU32(opaque, branchTarget0, &branchTargetProbe0)") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("runtime->readU32(opaque, address0, &memoryValue0)") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("runtime->readU8(opaque, address0, &memoryValue0)") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("runtime->readU16(opaque, address0, &memoryValue0)") != std::string::npos);

@@ -642,6 +642,8 @@ static bool EmitBranchAndDelaySlot(u32 branchOp, u32 delayOp, size_t index, std:
 	out << "\tconst std::uint32_t branchPC" << index << " = mips->pc;\n";
 	out << "\tconst bool branchTaken" << index << " = " << condition << ";\n";
 	out << "\tconst std::uint32_t branchTarget" << index << " = " << target << ";\n";
+	out << "\tstd::uint32_t branchTargetProbe" << index << " = 0;\n";
+	out << "\tif (branchTaken" << index << " && !runtime->readU32(opaque, branchTarget" << index << ", &branchTargetProbe" << index << ")) return NativeEntryResult::Fallback;\n";
 	if (linkToRA) {
 		out << "\tmips->r[31] = branchPC" << index << " + 8u;\n";
 	}
