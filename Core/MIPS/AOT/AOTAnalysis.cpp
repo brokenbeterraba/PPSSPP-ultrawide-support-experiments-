@@ -385,10 +385,8 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 				break;
 			}
 			block.instructions.push_back(opcode);
-			}
-			block.instructions.push_back(opcode);
+			block.downcountAmount += instructionCycles;
 		}
-
 		if (!block.instructions.empty()) {
 			block.guestSize = (u32)block.instructions.size() * 4;
 			blocks->push_back(std::move(block));
