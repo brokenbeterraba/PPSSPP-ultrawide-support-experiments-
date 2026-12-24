@@ -210,6 +210,7 @@ public:
 	// Native AOT modules are loaded/unloaded on the emulation CPU thread only.
 	bool LoadAOTModule(const Path &modulePath, const MIPSComp::AOT::ModuleIdentity &identity, std::string *error = nullptr);
 	void UnloadAOTModule();
+	void InvalidateAOTModuleRange(u32 address, u32 length);
 	const MIPSComp::AOT::NativeFunctionEntryV1 *FindAOTFunction(u32 guestAddress) const;
 	// UI requests are queued thread-safely and processed at the next CPU dispatcher entry.
 	bool RequestAOTModuleLoad(const Path &modulePath, const MIPSComp::AOT::ModuleIdentity &identity, std::string *error = nullptr);

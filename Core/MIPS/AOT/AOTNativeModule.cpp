@@ -58,6 +58,25 @@ static bool ValidateNativeModuleTable(const NativeModuleDescriptorV1 *descriptor
 	return true;
 }
 
+bool NativeModuleOverlapsCodeRange(const NativeModuleDescriptorV1 *descriptor, uint32_t address, uint32_t size) {
+	if (!descriptor || !descriptor->entries || descriptor->entryCount == 0 ||
+		descriptor->entryCount > MAX_NATIVE_FUNCTION_ENTRIES || size == 0) {
+		return false;
+	}
+
+	const uint64_t rangeStart = address;
+	const uint64_t rangeEnd = rangeStart + static_cast<uint64_t>(size);
+	for (uint32_t i = 0; i < descriptor->entryCount; ++i) {
+		const NativeFunctionEntryV1 &entry = descriptor->entries[i];
+		const uint64_t entryStart = entry.guestAddress;
+		const uint64_t entryEnd = entryStart + static_cast<uint64_t>(entry.guestSize);
+		if (rangeStart < entryEnd && entryStart < rangeEnd) {
+			return true;
+		}
+	}
+	return false;
+}
+
 bool ValidateNativeModuleDescriptor(const NativeModuleDescriptorV1 *descriptor, const ModuleIdentity &expected, std::string *error) {
 	if (!IsIdentityComplete(expected) || !IsCompatibleWithHost(expected)) {
 		return SetError(error, "The expected module identity is incomplete or incompatible with this host.");

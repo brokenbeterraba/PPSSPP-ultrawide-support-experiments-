@@ -48,6 +48,8 @@ constexpr uint32_t MAX_NATIVE_FUNCTION_ENTRIES = 65536;
 
 // Validates the module manifest without loading executable code.
 bool ValidateNativeModuleDescriptor(const NativeModuleDescriptorV1 *descriptor, const ModuleIdentity &expected, std::string *error = nullptr);
+// Returns whether a guest code invalidation intersects any translated entry in the module.
+bool NativeModuleOverlapsCodeRange(const NativeModuleDescriptorV1 *descriptor, uint32_t address, uint32_t size);
 
 class LoadedNativeModule {
 public:

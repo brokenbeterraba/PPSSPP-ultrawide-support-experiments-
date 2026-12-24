@@ -433,15 +433,15 @@ bool MIPSState::LoadAOTModule(const Path &modulePath, const MIPSComp::AOT::Modul
 
 	// Replace an older module only after the new one has passed ABI and identity validation.
 	UnloadAOTModule();
-	aotModule_ = module;
 
-	const MIPSComp::AOT::NativeModuleDescriptorV1 *descriptor = aotModule_->Descriptor();
+	// Invalidate existing JIT blocks before publishing the new module. Otherwise the
+	// invalidation hook would see the just-installed entries and unload the module itself.
+	const MIPSComp::AOT::NativeModuleDescriptorV1 *descriptor = module->Descriptor();
 	for (u32 i = 0; i < descriptor->entryCount; ++i) {
 		const MIPSComp::AOT::NativeFunctionEntryV1 &entry = descriptor->entries[i];
-		// Remove any JIT translations for code now owned by the AOT module. JitAt() will
-		// route those PCs to the native entry before considering the ordinary JIT compiler.
 		InvalidateICacheRangeImmediate(entry.guestAddress, entry.guestSize);
 	}
+	aotModule_ = module;
 
 	if (error) error->clear();
 	return true;
@@ -489,7 +489,11 @@ void MIPSState::UnloadAOTModule() {
 	if (!aotModule_) {
 		return;
 	}
-	const MIPSComp::AOT::NativeModuleDescriptorV1 *descriptor = aotModule_->Descriptor();
+	// Clear ownership before invalidating translated ranges; invalidation must not recurse
+	// into this module while it is being unloaded.
+	MIPSComp::AOT::LoadedNativeModule *module = aotModule_;
+	aotModule_ = nullptr;
+	const MIPSComp::AOT::NativeModuleDescriptorV1 *descriptor = module->Descriptor();
 	if (descriptor) {
 		for (u32 i = 0; i < descriptor->entryCount; ++i) {
 			const MIPSComp::AOT::NativeFunctionEntryV1 &entry = descriptor->entries[i];
@@ -497,8 +501,15 @@ void MIPSState::UnloadAOTModule() {
 			InvalidateICacheRangeImmediate(entry.guestAddress, entry.guestSize);
 		}
 	}
-	delete aotModule_;
-	aotModule_ = nullptr;
+	delete module;
+}
+
+void MIPSState::InvalidateAOTModuleRange(u32 address, u32 length) {
+	if (!aotModule_ || !MIPSComp::AOT::NativeModuleOverlapsCodeRange(aotModule_->Descriptor(), address, length)) {
+		return;
+	}
+	INFO_LOG(Log::CPU, "Unloading AOT module because PSP code at %08x (+%x) was invalidated", address, length);
+	UnloadAOTModule();
 }
 
 const MIPSComp::AOT::NativeFunctionEntryV1 *MIPSState::FindAOTFunction(u32 guestAddress) const {
@@ -557,6 +568,9 @@ void MIPSState::DoState(PointerWrap &p) {
 		return;
 
 	if (p.mode == p.MODE_READ) {
+		// Save-state loading can replace PSP code even when some JIT blocks are retained.
+		// Revalidate AOT artifacts only after an explicit user reload.
+		UnloadAOTModule();
 		if (jit && !keepJitBlocks_.empty()) {
 			// Blocks in code the load didn't change can stay. Queued invalidations stay too.
 			InitRegisters();
@@ -662,6 +676,8 @@ static MIPSState *MediaEngineToNotify(const MIPSState *mips) {
 }
 
 void MIPSState::InvalidateICacheRangeImmediate(u32 address, u32 length) {
+	// A translated host block is valid only while its original PSP instructions are unchanged.
+	InvalidateAOTModuleRange(address, length);
 	if (MIPSState *me = MediaEngineToNotify(this)) {
 		me->InvalidateICacheRangeDeferred(address, length);
 	}
@@ -683,10 +699,14 @@ void MIPSState::ProcessPendingInvalidates() {
 	while (invalidateAll_ || !pendingInvalidates_.empty()) {
 		const bool all = invalidateAll_;
 		invalidateAll_ = false;
+		if (all) {
+			UnloadAOTModule();
+		}
 		std::vector<PendingCacheOperation> pending;
 		pending.swap(pendingInvalidates_);
 		bool checkChanged = false;
 		for (const auto &p : pending) {
+			InvalidateAOTModuleRange(p.addr, p.size);
 			if (!IsMediaEngine())
 				RemoveModifiedReplacementsInRange(p.addr, p.size);
 			if (jit && !all) {
