@@ -206,7 +206,16 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			emitA(); emitB();
 			emitResult(rd, "AotArithmeticShiftRight(b" + std::to_string(index) + ", a" + std::to_string(index) + ")");
 			return true;
-		case 16:  // MFHI.
+				case 22:  // CLZ.
+		case 23:  // CLO.
+			if (rt != 0 || sa != 0) return false;
+			if (rd != 0) {
+				emitA();
+				out << "\tmips->r[" << rd << "] = AotCountLeadingZeros("
+					<< (funct == 23 ? "~" : "") << "a" << index << ");\n";
+			}
+			return true;
+case 16:  // MFHI.
 			if (rs != 0 || rt != 0 || sa != 0) return false;
 			if (rd != 0) out << "\tmips->r[" << rd << "] = mips->hi;\n";
 			return true;
@@ -303,6 +312,8 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 		case 39:  // NOR.
 		case 42:  // SLT.
 		case 43:  // SLTU.
+		case 44:  // MAX.
+		case 45:  // MIN.
 			if (sa != 0 || rd == 0) return sa == 0;
 			emitA(); emitB();
 			switch (funct) {
@@ -314,6 +325,8 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			case 39: emitResult(rd, "~(a" + std::to_string(index) + " | b" + std::to_string(index) + ")"); break;
 			case 42: emitResult(rd, "((a" + std::to_string(index) + " ^ 0x80000000u) < (b" + std::to_string(index) + " ^ 0x80000000u)) ? 1u : 0u"); break;
 			case 43: emitResult(rd, "(a" + std::to_string(index) + " < b" + std::to_string(index) + ") ? 1u : 0u"); break;
+			case 44: emitResult(rd, "((a" + std::to_string(index) + " ^ 0x80000000u) > (b" + std::to_string(index) + " ^ 0x80000000u)) ? a" + std::to_string(index) + " : b" + std::to_string(index)); break;
+			case 45: emitResult(rd, "((a" + std::to_string(index) + " ^ 0x80000000u) < (b" + std::to_string(index) + " ^ 0x80000000u)) ? a" + std::to_string(index) + " : b" + std::to_string(index)); break;
 			}
 			return true;
 		default:
@@ -540,6 +553,11 @@ std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockReco
 	out << "\tstd::uint32_t result = value >> shift;" << '\n';
 	out << "\tif (value & 0x80000000u) result |= 0xFFFFFFFFu << (32u - shift);" << '\n';
 	out << "\treturn result;" << '\n';
+	out << "}" << '\n' << '\n';
+	out << "static inline std::uint32_t AotCountLeadingZeros(std::uint32_t value) {" << '\n';
+	out << "\tstd::uint32_t count = 0;" << '\n';
+	out << "\tfor (std::uint32_t bit = 0x80000000u; bit != 0 && (value & bit) == 0; bit >>= 1) ++count;" << '\n';
+	out << "\treturn count;" << '\n';
 	out << "}" << '\n' << '\n';
 
 	for (const NativeBlockRecord &block : blocks) {

@@ -73,6 +73,7 @@ bool TestAOTInventorySource() {
 		0x01000011u, 0x01200013u, 0x0000F010u, 0x0000F812u,  // MTHI, MTLO, MFHI, MFLO.
 		0x0352001Bu, 0x00003812u, 0x00009810u,  // DIVU by zero, MFLO, MFHI.
 		0x0109001Cu, 0x01CF001Du, 0x02D7002Eu, 0x035B002Fu,  // MADD, MADDU, MSUB, MSUBU.
+		0x02400816u, 0x02E0B017u, 0x0109902Cu, 0x0109B82Du,  // CLZ, CLO, MAX, MIN.
 	};
 	block.guestSize = static_cast<u32>(block.instructions.size() * 4);
 	EXPECT_FALSE(Memory::IsActive());
@@ -135,6 +136,9 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("accumulatorBits30") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("productBits31") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("resultBits33") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("AotCountLeadingZeros(a34)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("AotCountLeadingZeros(~a35)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("a36 ^ 0x80000000u") != std::string::npos);
 
 	FILE *generatedModule = std::fopen("aot_generated_module_smoke.cpp", "wb");
 	EXPECT_TRUE(generatedModule != nullptr);
@@ -265,6 +269,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 		0x01000011u, 0x01200013u, 0x0000F010u, 0x0000F812u,
 		0x0352001Bu, 0x00003812u, 0x00009810u,
 		0x0109001Cu, 0x01CF001Du, 0x02D7002Eu, 0x035B002Fu,
+		0x02400816u, 0x02E0B017u, 0x0109902Cu, 0x0109B82Du,
 	};
 	int totalCycles = 0;
 	for (u32 i = 0; i < ARRAY_SIZE(code); ++i) {
@@ -354,6 +359,10 @@ bool TestAOTGeneratedNativeModuleExecution() {
 					if (i >= 5)
 						MIPSInt::Int_MulDivType(&interpreted, MIPSOpcode(code[i]));
 				}
+				MIPSInt::Int_RType2(&interpreted, MIPSOpcode(code[34]));
+				MIPSInt::Int_RType2(&interpreted, MIPSOpcode(code[35]));
+				MIPSInt::Int_RType3(&interpreted, MIPSOpcode(code[36]));
+				MIPSInt::Int_RType3(&interpreted, MIPSOpcode(code[37]));
 
 				EXPECT_TRUE(mips.r[0] == 0);
 				for (int i = 0; i < 32; ++i) {
@@ -384,6 +393,10 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.r[31] == 3u);
 				EXPECT_TRUE(mips.r[7] == 0xFFFFFFFFu);
 				EXPECT_TRUE(mips.r[19] == 0x80000000u);
+				EXPECT_TRUE(mips.r[1] == 32u);
+				EXPECT_TRUE(mips.r[22] == 32u);
+				EXPECT_TRUE(mips.r[18] == 3u);
+				EXPECT_TRUE(mips.r[23] == 0xFFFFFFF9u);
 				EXPECT_TRUE(mips.pc == interpreted.pc);
 				EXPECT_TRUE(mips.pc == codeAddress + sizeof(code));
 				EXPECT_TRUE(mips.downcount == interpreted.downcount);
