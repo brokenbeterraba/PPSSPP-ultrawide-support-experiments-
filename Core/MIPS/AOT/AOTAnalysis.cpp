@@ -182,7 +182,7 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			if (rs != 0) return false;
 			if (rd == 0) return true;
 			emitB();
-			emitResult(rd, "static_cast<std::uint32_t>(static_cast<std::int32_t>(b" + std::to_string(index) + ") >> " + std::to_string(sa) + ")");
+			emitResult(rd, "((b" + std::to_string(index) + " >> " + std::to_string(sa) + "u) | ((b" + std::to_string(index) + " & 0x80000000u) ? (0xFFFFFFFFu << (32u - " + std::to_string(sa) + "u)) : 0u))");
 			return true;
 		case 4:  // SLLV.
 			if (sa != 0) return false;
@@ -200,7 +200,7 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			if (sa != 0) return false;
 			if (rd == 0) return true;
 			emitA(); emitB();
-			emitResult(rd, "static_cast<std::uint32_t>(static_cast<std::int32_t>(b" + std::to_string(index) + ") >> (a" + std::to_string(index) + " & 31u))");
+			emitResult(rd, "((a" + std::to_string(index) + " & 31u) == 0 ? b" + std::to_string(index) + " : ((b" + std::to_string(index) + " >> (a" + std::to_string(index) + " & 31u)) | ((b" + std::to_string(index) + " & 0x80000000u) ? (0xFFFFFFFFu << (32u - (a" + std::to_string(index) + " & 31u))) : 0u)))");
 			return true;
 		case 10:  // MOVZ.
 		case 11:  // MOVN.
@@ -225,7 +225,7 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			case 37: emitResult(rd, "a" + std::to_string(index) + " | b" + std::to_string(index)); break;
 			case 38: emitResult(rd, "a" + std::to_string(index) + " ^ b" + std::to_string(index)); break;
 			case 39: emitResult(rd, "~(a" + std::to_string(index) + " | b" + std::to_string(index) + ")"); break;
-			case 42: emitResult(rd, "(static_cast<std::int32_t>(a" + std::to_string(index) + ") < static_cast<std::int32_t>(b" + std::to_string(index) + ")) ? 1u : 0u"); break;
+			case 42: emitResult(rd, "((a" + std::to_string(index) + " ^ 0x80000000u) < (b" + std::to_string(index) + " ^ 0x80000000u)) ? 1u : 0u"); break;
 			case 43: emitResult(rd, "(a" + std::to_string(index) + " < b" + std::to_string(index) + ") ? 1u : 0u"); break;
 			}
 			return true;
@@ -246,9 +246,9 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 	case 10:  // SLTI.
 		if (rt == 0) return true;
 		emitA();
-		out << "\tmips->r[" << rt << "] = (static_cast<std::int32_t>(a" << index
-			<< ") < static_cast<std::int32_t>(static_cast<std::int16_t>(0x"
-			<< std::hex << std::uppercase << imm << std::dec << "u))) ? 1u : 0u;\n";
+		out << "\tconst std::uint32_t imm" << index << " = static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(0x"
+			<< std::hex << std::uppercase << imm << std::dec << "u)));\\n";
+		out << "\tmips->r[" << rt << "] = ((a" << index << " ^ 0x80000000u) < (imm" << index << " ^ 0x80000000u)) ? 1u : 0u;\\n";
 		return true;
 	case 11:  // SLTIU (the immediate is sign-extended before the unsigned compare).
 		if (rt == 0) return true;

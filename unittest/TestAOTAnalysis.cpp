@@ -63,6 +63,8 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("2u,") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->r[2] = a0") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->r[3] = a1") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("0x80000000u") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("imm0") != std::string::npos);
 
 	FILE *generatedModule = std::fopen("aot_generated_module_smoke.cpp", "wb");
 	EXPECT_TRUE(generatedModule != nullptr);
