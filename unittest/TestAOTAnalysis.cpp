@@ -2,8 +2,15 @@
 // This program is free software: you can redistribute it and/or modify it
 // under the terms of the GNU General Public License version 2.0 or later.
 
+#include "ppsspp_config.h"
+
 #include <cstdio>
 #include <string>
+#if PPSSPP_PLATFORM(LINUX) || PPSSPP_PLATFORM(ANDROID) || PPSSPP_PLATFORM(MAC)
+#include <dlfcn.h>
+#endif
+
+#include "Core/MIPS/MIPS.h"
 
 #include "Core/MIPS/AOT/AOTAnalysis.h"
 #include <vector>
@@ -53,6 +60,7 @@ bool TestAOTInventorySource() {
 	block.downcountAmount = 4;
 	block.instructions = { 0x24020001u, 0x24430002u, 0x2864FFFFu, 0x00052903u };  // ADDIU, ADDIU, SLTI, SRA.
 	nativeBlocks.push_back(block);
+	identity.architecture = GetHostArchitecture();
 	identity.executableHash = "0123456789abcdef";
 	const std::string nativeSource = GenerateEditableNativeModuleSource(nativeBlocks, identity);
 	EXPECT_TRUE(!nativeSource.empty());
@@ -139,4 +147,57 @@ bool TestAOTNativeModuleDescriptor() {
 	descriptor.entryCount = 1;
 	EXPECT_FALSE(ValidateNativeModuleDescriptor(&descriptor, expected, &error));
 	return true;
+}
+
+bool TestAOTGeneratedNativeModuleExecution() {
+#if PPSSPP_PLATFORM(LINUX) || PPSSPP_PLATFORM(ANDROID) || PPSSPP_PLATFORM(MAC)
+	void *library = dlopen("./build/libaot_generated_module_smoke.so", RTLD_NOW | RTLD_LOCAL);
+	EXPECT_TRUE(library != nullptr);
+	if (!library) return false;
+
+	auto getDescriptor = reinterpret_cast<MIPSComp::AOT::GetNativeModuleDescriptorV1>(
+		dlsym(library, MIPSComp::AOT::NATIVE_MODULE_DESCRIPTOR_SYMBOL));
+	EXPECT_TRUE(getDescriptor != nullptr);
+	if (!getDescriptor) {
+		dlclose(library);
+		return false;
+	}
+
+	using namespace MIPSComp::AOT;
+	const NativeModuleDescriptorV1 *descriptor = getDescriptor();
+	ModuleIdentity expected;
+	expected.architecture = GetHostArchitecture();
+	expected.gameID = "ULUS12345";
+	expected.executableHash = "0123456789abcdef";
+	expected.translatorVersion = "test-translator";
+	expected.projectRevision = "test-revision";
+	std::string error;
+	EXPECT_TRUE(ValidateNativeModuleDescriptor(descriptor, expected, &error));
+	if (!descriptor || descriptor->entryCount != 1) {
+		dlclose(library);
+		return false;
+	}
+
+	MIPSState mips;
+	mips.InitRegisters();
+	mips.pc = 0x08804000u;
+	mips.downcount = 100;
+	mips.inDelaySlot = false;
+	mips.r[5] = 0x80000000u;
+	const NativeEntryResult result = descriptor->entries[0].entry(&mips);
+
+	EXPECT_TRUE(result == NativeEntryResult::CompletedBlock);
+	EXPECT_TRUE(mips.r[0] == 0);
+	EXPECT_TRUE(mips.r[2] == 1u);
+	EXPECT_TRUE(mips.r[3] == 3u);
+	EXPECT_TRUE(mips.r[4] == 0u);
+	EXPECT_TRUE(mips.r[5] == 0xF8000000u);
+	EXPECT_TRUE(mips.pc == 0x08804010u);
+	EXPECT_TRUE(mips.downcount == 96);
+
+	dlclose(library);
+	return true;
+#else
+	return true;
+#endif
 }

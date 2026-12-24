@@ -53,3 +53,6 @@ jobs:
 
       - name: Compile generated native module smoke test
         run: clang++ -std=c++17 -fPIC -shared -I. -Ibuild aot_generated_module_smoke.cpp -o build/libaot_generated_module_smoke.so
+
+      - name: Load and execute generated native module
+        run: build/PPSSPPUnitTest AOTGeneratedNativeModuleExecution

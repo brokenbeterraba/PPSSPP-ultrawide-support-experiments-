@@ -185,7 +185,7 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			if (sa == 0) {
 				emitResult(rd, "b" + std::to_string(index));
 			} else {
-				emitResult(rd, "(b" + std::to_string(index) + " >> " + std::to_string(sa) + "u) | ((b" + std::to_string(index) + " & 0x80000000u) ? (0xFFFFFFFFu << (32u - " + std::to_string(sa) + "u)) : 0u))");
+				emitResult(rd, "AotArithmeticShiftRight(b" + std::to_string(index) + ", " + std::to_string(sa) + "u)");
 			}
 			return true;
 		case 4:  // SLLV.
@@ -204,7 +204,7 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			if (sa != 0) return false;
 			if (rd == 0) return true;
 			emitA(); emitB();
-			emitResult(rd, "((a" + std::to_string(index) + " & 31u) == 0 ? b" + std::to_string(index) + " : ((b" + std::to_string(index) + " >> (a" + std::to_string(index) + " & 31u)) | ((b" + std::to_string(index) + " & 0x80000000u) ? (0xFFFFFFFFu << (32u - (a" + std::to_string(index) + " & 31u))) : 0u)))");
+			emitResult(rd, "AotArithmeticShiftRight(b" + std::to_string(index) + ", a" + std::to_string(index) + ")");
 			return true;
 		case 10:  // MOVZ.
 		case 11:  // MOVN.
@@ -451,6 +451,13 @@ std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockReco
 	out << "#include \"Core/MIPS/MIPS.h\"" << '\n';
 	out << "#include \"Core/MIPS/AOT/AOTNativeModule.h\"" << '\n' << '\n';
 	out << "using namespace MIPSComp::AOT;" << '\n' << '\n';
+	out << "static inline std::uint32_t AotArithmeticShiftRight(std::uint32_t value, std::uint32_t shift) {" << '\n';
+	out << "\tshift &= 31u;" << '\n';
+	out << "\tif (shift == 0) return value;" << '\n';
+	out << "\tstd::uint32_t result = value >> shift;" << '\n';
+	out << "\tif (value & 0x80000000u) result |= 0xFFFFFFFFu << (32u - shift);" << '\n';
+	out << "\treturn result;" << '\n';
+	out << "}" << '\n' << '\n';
 
 	for (const NativeBlockRecord &block : blocks) {
 		if (block.instructions.empty() || block.downcountAmount <= 0 || block.guestSize != block.instructions.size() * 4 ||
