@@ -35,8 +35,8 @@ struct ModuleIdentity {
 HostArchitecture GetHostArchitecture();
 const char *HostArchitectureName(HostArchitecture architecture);
 
-// Conservative identity check. Hash calculation and native binary validation are
-// deliberately performed by the future artifact loader, not by this metadata type.
+// Identity completeness requires the executable hash. Host compatibility permits an
+// import request without the hash because the loader derives and verifies it from live PSP code.
 bool IsIdentityComplete(const ModuleIdentity &identity);
 bool IsCompatibleWithHost(const ModuleIdentity &identity);
 

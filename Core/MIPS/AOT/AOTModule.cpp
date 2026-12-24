@@ -44,7 +44,14 @@ bool IsIdentityComplete(const ModuleIdentity &identity) {
 }
 
 bool IsCompatibleWithHost(const ModuleIdentity &identity) {
-	return IsIdentityComplete(identity) && identity.architecture == GetHostArchitecture();
+	// Import requests may omit the executable hash: the loader derives it from the module's
+	// declared guest ranges and compares that live-memory fingerprint with the module descriptor.
+	return identity.abiVersion == ModuleIdentity::CURRENT_ABI_VERSION &&
+		identity.architecture != HostArchitecture::Unknown &&
+		identity.architecture == GetHostArchitecture() &&
+		!identity.gameID.empty() &&
+		!identity.translatorVersion.empty() &&
+		!identity.projectRevision.empty();
 }
 
 }  // namespace MIPSComp::AOT

@@ -139,6 +139,10 @@ bool TestAOTNativeModuleDescriptor() {
 	descriptor.entryCount = sizeof(entries) / sizeof(entries[0]);
 
 	std::string error;
+	ModuleIdentity importRequest = expected;
+	importRequest.executableHash.clear();
+	EXPECT_FALSE(IsIdentityComplete(importRequest));
+	EXPECT_TRUE(IsCompatibleWithHost(importRequest));
 	EXPECT_TRUE(NativeModuleOverlapsCodeRange(&descriptor, 0x08804008, 4));
 	EXPECT_TRUE(NativeModuleOverlapsCodeRange(&descriptor, 0x08804110, 4));
 	EXPECT_FALSE(NativeModuleOverlapsCodeRange(&descriptor, 0x08804010, 0xF0));
