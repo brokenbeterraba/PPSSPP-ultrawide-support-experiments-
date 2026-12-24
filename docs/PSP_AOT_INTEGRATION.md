@@ -66,9 +66,9 @@ artifact identity.
 ## Development milestones
 
 ### M0 – integrated foundation
-- Add AOT module identity and host-architecture model to PPSSPP Core.
-- Document the in-process integration contract.
-- Build the Android PPSSPP application from the AOT branch.
+- [x] Add AOT module identity and host-architecture model to PPSSPP Core.
+- [x] Document the in-process integration contract.
+- [ ] Complete and verify the Android PPSSPP build from the AOT branch.
 
 ### M1 – analysis/export prototype (in progress)
 - [x] Expose a stable copy of PPSSPP's analyzed function records for an address range.
@@ -76,14 +76,17 @@ artifact identity.
 - [x] Generate an editable C++ inventory source with guest addresses, sizes, PPSSPP function hashes, VFPU flags, and provenance metadata.
 - [x] Add a developer-menu action to save the current function inventory under `PSP/SYSTEM/DUMP/AOTProjects/` and offer a shareable copy.
 - [ ] Export ELF executable segments, relocations, imports/exports, and resource references as a complete project.
+- [x] Add deterministic unit coverage for generated inventory identity, records, and escaped names.
 - [ ] Add deterministic tests for function boundaries, delay slots, and symbol mapping.
 
 The developer-menu exporter writes an editable `functions.generated.cpp` snapshot for functions already discovered by PPSSPP. A unit test covers project identity metadata, emitted guest-function records, and escaped function names. The executable hash remains empty until the exact loaded ELF/PRX can be fingerprinted; consequently the generated identity is deliberately incomplete and cannot authorize native-module loading. It does not emit translated function bodies or executable ARM64/x86-64 code.
 
 ### M2 – first executable subset
-- Translate a deliberately small, testable Allegrex subset into native C++/machine code.
-- Compare results against the interpreter for register, memory, PC, and exception state.
-- Do not dispatch unsupported instructions to generated code.
+- Reuse `MIPSComp::IRFrontend::DoJit()` as the existing MIPS-to-IR lowering stage, then introduce a function/block-level AOT layer above its basic-block IR.
+- Reuse `IRNativeBackend::CompileBlock()` only after separating its current JIT dispatcher/state dependencies from the reusable native-code emission path.
+- Emit self-contained native entries with explicit relocation/import metadata and a stable `MIPSState`/runtime ABI; do not persist raw JIT code pointers.
+- Translate a deliberately small, testable Allegrex subset first; reject or fallback for unsupported operations.
+- Compare results against the interpreter for registers, memory, PC, delay slots, and exception state.
 
 ### M3 – PPSSPP in-process loader
 - Load a validated host-native module into the existing PPSSPP process.
@@ -101,7 +104,17 @@ The developer-menu exporter writes an editable `functions.generated.cpp` snapsho
 
 ## Current implementation status
 
-This branch starts M0 only. The initial C++ model describes module identity and host
-architecture; it does not yet translate PSP instructions, load native modules, or change
-the CPU dispatch path. Those capabilities must be implemented and tested in later
-milestones before AOT execution can be considered functional.
+M0's identity model is present, but its Android build verification is still pending. M1
+now has a Core-side snapshot API and a developer-menu export action that writes editable
+function metadata to `PSP/SYSTEM/DUMP/AOTProjects/<gameID>/functions.generated.cpp`.
+The exported identity intentionally has no executable hash, so it is not loadable as a
+native module. Unit coverage and a focused Linux CI workflow exercise the source
+inventory generator.
+
+The existing PPSSPP IR JIT already provides `IRFrontend::DoJit()` for MIPS-to-IR block
+lowering and `IRNativeBackend::CompileBlock()` for host code emission into runtime
+executable memory. The AOT subsystem has not connected to those paths yet. In
+particular, no translated native game function is currently emitted, saved as a
+relocatable module, loaded into PPSSPP, or dispatched for execution. AOT execution must
+not be considered functional until M2 and M3 have implementation and interpreter-
+equivalence tests.

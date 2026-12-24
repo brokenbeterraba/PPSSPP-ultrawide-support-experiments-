@@ -1,0 +1,46 @@
+name: PSP AOT inventory tests
+
+on:
+  push:
+    branches:
+      - feature/psp-aot-recompiler
+    paths:
+      - 'Core/MIPS/AOT/**'
+      - 'Core/MIPS/MIPSAnalyst.*'
+      - 'UI/DevScreens.cpp'
+      - 'unittest/UnitTest.cpp'
+      - 'unittest/TestAOTAnalysis.cpp'
+      - 'CMakeLists.txt'
+      - '.github/workflows/aot-unit-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  aot-inventory:
+    name: Build and test AOT inventory
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - name: Check out required submodules
+        shell: bash
+        run: .github/checkout-submodules.sh
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update -y -qq
+          sudo apt-get install -y libsdl3-dev libgl1-mesa-dev libglu1-mesa-dev libsdl3-ttf-dev libfontconfig1-dev libfribidi-dev libcurl4-openssl-dev
+
+      - name: Build headless PPSSPP and unit tests
+        env:
+          CC: clang
+          CXX: clang++
+        run: ./b.sh --headless --unittest
+
+      - name: Run AOT inventory unit test
+        run: build/PPSSPPUnitTest AOTInventorySource
