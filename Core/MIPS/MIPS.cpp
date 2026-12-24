@@ -473,10 +473,12 @@ bool MIPSState::LoadAOTModule(const Path &modulePath, const MIPSComp::AOT::Modul
 }
 
 bool MIPSState::RequestAOTModuleLoad(const Path &modulePath, const MIPSComp::AOT::ModuleIdentity &identity, std::string *error) {
-	if (IsMediaEngine() || modulePath.empty() || identity.abiVersion != MIPSComp::AOT::ModuleIdentity::CURRENT_ABI_VERSION ||
+	if (IsMediaEngine() || !jit || jit->GetBlockShadowHookValue() <= Memory::BLOCK_SHADOW_HOOK_NO_JIT ||
+		jit->GetBlockShadowHookValue() == 0xFFFFFFFFu || modulePath.empty() ||
+		identity.abiVersion != MIPSComp::AOT::ModuleIdentity::CURRENT_ABI_VERSION ||
 		!MIPSComp::AOT::IsCompatibleWithHost(identity) || identity.gameID.empty() ||
 		identity.translatorVersion.empty() || identity.projectRevision.empty()) {
-		if (error) *error = "The AOT module request has an invalid path or incompatible game/host identity.";
+		if (error) *error = "AOT modules require the main PSP CPU, a supported native JIT dispatcher, a valid module path, and a matching host identity.";
 		return false;
 	}
 	std::lock_guard<std::mutex> guard(g_aotLoadRequestMutex);

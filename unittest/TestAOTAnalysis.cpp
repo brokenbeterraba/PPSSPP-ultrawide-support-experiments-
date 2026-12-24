@@ -95,6 +95,22 @@ static MIPSComp::AOT::NativeEntryResult TestAOTNativeEntry(void *) {
 	return MIPSComp::AOT::NativeEntryResult::Fallback;
 }
 
+bool TestAOTModuleRequestRequiresNativeJit() {
+	using namespace MIPSComp::AOT;
+	MIPSState mips;
+	ModuleIdentity identity;
+	identity.architecture = GetHostArchitecture();
+	identity.gameID = "ULUS12345";
+	identity.executableHash = "0123456789abcdef";
+	identity.translatorVersion = "test-translator";
+	identity.projectRevision = "test-revision";
+	Path unusedPath{ std::string("unused-aot-test.so") };
+	std::string error;
+	EXPECT_FALSE(mips.RequestAOTModuleLoad(unusedPath, identity, &error));
+	EXPECT_TRUE(!error.empty());
+	return true;
+}
+
 bool TestAOTNativeModuleDescriptor() {
 	using namespace MIPSComp::AOT;
 

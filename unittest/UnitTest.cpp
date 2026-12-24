@@ -4468,6 +4468,7 @@ bool TestShaderGenerators();
 bool TestIRPassSimplify();
 bool TestAOTInventorySource();
 bool TestAOTNativeModuleDescriptor();
+bool TestAOTModuleRequestRequiresNativeJit();
 bool TestAOTGeneratedNativeModuleExecution();
 bool TestThreadManager();
 bool TestVFS();
@@ -5335,6 +5336,7 @@ TestItem availableTests[] = {
 	TEST_ITEM(IRPassSimplify),
 	TEST_ITEM(AOTInventorySource),
 	TEST_ITEM(AOTNativeModuleDescriptor),
+	TEST_ITEM(AOTModuleRequestRequiresNativeJit),
 	TEST_ITEM(AOTGeneratedNativeModuleExecution),
 	TEST_ITEM(Jit),
 	TEST_ITEM(JitDotBench),
