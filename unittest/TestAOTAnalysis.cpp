@@ -12,6 +12,7 @@
 
 #include "Core/MIPS/MIPS.h"
 #include "Core/MIPS/Interpreter.h"
+#include "Core/MIPS/MIPSTables.h"
 #include "Core/MIPS/JitCommon/JitCommon.h"
 #include "Core/Core.h"
 #include "Core/System.h"
@@ -61,16 +62,44 @@ bool TestAOTInventorySource() {
 	std::vector<NativeBlockRecord> nativeBlocks;
 	NativeBlockRecord block;
 	block.guestAddress = 0x08804000;
-	block.guestSize = 20;
-	block.downcountAmount = 5;
-	block.instructions = { 0x24020001u, 0x24430002u, 0x2864FFFFu, 0x00052903u, 0x00653007u };  // ADDIU, ADDIU, SLTI, SRA, SRAV.
+	block.instructions = {
+		0x24020001u, 0x24430002u, 0x2864FFFFu, 0x00052903u, 0x00653007u,  // ADDIU, ADDIU, SLTI, SRA, SRAV.
+		0x01090018u, 0x00005012u, 0x00005810u,  // MULT, MFLO, MFHI.
+		0x0109001Au, 0x00006012u, 0x00006810u,  // DIV, MFLO, MFHI.
+		0x01CF001Bu, 0x00008012u, 0x00008810u,  // DIVU, MFLO, MFHI.
+		0x0112001Au, 0x0000A012u, 0x0000A810u,  // DIV by zero, MFLO, MFHI.
+		0x02D7001Au, 0x0000C012u, 0x0000C810u,  // signed DIV overflow, MFLO, MFHI.
+		0x035B0019u, 0x0000E012u, 0x0000E810u,  // MULTU, MFLO, MFHI.
+		0x01000011u, 0x01200013u, 0x0000F010u, 0x0000F812u,  // MTHI, MTLO, MFHI, MFLO.
+	};
+	block.guestSize = static_cast<u32>(block.instructions.size() * 4);
+	EXPECT_FALSE(Memory::IsActive());
+	if (Memory::IsActive()) return false;
+	Memory::g_MemorySize = Memory::RAM_NORMAL_SIZE;
+	const bool memoryReady = Memory::Init(Memory::MemMapSetupFlags::Default);
+	EXPECT_TRUE(memoryReady);
+	if (!memoryReady) return false;
+	for (size_t i = 0; i < block.instructions.size(); ++i) {
+		const u32 address = block.guestAddress + static_cast<u32>(i * 4);
+		Memory::WriteUnchecked_U32(block.instructions[i], address);
+		block.downcountAmount += MIPSGetInstructionCycleEstimate(Memory::ReadUnchecked_Instruction(address));
+	}
+	std::string executableHash;
+	std::string hashError;
+	const bool hashReady = ComputeExecutableHashForRanges({ { block.guestAddress, block.guestSize } }, &executableHash, &hashError);
+	EXPECT_TRUE(hashReady);
+	if (!hashReady) {
+		Memory::Shutdown();
+		return false;
+	}
 	nativeBlocks.push_back(block);
 	identity.architecture = GetHostArchitecture();
-	identity.executableHash = "2dd400eec4e49a31efcf74fc832c77418ef04772ebca0da3475117761fde641e";
+	identity.executableHash = executableHash;
 	const std::string nativeSource = GenerateEditableNativeModuleSource(nativeBlocks, identity);
+	Memory::Shutdown();
 	EXPECT_TRUE(!nativeSource.empty());
 	EXPECT_TRUE(nativeSource.find("AotBlock_8804000") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("mips->downcount -= 5") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("mips->downcount -= " + std::to_string(block.downcountAmount)) != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotArithmeticShiftRight(b4, a4)") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("NativeEntryResult::CompletedBlock") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("ppsspp_aot_get_module_v1") != std::string::npos);
@@ -79,6 +108,10 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("mips->r[3] = a1") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("0x80000000u") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("imm2") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("productBits5") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("divisor8 == 0") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("mips->lo = a11 / b11") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("productBits20") != std::string::npos);
 
 	FILE *generatedModule = std::fopen("aot_generated_module_smoke.cpp", "wb");
 	EXPECT_TRUE(generatedModule != nullptr);
@@ -198,10 +231,31 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	EXPECT_TRUE(memoryReady);
 	if (!memoryReady) return false;
 	const u32 codeAddress = 0x08804000u;
-	const u32 code[] = { 0x24020001u, 0x24430002u, 0x2864FFFFu, 0x00052903u, 0x00653007u };
+	const u32 code[] = {
+		0x24020001u, 0x24430002u, 0x2864FFFFu, 0x00052903u, 0x00653007u,
+		0x01090018u, 0x00005012u, 0x00005810u,
+		0x0109001Au, 0x00006012u, 0x00006810u,
+		0x01CF001Bu, 0x00008012u, 0x00008810u,
+		0x0112001Au, 0x0000A012u, 0x0000A810u,
+		0x02D7001Au, 0x0000C012u, 0x0000C810u,
+		0x035B0019u, 0x0000E012u, 0x0000E810u,
+		0x01000011u, 0x01200013u, 0x0000F010u, 0x0000F812u,
+	};
+	int totalCycles = 0;
 	for (u32 i = 0; i < ARRAY_SIZE(code); ++i) {
-		Memory::WriteUnchecked_U32(code[i], codeAddress + i * 4);
+		const u32 address = codeAddress + i * 4;
+		Memory::WriteUnchecked_U32(code[i], address);
+		totalCycles += MIPSGetInstructionCycleEstimate(Memory::ReadUnchecked_Instruction(address));
 	}
+	std::string currentExecutableHash;
+	std::string hashError;
+	const bool hashReady = ComputeExecutableHashForRanges({ { codeAddress, static_cast<u32>(sizeof(code)) } }, &currentExecutableHash, &hashError);
+	EXPECT_TRUE(hashReady);
+	if (!hashReady) {
+		Memory::Shutdown();
+		return false;
+	}
+	expected.executableHash = currentExecutableHash;
 
 	const CPUCore oldCPUCore = PSP_CoreParameter().cpuCore;
 	MIPSState *oldCurrentMIPS = currentMIPS;
@@ -228,9 +282,20 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				const u32 aotHookValue = mips.jit->GetBlockShadowHookValue();
 				EXPECT_TRUE(Memory::ReadBlockShadow(codeAddress) == aotHookValue);
 				mips.pc = codeAddress;
-				mips.downcount = 100;
+				mips.downcount = 1000;
 				mips.inDelaySlot = false;
 				mips.r[5] = 0x80000000u;
+				mips.r[8] = 0xFFFFFFF9u;
+				mips.r[9] = 3u;
+				mips.r[14] = 0xFFFFFFFFu;
+				mips.r[15] = 3u;
+				mips.r[18] = 0u;
+				mips.r[22] = 0x80000000u;
+				mips.r[23] = 0xFFFFFFFFu;
+				mips.r[26] = 0x80000000u;
+				mips.r[27] = 2u;
+				mips.hi = 0x12345678u;
+				mips.lo = 0x89ABCDEFu;
 
 				// Exercise the CPU-dispatch callback reached by the native JIT's block-shadow hook.
 				// The main CPU normally enters via RunLoopUntil(), whose CoreTiming scheduler is
@@ -241,15 +306,32 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				MIPSState interpreted;
 				interpreted.InitRegisters();
 				interpreted.pc = codeAddress;
+				interpreted.downcount = 1000;
 				interpreted.r[5] = 0x80000000u;
+				interpreted.r[8] = 0xFFFFFFF9u;
+				interpreted.r[9] = 3u;
+				interpreted.r[14] = 0xFFFFFFFFu;
+				interpreted.r[15] = 3u;
+				interpreted.r[18] = 0u;
+				interpreted.r[22] = 0x80000000u;
+				interpreted.r[23] = 0xFFFFFFFFu;
+				interpreted.r[26] = 0x80000000u;
+				interpreted.r[27] = 2u;
+				interpreted.hi = 0x12345678u;
+				interpreted.lo = 0x89ABCDEFu;
 				MIPSInt::Int_IType(&interpreted, MIPSOpcode(code[0]));
 				MIPSInt::Int_IType(&interpreted, MIPSOpcode(code[1]));
 				MIPSInt::Int_IType(&interpreted, MIPSOpcode(code[2]));
 				MIPSInt::Int_ShiftType(&interpreted, MIPSOpcode(code[3]));
 				MIPSInt::Int_ShiftType(&interpreted, MIPSOpcode(code[4]));
+				for (size_t i = 0; i < ARRAY_SIZE(code); ++i) {
+					interpreted.downcount -= MIPSGetInstructionCycleEstimate(Memory::ReadUnchecked_Instruction(codeAddress + static_cast<u32>(i * 4)));
+					if (i >= 5)
+						MIPSInt::Int_MulDivType(&interpreted, MIPSOpcode(code[i]));
+				}
 
 				EXPECT_TRUE(mips.r[0] == 0);
-				for (int i = 0; i <= 6; ++i) {
+				for (int i = 0; i < 32; ++i) {
 					EXPECT_TRUE(mips.r[i] == interpreted.r[i]);
 				}
 				EXPECT_TRUE(mips.r[2] == 1u);
@@ -257,9 +339,26 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.r[4] == 0u);
 				EXPECT_TRUE(mips.r[5] == 0xF8000000u);
 				EXPECT_TRUE(mips.r[6] == 0xFF000000u);
+				EXPECT_TRUE(mips.hi == interpreted.hi);
+				EXPECT_TRUE(mips.lo == interpreted.lo);
+				EXPECT_TRUE(mips.r[10] == 0xFFFFFFEBu);
+				EXPECT_TRUE(mips.r[11] == 0xFFFFFFFFu);
+				EXPECT_TRUE(mips.r[12] == 0xFFFFFFFEu);
+				EXPECT_TRUE(mips.r[13] == 0xFFFFFFFFu);
+				EXPECT_TRUE(mips.r[16] == 0x55555555u);
+				EXPECT_TRUE(mips.r[17] == 0u);
+				EXPECT_TRUE(mips.r[20] == 1u);
+				EXPECT_TRUE(mips.r[21] == 0xFFFFFFF9u);
+				EXPECT_TRUE(mips.r[24] == 0x80000000u);
+				EXPECT_TRUE(mips.r[25] == 0u);
+				EXPECT_TRUE(mips.r[28] == 0u);
+				EXPECT_TRUE(mips.r[29] == 1u);
+				EXPECT_TRUE(mips.r[30] == 0xFFFFFFF9u);
+				EXPECT_TRUE(mips.r[31] == 3u);
 				EXPECT_TRUE(mips.pc == interpreted.pc);
 				EXPECT_TRUE(mips.pc == codeAddress + sizeof(code));
-				EXPECT_TRUE(mips.downcount == 95);
+				EXPECT_TRUE(mips.downcount == interpreted.downcount);
+				EXPECT_TRUE(mips.downcount == 1000 - totalCycles);
 
 				mips.UnloadAOTModule();
 				EXPECT_TRUE(mips.FindAOTFunction(codeAddress) == nullptr);
