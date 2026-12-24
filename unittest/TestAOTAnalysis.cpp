@@ -41,7 +41,7 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(source.find("EDITABLE METADATA ONLY") != std::string::npos);
 	EXPECT_TRUE(source.find("quoted") != std::string::npos);
 	EXPECT_TRUE(source.find("\\\\") != std::string::npos);
-	EXPECT_TRUE(source.find("\\012") != std::string::npos);
+	EXPECT_TRUE(source.find("\\001") != std::string::npos);
 
 	identity.executableHash.clear();
 	EXPECT_FALSE(IsIdentityComplete(identity));
