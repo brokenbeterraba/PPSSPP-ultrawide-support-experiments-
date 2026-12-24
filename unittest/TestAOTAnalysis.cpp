@@ -228,7 +228,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				const u32 aotHookValue = mips.jit->GetBlockShadowHookValue();
 				EXPECT_TRUE(Memory::ReadBlockShadow(codeAddress) == aotHookValue);
 				mips.pc = codeAddress;
-				mips.downcount = 5;
+				mips.downcount = 4;
 				mips.inDelaySlot = false;
 				mips.r[5] = 0x80000000u;
 
@@ -257,7 +257,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.r[6] == 0xFF000000u);
 				EXPECT_TRUE(mips.pc == interpreted.pc);
 				EXPECT_TRUE(mips.pc == codeAddress + sizeof(code));
-				EXPECT_TRUE(mips.downcount == 0);
+				EXPECT_TRUE(mips.downcount == -1);
 
 				mips.UnloadAOTModule();
 				EXPECT_TRUE(mips.FindAOTFunction(codeAddress) == nullptr);
