@@ -257,6 +257,27 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			out << "\t\tmips->hi = static_cast<std::uint32_t>(dividend" << index << " % divisor" << index << ");\n";
 			out << "\t}\n";
 			return true;
+		case 28:  // MADD (signed product added to the HI:LO accumulator).
+		case 29:  // MADDU (unsigned product added to the HI:LO accumulator).
+		case 46:  // MSUB (signed product subtracted from the HI:LO accumulator).
+		case 47:  // MSUBU (unsigned product subtracted from the HI:LO accumulator).
+			if (rd != 0 || sa != 0) return false;
+			emitA(); emitB();
+			out << "\tconst std::uint64_t accumulatorBits" << index
+				<< " = (static_cast<std::uint64_t>(mips->hi) << 32) | mips->lo;\n";
+			if (funct == 28 || funct == 46) {
+				out << "\tconst std::uint64_t productBits" << index
+					<< " = static_cast<std::uint64_t>(static_cast<std::int64_t>(static_cast<std::int32_t>(a" << index
+					<< ")) * static_cast<std::int64_t>(static_cast<std::int32_t>(b" << index << ")));\n";
+			} else {
+				out << "\tconst std::uint64_t productBits" << index << " = static_cast<std::uint64_t>(a" << index
+					<< ") * static_cast<std::uint64_t>(b" << index << ");\n";
+			}
+			out << "\tconst std::uint64_t resultBits" << index << " = accumulatorBits" << index
+				<< (funct == 28 || funct == 29 ? " + " : " - ") << "productBits" << index << ";\n";
+			out << "\tmips->lo = static_cast<std::uint32_t>(resultBits" << index << ");\n";
+			out << "\tmips->hi = static_cast<std::uint32_t>(resultBits" << index << " >> 32);\n";
+			return true;
 		case 27:  // DIVU (unsigned, with PSP zero-divisor behavior).
 			if (rd != 0 || sa != 0) return false;
 			emitA(); emitB();
