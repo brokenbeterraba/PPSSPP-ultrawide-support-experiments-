@@ -66,7 +66,7 @@ bool TestAOTInventorySource() {
 	block.instructions = { 0x24020001u, 0x24430002u, 0x2864FFFFu, 0x00052903u, 0x00653007u };  // ADDIU, ADDIU, SLTI, SRA, SRAV.
 	nativeBlocks.push_back(block);
 	identity.architecture = GetHostArchitecture();
-	identity.executableHash = "0123456789abcdef";
+	identity.executableHash = "2dd400eec4e49a31efcf74fc832c77418ef04772ebca0da3475117761fde641e";
 	const std::string nativeSource = GenerateEditableNativeModuleSource(nativeBlocks, identity);
 	EXPECT_TRUE(!nativeSource.empty());
 	EXPECT_TRUE(nativeSource.find("AotBlock_8804000") != std::string::npos);
