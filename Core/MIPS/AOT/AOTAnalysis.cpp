@@ -251,8 +251,8 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 		if (rt == 0) return true;
 		emitA();
 		out << "\tconst std::uint32_t imm" << index << " = static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(0x"
-			<< std::hex << std::uppercase << imm << std::dec << "u)));\\n";
-		out << "\tmips->r[" << rt << "] = ((a" << index << " ^ 0x80000000u) < (imm" << index << " ^ 0x80000000u)) ? 1u : 0u;\\n";
+			<< std::hex << std::uppercase << imm << std::dec << "u)));\n";
+		out << "\tmips->r[" << rt << "] = ((a" << index << " ^ 0x80000000u) < (imm" << index << " ^ 0x80000000u)) ? 1u : 0u;\n";
 		return true;
 	case 11:  // SLTIU (the immediate is sign-extended before the unsigned compare).
 		if (rt == 0) return true;
