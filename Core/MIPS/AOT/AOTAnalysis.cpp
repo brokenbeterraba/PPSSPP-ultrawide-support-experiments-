@@ -638,8 +638,25 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 		NativeBlockRecord block;
 		block.guestAddress = function.guestAddress;
 		const u32 end = function.guestAddress + function.size;
+		size_t translatedInstructionCount = 0;
+		bool entryLimitReached = false;
+		auto flushBlock = [&]() {
+			if (block.instructions.empty()) {
+				return;
+			}
+			if (blocks->size() >= MAX_NATIVE_ENTRIES) {
+				entryLimitReached = true;
+				block = NativeBlockRecord{};
+				return;
+			}
+			block.guestSize = static_cast<u32>(block.instructions.size() * 4);
+			blocks->push_back(std::move(block));
+			block = NativeBlockRecord{};
+		};
+
 		for (u32 address = function.guestAddress;
-			address < end && block.instructions.size() < MAX_PREFIX_INSTRUCTIONS;
+			address < end && translatedInstructionCount < MAX_PREFIX_INSTRUCTIONS &&
+			blocks->size() < MAX_NATIVE_ENTRIES && !entryLimitReached;
 			address += 4) {
 			if (!Memory::IsValid4AlignedAddress(address)) {
 				break;
@@ -647,11 +664,19 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 			const Memory::Opcode opcodeObject = Memory::ReadUnchecked_Instruction(address);
 			const u32 opcode = opcodeObject.encoding;
 			const bool memoryInstruction = IsSimpleMemoryInstruction(opcode);
-			// Memory entries are standalone so an invalid/MMIO fallback cannot leave
-			// earlier instructions in the same native block partially committed.
+
+			// Split before a memory operation. Its native entry must be independently
+			// callable so an invalid/MMIO fallback cannot leave earlier instructions committed.
 			if (memoryInstruction && !block.instructions.empty()) {
-				break;
+				flushBlock();
+				if (entryLimitReached) {
+					break;
+				}
 			}
+			if (block.instructions.empty()) {
+				block.guestAddress = address;
+			}
+
 			std::ostringstream ignored;
 			if (!EmitSimpleAluInstruction(opcode, 0, ignored)) {
 				break;
@@ -662,14 +687,16 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 			}
 			block.instructions.push_back(opcode);
 			block.downcountAmount += instructionCycles;
+			++translatedInstructionCount;
+
 			if (memoryInstruction) {
-				break;
+				flushBlock();
+				if (address <= 0xFFFFFFFFu - 4) {
+					block.guestAddress = address + 4;
+				}
 			}
 		}
-		if (!block.instructions.empty()) {
-			block.guestSize = (u32)block.instructions.size() * 4;
-			blocks->push_back(std::move(block));
-		}
+		flushBlock();
 	}
 
 	std::sort(blocks->begin(), blocks->end(), [](const NativeBlockRecord &a, const NativeBlockRecord &b) {

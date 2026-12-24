@@ -57,8 +57,9 @@ bool ComputeExecutableHashForRanges(const std::vector<CodeRange> &ranges, std::s
 bool ComputeExecutableHash(const FunctionInventory &inventory, std::string *hash, std::string *error = nullptr);
 bool ComputeExecutableHash(const std::vector<NativeBlockRecord> &blocks, std::string *hash, std::string *error = nullptr);
 
-// Translates supported straight-line integer prefixes and standalone basic RAM accesses.
-// Entries stop before unsupported/control-flow instructions; memory entries are one instruction.
+// Translates supported straight-line integer sequences into dispatcher-visible native blocks.
+// Basic RAM accesses split the sequence and become independent one-instruction entries;
+// unsupported/control-flow instructions remain on the ordinary JIT path.
 bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vector<NativeBlockRecord> *blocks, std::string *error = nullptr);
 
 // Emits an editable C++ shared-module source file with actual native entry functions and the
