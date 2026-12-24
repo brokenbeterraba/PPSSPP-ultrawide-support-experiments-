@@ -168,18 +168,28 @@ static bool CopyFileContents(const Path &src, const Path &dest) {
 	return success;
 }
 
-static bool ExportAOTFunctionInventory(const Path &gamePath, Path *outputPath, std::string *error) {
-	if (!outputPath) {
-		if (error) *error = "Output path is unavailable.";
+static bool WriteAOTProjectFile(const Path &path, const std::string &contents, std::string *error) {
+	FILE *file = File::OpenCFile(path, "wb");
+	if (!file) {
+		if (error) *error = "Could not create AOT project file: " + path.ToVisualString();
 		return false;
 	}
+	bool success = fwrite(contents.data(), 1, contents.size(), file) == contents.size();
+	if (fclose(file) != 0) success = false;
+	if (!success && error) *error = "Could not completely write AOT project file: " + path.ToVisualString();
+	return success;
+}
 
-	const std::vector<MIPSAnalyst::AnalyzedFunction> analyzed =
-		MIPSAnalyst::GetAnalyzedFunctionsInRange(0, 0xFFFFFFFFu);
+static bool ExportEditableAOTProject(const Path &gamePath, std::vector<ShareZipEntry> *shareEntries, size_t *nativeBlockCount, std::string *error) {
+	if (!shareEntries || !nativeBlockCount) {
+		if (error) *error = "The AOT project output parameters are unavailable.";
+		return false;
+	}
+	shareEntries->clear();
+	*nativeBlockCount = 0;
+	const auto analyzed = MIPSAnalyst::GetAnalyzedFunctionsInRange(0, 0xFFFFFFFFu);
 	if (analyzed.empty()) {
-		if (error) {
-			*error = "PPSSPP has not discovered any functions yet. Run the game for a while, then try again.";
-		}
+		if (error) *error = "PPSSPP has not discovered any functions yet. Run the game for a while, then try again.";
 		return false;
 	}
 
@@ -187,9 +197,7 @@ static bool ExportAOTFunctionInventory(const Path &gamePath, Path *outputPath, s
 	inventory.rangeStart = 0xFFFFFFFFu;
 	inventory.rangeEnd = 0;
 	for (const MIPSAnalyst::AnalyzedFunction &function : analyzed) {
-		if (function.size == 0 || function.start > 0xFFFFFFFFu - function.size) {
-			continue;
-		}
+		if (function.size == 0 || function.start > 0xFFFFFFFFu - function.size) continue;
 		MIPSComp::AOT::FunctionRecord record;
 		record.guestAddress = function.start;
 		record.size = function.size;
@@ -197,11 +205,7 @@ static bool ExportAOTFunctionInventory(const Path &gamePath, Path *outputPath, s
 		record.hasHash = function.hasHash;
 		record.usesVFPU = function.usesVFPU;
 		record.isStraightLeaf = function.isStraightLeaf;
-		if (function.name[0]) {
-			record.name = function.name;
-		} else {
-			record.name = "sub_" + StringFromFormat("%08x", function.start);
-		}
+		record.name = function.name[0] ? function.name : "sub_" + StringFromFormat("%08x", function.start);
 		inventory.functions.push_back(std::move(record));
 		inventory.rangeStart = std::min(inventory.rangeStart, function.start);
 		inventory.rangeEnd = std::max(inventory.rangeEnd, function.start + function.size);
@@ -210,42 +214,44 @@ static bool ExportAOTFunctionInventory(const Path &gamePath, Path *outputPath, s
 		if (error) *error = "The analyzed function records were invalid or incomplete.";
 		return false;
 	}
+	std::sort(inventory.functions.begin(), inventory.functions.end(), [](const auto &a, const auto &b) {
+		return a.guestAddress < b.guestAddress;
+	});
 
 	MIPSComp::AOT::ModuleIdentity identity;
 	identity.architecture = MIPSComp::AOT::GetHostArchitecture();
 	identity.gameID = g_Config.GetGameID();
-	identity.translatorVersion = "aot-inventory-prototype";
-	identity.projectRevision = "editable-analysis-snapshot";
-	// The executable SHA-256 is intentionally left empty until the loader/export pipeline
-	// can hash the exact loaded ELF/PRX image. This inventory cannot be loaded as native code.
+	identity.translatorVersion = "allegrex-straightline-v1";
+	identity.projectRevision = "editable-aot-project-v1";
+	if (!MIPSComp::AOT::ComputeExecutableHash(inventory, &identity.executableHash, error)) return false;
 
-	const std::string source = MIPSComp::AOT::GenerateEditableInventorySource(inventory, identity);
-	std::string gameFolder = SanitizeString(identity.gameID.empty() ? gamePath.GetFilename() : identity.gameID, StringRestriction::FileName);
-	if (gameFolder.empty()) {
-		gameFolder = "UnknownGame";
+	std::vector<MIPSComp::AOT::NativeBlockRecord> nativeBlocks;
+	if (!MIPSComp::AOT::TranslateStraightLinePrefixes(inventory, &nativeBlocks, error)) return false;
+	const std::string inventorySource = MIPSComp::AOT::GenerateEditableInventorySource(inventory, identity);
+	const std::string moduleSource = MIPSComp::AOT::GenerateEditableNativeModuleSource(nativeBlocks, identity);
+	if (inventorySource.empty() || moduleSource.empty()) {
+		if (error) *error = "The AOT source generator could not create a complete editable project.";
+		return false;
 	}
 
+	std::string gameFolder = SanitizeString(identity.gameID.empty() ? gamePath.GetFilename() : identity.gameID, StringRestriction::FileName);
+	if (gameFolder.empty()) gameFolder = "UnknownGame";
 	const Path folder = GetSysDirectory(DIRECTORY_DUMP) / "AOTProjects" / gameFolder;
 	if (!File::CreateFullPath(folder)) {
-		if (error) *error = "Could not create the AOT project output folder: " + folder.ToVisualString();
+		if (error) *error = "Could not create the AOT project folder: " + folder.ToVisualString();
 		return false;
 	}
-	const Path sourcePath = folder / "functions.generated.cpp";
-	FILE *file = File::OpenCFile(sourcePath, "wb");
-	if (!file) {
-		if (error) *error = "Could not open the AOT source file for writing: " + sourcePath.ToVisualString();
+	const Path inventoryPath = folder / "functions.generated.cpp";
+	const Path modulePath = folder / "module.generated.cpp";
+	if (!WriteAOTProjectFile(inventoryPath, inventorySource, error) ||
+		!WriteAOTProjectFile(modulePath, moduleSource, error)) {
 		return false;
 	}
-	bool success = fwrite(source.data(), 1, source.size(), file) == source.size();
-	if (fclose(file) != 0) {
-		success = false;
-	}
-	if (!success) {
-		if (error) *error = "The AOT source file could not be completely written.";
-		return false;
-	}
-
-	*outputPath = sourcePath;
+	*shareEntries = {
+		{ modulePath, "module.generated.cpp" },
+		{ inventoryPath, "functions.generated.cpp" },
+	};
+	*nativeBlockCount = nativeBlocks.size();
 	if (error) error->clear();
 	return true;
 }
@@ -395,23 +401,22 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 		}
 	});
 
-	genCodeGroup->Add(new Choice(dev->T("Export AOT function inventory")))->OnClick.Add([this, dev](UI::EventParams &e) {
+	genCodeGroup->Add(new Choice(dev->T("Generate editable AOT project")))->OnClick.Add([this, dev](UI::EventParams &e) {
 		UpdateUIState(UISTATE_PAUSEMENU);
-		Path outputPath;
+		std::vector<ShareZipEntry> projectFiles;
+		size_t nativeBlockCount = 0;
 		std::string error;
-		if (!ExportAOTFunctionInventory(gamePath_, &outputPath, &error)) {
+		if (!ExportEditableAOTProject(gamePath_, &projectFiles, &nativeBlockCount, &error)) {
 			screenManager()->push(new MessagePopupScreen(dev->T("AOT export"), error, GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
 			return;
 		}
-		std::string message = "Editable function inventory saved to:\n" + outputPath.ToVisualString();
-		if (CanShareFiles()) {
-			if (ShareFilesAsZip("PPSSPP_AOT_Function_Inventory", { { outputPath, "functions.generated.cpp" } })) {
-				message += "\n\nA copy was also sent to the system share menu.";
-			}
+		std::string message = "Generated " + std::to_string(nativeBlockCount) + " editable native ALU blocks.\nProject files saved under PSP/SYSTEM/DUMP/AOTProjects.";
+		message += "\n\nCompile module.generated.cpp as a shared library with the matching PPSSPP/NDK toolchain. Unsupported instructions remain on the normal JIT path.";
+		if (CanShareFiles() && ShareFilesAsZip("PPSSPP_Editable_AOT_Project", projectFiles)) {
+			message += "\n\nThe complete editable project was also sent to the system share menu.";
 		}
 		screenManager()->push(new MessagePopupScreen(dev->T("AOT export"), message, GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
 	});
-
 	genCodeGroup->Add(new Choice(dev->T("Jit Compare")))->OnClick.Add([this](UI::EventParams &e) {
 		UpdateUIState(UISTATE_PAUSEMENU);
 		screenManager()->push(new JitCompareScreen());
