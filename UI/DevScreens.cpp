@@ -487,7 +487,7 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 					return;
 				}
 
-				const Path source(std::string(response));
+				const Path source{ std::string(response) };
 				const Path moduleDirectory = GetSysDirectory(DIRECTORY_APP_CACHE) / "AOTModules";
 				if (!File::CreateFullPath(moduleDirectory)) {
 					screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "Could not create the app-private AOT module directory.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));

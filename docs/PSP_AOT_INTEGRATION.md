@@ -94,7 +94,9 @@ The developer-menu exporter writes a four-file editable project under `PSP/SYSTE
 ### M3 – PPSSPP in-process loader
 - [x] Define a versioned C ABI descriptor for native function tables.
 - [x] Add a platform-gated dynamic-library loader with strict host/game/project identity and function-table validation.
-- [ ] Add an explicit user approval/import flow; never auto-load untrusted native modules by Game ID.
+- [x] Add an explicit user-selected module import action; copy the library into app-private storage and queue loading on the emulation CPU thread.
+- [x] Recompute the native code-range SHA-256 from current PSP memory before accepting a selected module.
+- [ ] Verify the complete load/execute/fallback path with a real generated module in a running game.
 - [x] Add MIPSState ownership and load/unload APIs for native modules.
 - [x] Route AOT entries through JitAt before ordinary JIT compilation, preserving JIT fallback.
 - [ ] Add a user-facing import/approval action and verify loading a real module in a running emulator.
