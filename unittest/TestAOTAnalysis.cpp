@@ -76,7 +76,7 @@ bool TestAOTInventorySource() {
 		0x0109001Cu, 0x01CF001Du, 0x02D7002Eu, 0x035B002Fu,  // MADD, MADDU, MSUB, MSUBU.
 		0x02400816u, 0x02E0B017u, 0x0109902Cu, 0x0109B82Du,  // CLZ, CLO, MAX, MIN.
 		0x7DD83A00u, 0x7D397A04u,  // EXT, INS.
-		0x7C08D0A0u, 0x7C08D0E0u, 0x7C08DC20u, 0x7C09E520u, 0x7C0EFE20u,  // WSBH, WSBW, SEB, BITREV, SEH.
+		0x7C08D0A0u, 0x7C08D8E0u, 0x7C08E420u, 0x7C09ED20u, 0x7C0F0620u,  // WSBH, WSBW, SEB, BITREV, SEH.
 	};
 	block.guestSize = static_cast<u32>(block.instructions.size() * 4);
 	EXPECT_FALSE(Memory::IsActive());
@@ -277,7 +277,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 		0x0109001Cu, 0x01CF001Du, 0x02D7002Eu, 0x035B002Fu,
 		0x02400816u, 0x02E0B017u, 0x0109902Cu, 0x0109B82Du,
 		0x7DD83A00u, 0x7D397A04u,
-		0x7C08D0A0u, 0x7C08D0E0u, 0x7C08DC20u, 0x7C09E520u, 0x7C0EFE20u,
+		0x7C08D0A0u, 0x7C08D8E0u, 0x7C08E420u, 0x7C09ED20u, 0x7C0F0620u,
 	};
 	int totalCycles = 0;
 	for (u32 i = 0; i < ARRAY_SIZE(code); ++i) {
@@ -400,11 +400,6 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.r[17] == 0u);
 				EXPECT_TRUE(mips.r[20] == 1u);
 				EXPECT_TRUE(mips.r[21] == 0xFFFFFFF9u);
-				EXPECT_TRUE(mips.r[24] == 0x80000000u);
-				EXPECT_TRUE(mips.r[25] == 0u);
-				EXPECT_TRUE(mips.r[28] == 0u);
-				EXPECT_TRUE(mips.r[29] == 1u);
-				EXPECT_TRUE(mips.r[30] == 0xFFFFFFF9u);
 				EXPECT_TRUE(mips.r[31] == 3u);
 				EXPECT_TRUE(mips.r[7] == 0xFFFFFFFFu);
 				EXPECT_TRUE(mips.r[19] == 0x80000000u);
@@ -412,6 +407,13 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.r[22] == 32u);
 				EXPECT_TRUE(mips.r[18] == 3u);
 				EXPECT_TRUE(mips.r[23] == 0xFFFFFFF9u);
+				EXPECT_TRUE(mips.r[24] == 0xFFu);
+				EXPECT_TRUE(mips.r[25] == 0x300u);
+				EXPECT_TRUE(mips.r[26] == 0xFFFFF9FFu);
+				EXPECT_TRUE(mips.r[27] == 0xF9FFFFFFu);
+				EXPECT_TRUE(mips.r[28] == 0xFFFFFFF9u);
+				EXPECT_TRUE(mips.r[29] == 0xC0000000u);
+				EXPECT_TRUE(mips.r[30] == 0xFFFFFFFFu);
 				EXPECT_TRUE(mips.r[24] == 0xFFu);
 				EXPECT_TRUE(mips.r[25] == 0x300u);
 				EXPECT_TRUE(mips.r[26] == 0xFFFFF9FFu);
