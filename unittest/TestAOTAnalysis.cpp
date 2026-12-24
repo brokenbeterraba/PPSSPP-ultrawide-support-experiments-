@@ -77,6 +77,7 @@ bool TestAOTInventorySource() {
 		0x02400816u, 0x02E0B017u, 0x0109902Cu, 0x0109B82Du,  // CLZ, CLO, MAX, MIN.
 		0x7DD83A00u, 0x7D397A04u,  // EXT, INS.
 		0x7C08D0A0u, 0x7C08D8E0u, 0x7C08E420u, 0x7C09ED20u, 0x7C0EF620u,  // WSBH, WSBW, SEB, BITREV, SEH.
+		0x00281202u, 0x01281846u,  // ROTR, ROTRV.
 	};
 	block.guestSize = static_cast<u32>(block.instructions.size() * 4);
 	EXPECT_FALSE(Memory::IsActive());
@@ -142,6 +143,8 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("AotCountLeadingZeros(a34)") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotCountLeadingZeros(~a35)") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotReverseBits32(b43)") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("b45 >> 8u") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("((32u - (a46 & 31u)) & 31u)") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("0xFFu") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("destinationMask") == std::string::npos);
 	EXPECT_TRUE(nativeSource.find("a36 ^ 0x80000000u") != std::string::npos);
@@ -278,6 +281,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 		0x02400816u, 0x02E0B017u, 0x0109902Cu, 0x0109B82Du,
 		0x7DD83A00u, 0x7D397A04u,
 		0x7C08D0A0u, 0x7C08D8E0u, 0x7C08E420u, 0x7C09ED20u, 0x7C0EF620u,
+		0x00281202u, 0x01281846u,
 	};
 	int totalCycles = 0;
 	for (u32 i = 0; i < ARRAY_SIZE(code); ++i) {
@@ -374,8 +378,10 @@ bool TestAOTGeneratedNativeModuleExecution() {
 						MIPSInt::Int_Special3(&interpreted, MIPSOpcode(code[i]));
 					} else if (i == 40 || i == 41) {
 						MIPSInt::Int_Allegrex2(&interpreted, MIPSOpcode(code[i]));
-					} else if (i >= 42) {
+					} else if (i >= 42 && i < 45) {
 						MIPSInt::Int_Allegrex(&interpreted, MIPSOpcode(code[i]));
+					} else if (i >= 45) {
+						MIPSInt::Int_ShiftType(&interpreted, MIPSOpcode(code[i]));
 					}
 				}
 
@@ -383,8 +389,8 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				for (int i = 0; i < 32; ++i) {
 					EXPECT_TRUE(mips.r[i] == interpreted.r[i]);
 				}
-				EXPECT_TRUE(mips.r[2] == 1u);
-				EXPECT_TRUE(mips.r[3] == 3u);
+				EXPECT_TRUE(mips.r[2] == 0xF9FFFFFFu);
+				EXPECT_TRUE(mips.r[3] == 0x3FFFFFFFu);
 				EXPECT_TRUE(mips.r[4] == 0u);
 				EXPECT_TRUE(mips.r[5] == 0xF8000000u);
 				EXPECT_TRUE(mips.r[6] == 0xFF000000u);
@@ -414,6 +420,8 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.r[28] == 0xFFFFFFF9u);
 				EXPECT_TRUE(mips.r[29] == 0xC0000000u);
 				EXPECT_TRUE(mips.r[30] == 0xFFFFFFFFu);
+				EXPECT_TRUE(mips.r[2] == 0xF9FFFFFFu);
+				EXPECT_TRUE(mips.r[3] == 0x3FFFFFFFu);
 				EXPECT_TRUE(mips.pc == interpreted.pc);
 				EXPECT_TRUE(mips.pc == codeAddress + sizeof(code));
 				EXPECT_TRUE(mips.downcount == interpreted.downcount);

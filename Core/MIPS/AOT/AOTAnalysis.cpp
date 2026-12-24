@@ -173,11 +173,18 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			emitB();
 			emitResult(rd, "b" + std::to_string(index) + " << " + std::to_string(sa) + "u");
 			return true;
-		case 2:  // SRL (ROTR has rs != 0 and is intentionally left to the JIT).
-			if (rs != 0) return false;
+		case 2:  // SRL / ROTR: Allegrex uses only the low rs bit as the rotate selector.
 			if (rd == 0) return true;
 			emitB();
-			emitResult(rd, "b" + std::to_string(index) + " >> " + std::to_string(sa) + "u");
+			if (rs & 1) {
+				const u32 rotate = sa & 31;
+				const std::string value = "b" + std::to_string(index);
+				const std::string expression = rotate == 0 ? value :
+					"(" + value + " >> " + std::to_string(rotate) + "u) | (" + value + " << " + std::to_string(32 - rotate) + "u)";
+				emitResult(rd, expression);
+			} else {
+				emitResult(rd, "b" + std::to_string(index) + " >> " + std::to_string(sa) + "u");
+			}
 			return true;
 		case 3:  // SRA.
 			if (rs != 0) return false;
@@ -195,11 +202,16 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			emitA(); emitB();
 			emitResult(rd, "b" + std::to_string(index) + " << (a" + std::to_string(index) + " & 31u)");
 			return true;
-		case 6:  // SRLV.
-			if (sa != 0) return false;
+		case 6:  // SRLV / ROTRV: Allegrex uses only the low sa bit as the rotate selector.
 			if (rd == 0) return true;
 			emitA(); emitB();
-			emitResult(rd, "b" + std::to_string(index) + " >> (a" + std::to_string(index) + " & 31u)");
+			if (sa & 1) {
+				const std::string shift = "(a" + std::to_string(index) + " & 31u)";
+				const std::string value = "b" + std::to_string(index);
+				emitResult(rd, "(" + value + " >> " + shift + ") | (" + value + " << ((32u - " + shift + ") & 31u))");
+			} else {
+				emitResult(rd, "b" + std::to_string(index) + " >> (a" + std::to_string(index) + " & 31u)");
+			}
 			return true;
 		case 7:  // SRAV.
 			if (sa != 0) return false;
