@@ -74,10 +74,11 @@ artifact identity.
 - [x] Expose a stable copy of PPSSPP's analyzed function records for an address range.
 - [x] Analyze a loaded code range using PPSSPP's existing function scanner when no entries are known.
 - [x] Generate an editable C++ inventory source with guest addresses, sizes, PPSSPP function hashes, VFPU flags, and provenance metadata.
+- [x] Add a developer-menu action to save the current function inventory under `PSP/SYSTEM/DUMP/AOTProjects/` and offer a shareable copy.
 - [ ] Export ELF executable segments, relocations, imports/exports, and resource references as a complete project.
 - [ ] Add deterministic tests for function boundaries, delay slots, and symbol mapping.
 
-The current exporter is an analysis snapshot only. It does not emit translated function bodies or executable ARM64/x86-64 code.
+The developer-menu exporter writes an editable `functions.generated.cpp` snapshot for functions already discovered by PPSSPP. The executable hash remains empty until the exact loaded ELF/PRX can be fingerprinted; consequently the generated identity is deliberately incomplete and cannot authorize native-module loading. It does not emit translated function bodies or executable ARM64/x86-64 code.
 
 ### M2 – first executable subset
 - Translate a deliberately small, testable Allegrex subset into native C++/machine code.

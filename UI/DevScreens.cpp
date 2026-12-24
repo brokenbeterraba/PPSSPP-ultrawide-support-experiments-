@@ -65,6 +65,9 @@
 #include "Core/CoreParameter.h"
 #include "Core/HLE/sceKernel.h"  // GPI/GPO
 #include "Core/MIPS/MIPSTables.h"
+#include "Core/MIPS/MIPSAnalyst.h"
+#include "Core/MIPS/AOT/AOTAnalysis.h"
+#include "Core/Util/PathUtil.h"
 #include "Core/MIPS/JitCommon/JitBlockCache.h"
 #include "Core/MIPS/JitCommon/JitCommon.h"
 #include "Core/MIPS/JitCommon/JitState.h"
@@ -161,6 +164,84 @@ static bool CopyFileContents(const Path &src, const Path &dest) {
 		success = false;
 	}
 	return success;
+}
+
+static bool ExportAOTFunctionInventory(const Path &gamePath, Path *outputPath, std::string *error) {
+	if (!outputPath) {
+		if (error) *error = "Output path is unavailable.";
+		return false;
+	}
+
+	const std::vector<MIPSAnalyst::AnalyzedFunction> analyzed =
+		MIPSAnalyst::GetAnalyzedFunctionsInRange(0, 0xFFFFFFFFu);
+	if (analyzed.empty()) {
+		if (error) {
+			*error = "PPSSPP has not discovered any functions yet. Run the game for a while, then try again.";
+		}
+		return false;
+	}
+
+	MIPSComp::AOT::FunctionInventory inventory;
+	inventory.rangeStart = 0xFFFFFFFFu;
+	inventory.rangeEnd = 0;
+	for (const MIPSAnalyst::AnalyzedFunction &function : analyzed) {
+		if (function.size == 0 || function.start > 0xFFFFFFFFu - function.size) {
+			continue;
+		}
+		MIPSComp::AOT::FunctionRecord record;
+		record.guestAddress = function.start;
+		record.size = function.size;
+		record.ppssppHash = function.hash;
+		record.hasHash = function.hasHash;
+		record.usesVFPU = function.usesVFPU;
+		record.isStraightLeaf = function.isStraightLeaf;
+		record.name = function.name[0] ? function.name : "sub_" + StringFromFormat("%08x", function.start);
+		inventory.functions.push_back(std::move(record));
+		inventory.rangeStart = std::min(inventory.rangeStart, function.start);
+		inventory.rangeEnd = std::max(inventory.rangeEnd, function.start + function.size);
+	}
+	if (inventory.functions.empty()) {
+		if (error) *error = "The analyzed function records were invalid or incomplete.";
+		return false;
+	}
+
+	MIPSComp::AOT::ModuleIdentity identity;
+	identity.architecture = MIPSComp::AOT::GetHostArchitecture();
+	identity.gameID = g_Config.GetGameID();
+	identity.translatorVersion = "aot-inventory-prototype";
+	identity.projectRevision = "editable-analysis-snapshot";
+	// The executable SHA-256 is intentionally left empty until the loader/export pipeline
+	// can hash the exact loaded ELF/PRX image. This inventory cannot be loaded as native code.
+
+	const std::string source = MIPSComp::AOT::GenerateEditableInventorySource(inventory, identity);
+	std::string gameFolder = SanitizeString(identity.gameID.empty() ? gamePath.GetFilename() : identity.gameID, StringRestriction::FileName);
+	if (gameFolder.empty()) {
+		gameFolder = "UnknownGame";
+	}
+
+	const Path folder = GetSysDirectory(DIRECTORY_DUMP) / "AOTProjects" / gameFolder;
+	if (!File::CreateFullPath(folder)) {
+		if (error) *error = "Could not create the AOT project output folder: " + folder.ToVisualString();
+		return false;
+	}
+	const Path sourcePath = folder / "functions.generated.cpp";
+	FILE *file = File::OpenCFile(sourcePath, "wb");
+	if (!file) {
+		if (error) *error = "Could not open the AOT source file for writing: " + sourcePath.ToVisualString();
+		return false;
+	}
+	bool success = fwrite(source.data(), 1, source.size(), file) == source.size();
+	if (fclose(file) != 0) {
+		success = false;
+	}
+	if (!success) {
+		if (error) *error = "The AOT source file could not be completely written.";
+		return false;
+	}
+
+	*outputPath = sourcePath;
+	if (error) error->clear();
+	return true;
 }
 
 static bool CanSaveFileAs() {
@@ -306,6 +387,23 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 		if (gpu) { // Avoid crashing if chosen while the game is being loaded.
 			screenManager()->push(new ShaderListScreen());
 		}
+	});
+
+	genCodeGroup->Add(new Choice(dev->T("Export AOT function inventory")))->OnClick.Add([this, dev](UI::EventParams &e) {
+		UpdateUIState(UISTATE_PAUSEMENU);
+		Path outputPath;
+		std::string error;
+		if (!ExportAOTFunctionInventory(gamePath_, &outputPath, &error)) {
+			screenManager()->push(new MessagePopupScreen(dev->T("AOT export"), error, GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
+			return;
+		}
+		std::string message = "Editable function inventory saved to:\n" + outputPath.ToVisualString();
+		if (CanShareFiles()) {
+			if (ShareFilesAsZip("PPSSPP_AOT_Function_Inventory", { { outputPath, "functions.generated.cpp" } })) {
+				message += "\n\nA copy was also sent to the system share menu.";
+			}
+		}
+		screenManager()->push(new MessagePopupScreen(dev->T("AOT export"), message, GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
 	});
 
 	genCodeGroup->Add(new Choice(dev->T("Jit Compare")))->OnClick.Add([this](UI::EventParams &e) {

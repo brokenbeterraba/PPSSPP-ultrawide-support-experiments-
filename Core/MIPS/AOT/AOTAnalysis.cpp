@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iomanip>
 #include <sstream>
+#include <utility>
 
 #include "Core/MemMap.h"
 #include "Core/MIPS/AOT/AOTAnalysis.h"
@@ -88,7 +89,11 @@ bool AnalyzeCodeRange(u32 startAddress, u32 size, FunctionInventory *inventory, 
 		record.hasHash = function.hasHash;
 		record.usesVFPU = function.usesVFPU;
 		record.isStraightLeaf = function.isStraightLeaf;
-		record.name = function.name[0] ? function.name : "sub_" + std::to_string(function.start);
+		if (function.name[0]) {
+			record.name = function.name;
+		} else {
+			record.name = "sub_" + std::to_string(function.start);
+		}
 		inventory->functions.push_back(std::move(record));
 	}
 
