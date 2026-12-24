@@ -200,6 +200,8 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			<< std::hex << std::uppercase << imm << std::dec << "u)));\n";
 
 		if (isMergeAccess) {
+			out << "\tstd::uint32_t mergeAddressProbe" << index << " = 0;\n";
+			out << "\tif (!runtime->readU8(opaque, address" << index << ", &mergeAddressProbe" << index << ")) return NativeEntryResult::Fallback;\n";
 			out << "\tconst std::uint32_t alignedAddress" << index << " = address" << index << " & 0xFFFFFFFCu;\n";
 			out << "\tstd::uint32_t memoryValue" << index << " = 0;\n";
 			out << "\tif (!runtime->readU32(opaque, alignedAddress" << index << ", &memoryValue" << index << ")) return NativeEntryResult::Fallback;\n";

@@ -266,6 +266,7 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("alignedAddress0") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("0x00FFFFFFu >>") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("0xFFFFFF00u <<") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("mergeAddressProbe0") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("return NativeEntryResult::Fallback") != std::string::npos);
 
 	FILE *generatedModule = std::fopen("aot_generated_module_smoke.cpp", "wb");

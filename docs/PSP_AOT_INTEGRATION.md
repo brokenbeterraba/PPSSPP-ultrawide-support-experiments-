@@ -125,3 +125,6 @@ The focused Linux CI workflow exercises a synthetic integration chain: it genera
 The existing PPSSPP IR JIT already provides `IRFrontend::DoJit()` for MIPS-to-IR block
 lowering and `IRNativeBackend::CompileBlock()` for host code emission into runtime
 executable memory. The AOT subsystem has not reused the full IR lowering or IR native backend. It has its own initial straight-line ALU translator and module source generator. MIPSState owns a loaded module, and the JitAt path checks for an AOT entry before ordinary JIT compilation. The developer menu now includes an explicit user-selected import action. On Android, the selected module is copied into app-private cache storage and marked read-only before it is queued for loading, in line with Android's dynamic-code-loading requirements. The import UI warns that native modules execute with PPSSPP's app permissions and that identity checks are not a sandbox. No real game module has yet been loaded and compared against the interpreter in a running emulator, so AOT execution remains experimental and is not validated for general gameplay.
+
+
+Merge accesses validate the original effective address before reading or writing the aligned word.
