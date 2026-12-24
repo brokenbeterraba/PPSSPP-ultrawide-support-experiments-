@@ -438,7 +438,9 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	for (size_t i = 0; i < ARRAY_SIZE(branchInstructions); ++i) {
 		Memory::WriteUnchecked_U32(branchInstructions[i], branchFunctionAddress + static_cast<u32>(i * 4));
 	}
-	executableRanges.push_back({ branchFunctionAddress, static_cast<u32>(sizeof(branchInstructions)) });
+	executableRanges.push_back({ branchFunctionAddress, 8 });
+	executableRanges.push_back({ branchFunctionAddress + 8, 8 });
+	executableRanges.push_back({ branchFunctionAddress + 16, 4 });
 	std::string currentExecutableHash;
 	std::string hashError;
 	const bool hashReady = ComputeExecutableHashForRanges(executableRanges, &currentExecutableHash, &hashError);
