@@ -25,6 +25,9 @@
 #include <algorithm>
 #include <cstring>
 #include <utility>
+#if PPSSPP_PLATFORM(ANDROID)
+#include <sys/stat.h>
+#endif
 
 #include "ppsspp_config.h"
 
@@ -505,6 +508,14 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 					screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "Could not copy the selected module into app-private storage. Select a local native module built for this PPSSPP version and architecture.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
 					return;
 				}
+#if PPSSPP_PLATFORM(ANDROID)
+				// Android 14+ requires dynamically loaded code files to be read-only.
+				// The module remains in app-private storage and is made immutable before dlopen().
+				if (chmod(privateModulePath.ToCString(), S_IRUSR | S_IRGRP | S_IROTH) != 0) {
+					screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "Could not mark the copied native module as read-only. Android requires this for dynamically loaded code.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
+					return;
+				}
+#endif
 
 				MIPSComp::AOT::ModuleIdentity identity;
 				identity.architecture = MIPSComp::AOT::GetHostArchitecture();
