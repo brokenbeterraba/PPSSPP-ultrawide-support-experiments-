@@ -152,12 +152,16 @@ static bool IsSimpleMemoryInstruction(u32 op) {
 	switch (op >> 26) {
 	case 32:  // LB.
 	case 33:  // LH.
+	case 34:  // LWL.
 	case 35:  // LW.
 	case 36:  // LBU.
 	case 37:  // LHU.
+	case 38:  // LWR.
 	case 40:  // SB.
 	case 41:  // SH.
+	case 42:  // SWL.
 	case 43:  // SW.
+	case 46:  // SWR.
 		return true;
 	default:
 		return false;
@@ -185,12 +189,13 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 	// Invalid, misaligned and MMIO addresses fall back before changing guest state,
 	// allowing PPSSPP's normal memory exception and device paths to handle them.
 	if (IsSimpleMemoryInstruction(op)) {
-		const bool isLoad = primary == 32 || primary == 33 || primary == 35 || primary == 36 || primary == 37;
+		const bool isLoad = primary == 32 || primary == 33 || primary == 34 || primary == 35 || primary == 36 || primary == 37 || primary == 38;
+		const bool isMergeAccess = primary == 34 || primary == 38 || primary == 42 || primary == 46;
 		if (isLoad && rt == 0) {
 			return true;
 		}
 		emitA();
-		if (!isLoad) {
+		if (!isLoad || primary == 34 || primary == 38) {
 			emitB();
 		}
 		out << "\tconst std::uint32_t address" << index
@@ -205,6 +210,31 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 		}
 		out << "\tif (!mips->space || !mips->space->" << validCheck
 			<< "(address" << index << ")) return NativeEntryResult::Fallback;\n";
+
+		if (isMergeAccess) {
+			out << "\tconst std::uint32_t alignedAddress" << index << " = address" << index << " & 0xFFFFFFFCu;\\n";
+			out << "\tconst std::uint32_t memoryValue" << index << " = mips->space->ReadUnchecked_U32(alignedAddress" << index << ");\\n";
+			const std::string memoryValue = "memoryValue" + std::to_string(index);
+			const std::string address = "address" + std::to_string(index);
+			const std::string source = "b" + std::to_string(index);
+			const std::string shift = "((" + address + " & 3u) * 8u)";
+			if (primary == 34) {  // LWL.
+				out << "\tmips->r[" << rt << "] = (" << source << " & (0x00FFFFFFu >> " << shift
+					<< ")) | (" << memoryValue << " << (24u - " << shift << "));\\n";
+			} else if (primary == 38) {  // LWR.
+				out << "\tmips->r[" << rt << "] = (" << source << " & (0xFFFFFF00u << (24u - " << shift
+					<< "))) | (" << memoryValue << " >> " << shift << ");\\n";
+			} else if (primary == 42) {  // SWL.
+				out << "\tmips->space->WriteUnchecked_U32((" << source << " >> (24u - " << shift
+					<< ")) | (" << memoryValue << " & (0xFFFFFF00u << " << shift
+					<< ")), alignedAddress" << index << ");\\n";
+			} else {  // SWR.
+				out << "\tmips->space->WriteUnchecked_U32((" << source << " << " << shift
+					<< ") | (" << memoryValue << " & (0x00FFFFFFu >> (24u - " << shift
+					<< "))), alignedAddress" << index << ");\\n";
+			}
+			return true;
+		}
 
 		switch (primary) {
 		case 32:  // LB.
