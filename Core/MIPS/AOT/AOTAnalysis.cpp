@@ -473,10 +473,12 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			const u32 mask = 0xFFFFFFFFu >> (31u - rd);
 			const u32 sourceMask = mask >> saValue;
 			const u32 destinationMask = sourceMask << saValue;
-			emitA(); emitB();
+			emitB();
+			// Read rs directly: emitted temporary indices can be reused by earlier split blocks,
+			// while INS must consume the current architectural source register value.
 			out << "\tmips->r[" << rt << "] = (b" << index << " & ~0x"
-				<< std::hex << std::uppercase << destinationMask << "u) | ((a" << index
-				<< " & 0x" << sourceMask << "u) << " << std::dec << saValue << "u);\n";
+				<< std::hex << std::uppercase << destinationMask << "u) | ((mips->r[" << rs
+				<< "] & 0x" << sourceMask << "u) << " << std::dec << saValue << "u);\n";
 			return true;
 		}
 		if (funct == 0x20) {  // Allegrex SEB/SEH/BITREV/WSBH/WSBW.
