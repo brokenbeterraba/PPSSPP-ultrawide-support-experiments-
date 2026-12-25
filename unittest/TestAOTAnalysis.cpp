@@ -784,6 +784,16 @@ bool TestAOTGeneratedNativeModuleExecution() {
 					EXPECT_TRUE(mips.r[5] == (taken ? 0u : 2u));
 					EXPECT_TRUE(mips.r[6] == 3u);
 				}
+				// Enter through the actual native JIT dispatcher instead of calling JitAt directly.
+				// The AOT block should consume the remaining budget and return from RunDowncount.
+				mips.pc = codeAddress;
+				mips.downcount = totalCycles - 1;
+				mips.inDelaySlot = false;
+				mips.jit->RunDowncount();
+				EXPECT_TRUE(mips.pc == codeAddress + sizeof(code));
+				EXPECT_TRUE(mips.downcount == -1);
+				EXPECT_TRUE(mips.r[0] == 0);
+
 				mips.UnloadAOTModule();
 				EXPECT_TRUE(mips.FindAOTFunction(codeAddress) == nullptr);
 				EXPECT_TRUE(mips.FindAOTFunction(memoryFunctionAddresses[0]) == nullptr);
