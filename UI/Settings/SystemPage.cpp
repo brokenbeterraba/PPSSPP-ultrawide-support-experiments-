@@ -43,6 +43,7 @@
 #include "Core/ConfigValues.h"
 #include "Core/HLE/sceUtility.h"
 #include "Core/MIPS/IR/IRJit.h"
+#include "Core/MIPS/MIPS.h"
 #include "Core/Reporting.h"
 #include "Core/System.h"
 #include "Core/Util/PathUtil.h"
@@ -270,6 +271,17 @@ void BuildSystemSettings(SettingsPage *page, SystemPageState *state) {
 		})
 		.Hint({I18NCat::SYSTEM, "Persistent JIT cache Tip",
 			"Compiles blocks as you play, saves optimized IR for this game, and reuses it on later launches. Uses extra storage. Only applies to the native JIT core."});
+	page->Setting(&g_Config.bEnableAOTRecompiler)
+		.EnabledFunc([] {
+			return g_Config.IsGameSpecific() && System_GetPropertyBool(SYSPROP_CAN_JIT) &&
+				(g_Config.iCpuCore == (int)CPUCore::JIT || g_Config.iCpuCore == (int)CPUCore::JIT_IR);
+		})
+		.OnChange([](UI::EventParams &) {
+			if (!g_Config.bEnableAOTRecompiler && currentMIPS)
+				currentMIPS->UnloadAOTModule();
+		})
+		.Hint({I18NCat::SYSTEM, "Native AOT modules Tip",
+			"Allows trusted precompiled native AOT modules for this game. The experimental AOT pipeline does not yet compile new native modules automatically; ordinary JIT remains the fallback."});
 	page->Choice("Clear persistent JIT cache").OnClick([host](UI::EventParams &) {
 		const std::string gameID = g_Config.GetGameID();
 		auto sy = GetI18NCategory(I18NCat::SYSTEM);
