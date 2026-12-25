@@ -248,7 +248,7 @@ static bool ExportEditableAOTProject(const Path &gamePath, std::vector<ShareZipE
 
 	std::string gameFolder = SanitizeString(identity.gameID.empty() ? gamePath.GetFilename() : identity.gameID, StringRestriction::FileName);
 	if (gameFolder.empty()) gameFolder = "UnknownGame";
-	const Path folder = GetSysDirectory(DIRECTORY_DUMP) / "AOTProjects" / gameFolder;
+	const Path folder = GetSysDirectory(DIRECTORY_DUMP) / "AOT" / gameFolder;
 	if (!File::CreateFullPath(folder)) {
 		if (error) *error = "Could not create the AOT project folder: " + folder.ToVisualString();
 		return false;
@@ -544,7 +544,7 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 			screenManager()->push(new MessagePopupScreen(dev->T("AOT export"), error, GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
 			return;
 		}
-		std::string message = "Generated " + std::to_string(nativeBlockCount) + " editable native AOT blocks.\nProject files saved under PSP/SYSTEM/DUMP/AOTProjects.";
+		std::string message = "Generated " + std::to_string(nativeBlockCount) + " editable native AOT blocks.\nProject files saved under PSP/SYSTEM/DUMP/AOT/<GameID>.";
 		message += "\n\nmodule.generated.cpp contains the native code compiled into the module. functions.generated.cpp is an editable inventory of analyzed PSP functions and provenance metadata. Compile the module with the exact matching PPSSPP/NDK toolchain. Selected common branches with safe integer delay slots and supported RAM accesses are native; branch-likely forms, unsafe delay slots, FPU/VFPU, syscalls, and unsupported accesses remain on the normal JIT path.";
 		if (CanShareFiles() && ShareFilesAsZip("PPSSPP_Editable_AOT_Project", projectFiles)) {
 			message += "\n\nThe complete editable project was also sent to the system share menu.";
