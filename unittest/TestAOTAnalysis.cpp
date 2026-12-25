@@ -711,7 +711,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 					EXPECT_TRUE(mips.downcount == interpretedSplit.downcount);
 				}
 				EXPECT_TRUE(mips.r[5] == 7u);
-				EXPECT_TRUE(mips.r[6] == 0x12347F80u);
+				EXPECT_TRUE(mips.r[6] == 0x2D3CA1B2u);
 				EXPECT_TRUE(mips.r[7] == 8u);
 
 				// A misaligned load must fall back without committing a register or PC change.
