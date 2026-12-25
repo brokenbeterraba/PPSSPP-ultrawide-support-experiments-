@@ -99,3 +99,13 @@ The 17 commits unique to `feature/psp-aot-runtime` were compared against the com
 They were not copied wholesale into `feature/psp-aot-recompiler`: the runtime branch uses an older AOT JIT wrapper and descriptor/API shape, while the recompiler branch already contains the newer `AOTNativeModule` ABI v2, `MIPSState` module ownership, and the JitCommon dispatcher hook. Importing both paths would create duplicate dispatch and incompatible module contracts. The useful behavior was reviewed and the per-game automatic discovery/install path was implemented against the current ABI instead.
 
 The runtime branch remains a reference for its IR source-emission approach, but its source emitter must be ported deliberately if we later choose to combine it with the current Allegrex translator. No merge or cherry-pick was performed.
+
+
+## Per-game AOT controls (2026-12-25)
+
+- Added the progressive AOT capture toggle to the per-game System settings page. It is available only for games using a supported native JIT CPU core on a device that supports JIT.
+- The capture setting reuses the validated persistent portable IR cache. It is explicitly described in the UI as a capture/analysis stage, not as a complete native recompilation.
+- Added a separate native AOT module toggle with a clearer explanation of the exact game/build/translator/host identity requirements and JIT fallback behavior.
+- Added a per-game action to remove the installed native module without deleting the editable source project or persistent JIT/IR cache.
+- The developer tools menu continues to provide editable project export and trusted native module import. The normal per-game settings page now exposes the execution/capture controls and installed-module cleanup.
+- No build was started and no runtime validation was performed for this UI change.
