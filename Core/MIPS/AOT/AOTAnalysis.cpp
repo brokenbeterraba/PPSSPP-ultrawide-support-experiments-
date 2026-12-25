@@ -216,14 +216,14 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 				out << "\tmips->r[" << rt << "] = (" << source << " & (0xFFFFFF00u << (24u - " << shift
 					<< "))) | (" << memoryValue << " >> " << shift << ");\n";
 			} else if (primary == 42) {  // SWL.
-				out << "\\tconst std::uint32_t mergedValue" << index << " = (" << source
-					<< " >> (24u - " << shift << ")) | (" << memoryValue << " & (0xFFFFFF00u << " << shift << "));\\n";
+				out << "\tconst std::uint32_t mergedValue" << index << " = (" << source
+					<< " >> (24u - " << shift << ")) | (" << memoryValue << " & (0xFFFFFF00u << " << shift << "));\n";
 			} else {  // SWR.
-				out << "\\tconst std::uint32_t mergedValue" << index << " = (" << source
-					<< " << " << shift << ") | (" << memoryValue << " & (0x00FFFFFFu >> (24u - " << shift << ")));\\n";
+				out << "\tconst std::uint32_t mergedValue" << index << " = (" << source
+					<< " << " << shift << ") | (" << memoryValue << " & (0x00FFFFFFu >> (24u - " << shift << ")));\n";
 			}
-			out << "\\tif (!runtime->writeU32(opaque, alignedAddress" << index << ", mergedValue" << index
-				<< ")) return NativeEntryResult::Fallback;\\n";
+			out << "\tif (!runtime->writeU32(opaque, alignedAddress" << index << ", mergedValue" << index
+				<< ")) return NativeEntryResult::Fallback;\n";
 			}
 			return true;
 		}
