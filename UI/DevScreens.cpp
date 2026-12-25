@@ -264,7 +264,7 @@ static bool ExportEditableAOTProject(const Path &gamePath, std::vector<ShareZipE
 	const std::string projectManifest = StringFromFormat(
 		"{\n  \"format_version\": 1,\n  \"game_id\": \"%s\",\n  \"executable_sha256\": \"%s\",\n  \"translator_version\": \"%s\",\n  \"project_revision\": \"%s\",\n  \"host_architecture\": \"%s\",\n  \"native_block_count\": %zu,\n  \"generated_files\": [\n    \"functions.generated.cpp\", \"module.generated.cpp\", \"CMakeLists.txt\", \"build-android-aot.sh\", \"README.md\"\n  ]\n}\n",
 		identity.gameID.c_str(), identity.executableHash.c_str(), identity.translatorVersion.c_str(),
-		identity.projectRevision.c_str(), MIPSComp::AOT::HostArchitectureName(identity.architecture), nativeBlocks.size());
+		identity.projectRevision.c_str(), MIPSComp::AOT::HostArchitectureName(identity.architecture), static_cast<unsigned int>(nativeBlocks.size()));
 	const std::string initialUserPatches = "{\n  \"format_version\": 1,\n  \"patches\": []\n}\n";
 	const std::string cmake = R"AOTCMAKE(cmake_minimum_required(VERSION 3.18)
 project(PPSSPP_AOT_Module LANGUAGES CXX)
