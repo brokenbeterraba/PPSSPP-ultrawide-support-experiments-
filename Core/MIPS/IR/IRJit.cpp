@@ -61,7 +61,7 @@ namespace {
 static bool IsPersistentIRCacheEnabled() {
 	// Progressive AOT capture reuses PPSSPP's validated portable IR cache. Native code is
 	// re-emitted by the active backend on each launch; no process-specific code pointers persist.
-	return IsPersistentIRCacheEnabled() || g_Config.bAOTProgressiveCapture;
+	return g_Config.bPersistentJitCache || g_Config.bAOTProgressiveCapture;
 }
 
 
