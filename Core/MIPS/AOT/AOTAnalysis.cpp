@@ -200,22 +200,23 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			<< std::hex << std::uppercase << imm << std::dec << "u)));\n";
 
 		if (isMergeAccess) {
-			out << "\tstd::uint32_t mergeAddressProbe" << index << " = 0;\n";
-			out << "\tif (!runtime->readU8(opaque, address" << index << ", &mergeAddressProbe" << index << ")) return NativeEntryResult::Fallback;\n";
-			out << "\tconst std::uint32_t alignedAddress" << index << " = address" << index << " & 0xFFFFFFFCu;\n";
-			out << "\tstd::uint32_t memoryValue" << index << " = 0;\n";
-			out << "\tif (!runtime->readU32(opaque, alignedAddress" << index << ", &memoryValue" << index << ")) return NativeEntryResult::Fallback;\n";
-			const std::string memoryValue = "memoryValue" + std::to_string(index);
-			const std::string address = "address" + std::to_string(index);
-			const std::string source = "b" + std::to_string(index);
-			const std::string shift = "((" + address + " & 3u) * 8u)";
-			if (primary == 34) {  // LWL.
-				out << "\tmips->r[" << rt << "] = (" << source << " & (0x00FFFFFFu >> " << shift
-					<< ")) | (" << memoryValue << " << (24u - " << shift << "));\n";
-			} else if (primary == 38) {  // LWR.
-				out << "\tmips->r[" << rt << "] = (" << source << " & (0xFFFFFF00u << (24u - " << shift
-					<< "))) | (" << memoryValue << " >> " << shift << ");\n";
-			} else if (primary == 42) {  // SWL.
+		out << "\tstd::uint32_t mergeAddressProbe" << index << " = 0;\n";
+		out << "\tif (!runtime->readU8(opaque, address" << index << ", &mergeAddressProbe" << index << ")) return NativeEntryResult::Fallback;\n";
+		out << "\tconst std::uint32_t alignedAddress" << index << " = address" << index << " & 0xFFFFFFFCu;\n";
+		out << "\tstd::uint32_t memoryValue" << index << " = 0;\n";
+		out << "\tif (!runtime->readU32(opaque, alignedAddress" << index << ", &memoryValue" << index << ")) return NativeEntryResult::Fallback;\n";
+		const std::string memoryValue = "memoryValue" + std::to_string(index);
+		const std::string address = "address" + std::to_string(index);
+		const std::string source = "b" + std::to_string(index);
+		const std::string shift = "((" + address + " & 3u) * 8u)";
+		if (primary == 34) {  // LWL.
+			out << "\tmips->r[" << rt << "] = (" << source << " & (0x00FFFFFFu >> " << shift
+				<< ")) | (" << memoryValue << " << (24u - " << shift << "));\n";
+		} else if (primary == 38) {  // LWR.
+			out << "\tmips->r[" << rt << "] = (" << source << " & (0xFFFFFF00u << (24u - " << shift
+				<< "))) | (" << memoryValue << " >> " << shift << ");\n";
+		} else {
+			if (primary == 42) {  // SWL.
 				out << "\tconst std::uint32_t mergedValue" << index << " = (" << source
 					<< " >> (24u - " << shift << ")) | (" << memoryValue << " & (0xFFFFFF00u << " << shift << "));\n";
 			} else {  // SWR.
@@ -224,9 +225,9 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			}
 			out << "\tif (!runtime->writeU32(opaque, alignedAddress" << index << ", mergedValue" << index
 				<< ")) return NativeEntryResult::Fallback;\n";
-			}
-			return true;
 		}
+		return true;
+	}
 
 		switch (primary) {
 		case 32:  // LB.

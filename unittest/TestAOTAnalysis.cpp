@@ -285,6 +285,22 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("mergeAddressProbe0") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("return NativeEntryResult::Fallback") != std::string::npos);
 
+	// Merge loads must read only; merge stores must emit a single validated write.
+	for (u32 memoryOp : { 0x88000000u, 0x98000000u, 0xA8000000u, 0xB8000000u }) {
+		NativeBlockRecord mergeBlock;
+		mergeBlock.guestAddress = 0x08806000u;
+		mergeBlock.guestSize = 4;
+		mergeBlock.downcountAmount = 1;
+		mergeBlock.instructions = { memoryOp };
+		const std::string mergeSource = GenerateEditableNativeModuleSource({ mergeBlock }, identity);
+		EXPECT_TRUE(!mergeSource.empty());
+		const bool mergeLoad = (memoryOp >> 26) == 34 || (memoryOp >> 26) == 38;
+		EXPECT_TRUE(mergeSource.find("runtime->readU32(opaque, alignedAddress0") != std::string::npos);
+		EXPECT_TRUE((mergeSource.find("runtime->writeU32(opaque, alignedAddress0") == std::string::npos) == mergeLoad);
+		EXPECT_TRUE((mergeSource.find("mergedValue0") != std::string::npos) == !mergeLoad);
+	}
+
+
 	FILE *generatedModule = std::fopen("aot_generated_module_smoke.cpp", "wb");
 	EXPECT_TRUE(generatedModule != nullptr);
 	if (!generatedModule) {
