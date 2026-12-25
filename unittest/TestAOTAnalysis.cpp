@@ -215,6 +215,13 @@ bool TestAOTInventorySource() {
 	identity.architecture = GetHostArchitecture();
 	identity.executableHash = executableHash;
 	const std::string nativeSource = GenerateEditableNativeModuleSource(nativeBlocks, identity);
+	const size_t insPosition = nativeSource.find("mips->r[25]");
+	if (insPosition != std::string::npos) {
+		printf("AOT INS generated code: %s\\n", nativeSource.substr(insPosition, 220).c_str());
+	} else {
+		printf("AOT INS generated code is missing r25 write\\n");
+	}
+	EXPECT_TRUE(insPosition != std::string::npos);
 	Memory::Shutdown();
 	EXPECT_TRUE(!nativeSource.empty());
 
