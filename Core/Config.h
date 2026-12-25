@@ -254,6 +254,8 @@ public:
 	int iCpuCore;
 	// Persist optimized IR blocks for this game and re-emit native code on later runs.
 	bool bPersistentJitCache;
+	// Capture native-JIT-compiled blocks progressively for the experimental per-game AOT workflow.
+	bool bAOTProgressiveCapture = false;
 	// Allow loading trusted, precompiled native AOT modules for this game.
 	bool bEnableAOTRecompiler = false;
 	// Run homebrew's Media Engine code (Core/MIPS/MeCore.h). Global for now, in developer settings.
