@@ -421,6 +421,10 @@ const float vfpuPrefixConstants[8] = { 0.f, 1.f, 2.f, 0.5f, 3.f, 1.f / 3.f, 0.25
 
 
 bool MIPSState::LoadAOTModule(const Path &modulePath, const MIPSComp::AOT::ModuleIdentity &identity, std::string *error) {
+	if (!g_Config.bEnableAOTRecompiler) {
+		if (error) *error = "Native AOT module execution is disabled in the per-game settings.";
+		return false;
+	}
 	if (IsMediaEngine() || !jit) {
 		if (error) *error = "Native AOT modules require the main PSP CPU running a native JIT core.";
 		return false;
