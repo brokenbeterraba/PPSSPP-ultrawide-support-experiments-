@@ -28,6 +28,7 @@
 #endif
 
 #include "Common/CommonTypes.h"
+#include "Common/File/FileUtil.h"
 #include "Common/Math/SIMDHeaders.h"
 #include "Common/Serialize/Serializer.h"
 #include "Common/Serialize/SerializeFuncs.h"
