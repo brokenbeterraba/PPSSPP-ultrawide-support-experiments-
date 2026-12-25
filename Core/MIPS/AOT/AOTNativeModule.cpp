@@ -99,17 +99,18 @@ static bool ValidateNativeModuleTable(const NativeModuleDescriptorV1 *descriptor
 		return SetError(error, "The native module has an empty, oversized, or missing function table.");
 	}
 
-	uint32_t previousAddress = 0;
+	uint64_t previousEnd = 0;
 	for (uint32_t i = 0; i < descriptor->entryCount; ++i) {
 		const NativeFunctionEntryV1 &entry = descriptor->entries[i];
 		if ((entry.guestAddress & 3) != 0 || entry.guestSize == 0 || (entry.guestSize & 3) != 0 ||
 			entry.guestAddress > 0xFFFFFFFFu - entry.guestSize || !entry.entry) {
 			return SetError(error, "The native module contains an invalid guest function record.");
 		}
-		if (i > 0 && entry.guestAddress <= previousAddress) {
-			return SetError(error, "The native module function table must be strictly sorted by guest address.");
+		const uint64_t entryEnd = static_cast<uint64_t>(entry.guestAddress) + entry.guestSize;
+		if (i > 0 && static_cast<uint64_t>(entry.guestAddress) < previousEnd) {
+			return SetError(error, "The native module function table must be sorted and contain no overlapping guest ranges.");
 		}
-		previousAddress = entry.guestAddress;
+		previousEnd = entryEnd;
 	}
 	return true;
 }

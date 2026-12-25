@@ -439,11 +439,7 @@ bool MIPSState::LoadAOTModule(const Path &modulePath, const MIPSComp::AOT::Modul
 		return false;
 	}
 
-	// Replace an older module only after the new one has passed ABI and identity validation.
-	UnloadAOTModule();
-
-	// Invalidate any JIT blocks before publishing the module. Then mark each AOT entry
-	// with the native dispatcher's compile-hook address so execution reaches JitAt().
+	// Validate all HLE replacement conflicts before disturbing the currently active module.
 	const MIPSComp::AOT::NativeModuleDescriptorV1 *descriptor = module->Descriptor();
 	for (u32 i = 0; i < descriptor->entryCount; ++i) {
 		const MIPSComp::AOT::NativeFunctionEntryV1 &entry = descriptor->entries[i];
@@ -457,6 +453,11 @@ bool MIPSState::LoadAOTModule(const Path &modulePath, const MIPSComp::AOT::Modul
 		}
 	}
 
+	// Publish the replacement only after the new module has passed every validation.
+	UnloadAOTModule();
+
+	// Invalidate any JIT blocks before publishing the module. Then mark each AOT entry
+	// with the native dispatcher's compile-hook address so execution reaches JitAt().
 	for (u32 i = 0; i < descriptor->entryCount; ++i) {
 		const MIPSComp::AOT::NativeFunctionEntryV1 &entry = descriptor->entries[i];
 		InvalidateICacheRangeImmediate(entry.guestAddress, entry.guestSize);

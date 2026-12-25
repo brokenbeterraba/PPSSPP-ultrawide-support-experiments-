@@ -217,6 +217,17 @@ bool TestAOTInventorySource() {
 	const std::string nativeSource = GenerateEditableNativeModuleSource(nativeBlocks, identity);
 	Memory::Shutdown();
 	EXPECT_TRUE(!nativeSource.empty());
+
+	// J/JAL targets use the upper bits of PC+4, including a 256 MiB boundary crossing.
+	NativeBlockRecord jumpBlock;
+	jumpBlock.guestAddress = 0x0FFFFFFCu;
+	jumpBlock.guestSize = 8;
+	jumpBlock.downcountAmount = 2;
+	jumpBlock.instructions = { 0x08000000u, 0x00000000u };  // J 0; NOP delay slot.
+	const std::string jumpSource = GenerateEditableNativeModuleSource({ jumpBlock }, identity);
+	EXPECT_TRUE(jumpSource.find("((branchPC0 + 4u) & 0xF0000000u)") != std::string::npos);
+	EXPECT_TRUE(jumpSource.find("0x0u << 2") != std::string::npos);
+
 	EXPECT_TRUE(nativeSource.find("AotBlock_8804000") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->downcount -= " + std::to_string(block.downcountAmount)) != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotArithmeticShiftRight(b4, a4)") != std::string::npos);
@@ -360,7 +371,16 @@ bool TestAOTNativeModuleDescriptor() {
 	descriptor.entries = unsorted;
 	EXPECT_FALSE(ValidateNativeModuleDescriptor(&descriptor, expected, &error));
 
+	const NativeFunctionEntryV1 overlapping[] = {
+		{ 0x08804000, 0x20, &TestAOTNativeEntry },
+		{ 0x08804010, 0x10, &TestAOTNativeEntry },
+	};
+	descriptor.entries = overlapping;
+	descriptor.entryCount = sizeof(overlapping) / sizeof(overlapping[0]);
+	EXPECT_FALSE(ValidateNativeModuleDescriptor(&descriptor, expected, &error));
+
 	descriptor.entries = entries;
+	descriptor.entryCount = sizeof(entries) / sizeof(entries[0]);
 	const NativeFunctionEntryV1 invalid[] = {
 		{ 0x08804001, 0x10, &TestAOTNativeEntry },
 	};

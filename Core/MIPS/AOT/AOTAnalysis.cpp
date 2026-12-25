@@ -607,7 +607,7 @@ static bool EmitBranchAndDelaySlot(u32 branchOp, u32 delayOp, size_t index, std:
 		break;
 	case 2:
 	case 3:
-		target = "(branchPC" + std::to_string(index) + " & 0xF0000000u) | (0x" +
+		target = "((branchPC" + std::to_string(index) + " + 4u) & 0xF0000000u) | (0x" +
 			[&]() { std::ostringstream v; v << std::hex << std::uppercase << (branchOp & 0x03FFFFFFu); return v.str(); }() + "u << 2)";
 		linkToRA = primary == 3;
 		break;
