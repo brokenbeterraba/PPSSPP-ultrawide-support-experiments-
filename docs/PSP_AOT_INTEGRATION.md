@@ -74,12 +74,12 @@ artifact identity.
 - [x] Expose a stable copy of PPSSPP's analyzed function records for an address range.
 - [x] Analyze a loaded code range using PPSSPP's existing function scanner when no entries are known.
 - [x] Generate an editable C++ inventory source with guest addresses, sizes, PPSSPP function hashes, VFPU flags, and provenance metadata.
-- [x] Add a developer-menu action to save the current function inventory under `PSP/SYSTEM/DUMP/AOTProjects/` and offer a shareable copy.
+- [x] Add a developer-menu action to save the current function inventory under `PSP/SYSTEM/DUMP/AOT/<gameID>/` and offer a shareable copy.
 - [ ] Export ELF executable segments, relocations, imports/exports, and resource references as a complete project.
 - [x] Add deterministic unit coverage for generated inventory identity, records, and escaped names.
 - [ ] Add deterministic tests for function boundaries, delay slots, and symbol mapping.
 
-The developer-menu exporter writes a editable per-game project under `PSP/SYSTEM/DUMP/AOT/<gameID>/`: `functions.generated.cpp`, `module.generated.cpp`, `CMakeLists.txt`, and `README.md`. The project can be shared as a ZIP. Unit coverage checks metadata, escaped names, and generated native source.
+The developer-menu exporter writes a editable per-game project under `PSP/SYSTEM/DUMP/AOT/<gameID>/`: `functions.generated.cpp`, `module.generated.cpp`, `CMakeLists.txt`, `README.md`, `build-android-aot.sh`, `project.json`, and the preserved `user-patches.json` workspace file. The project can be shared as a ZIP. Unit coverage checks metadata, escaped names, and generated native source.
 
 ### M2 – first executable subset
 - [x] Add an initial static translator for a conservative straight-line Allegrex subset: immediate/register integer ALU, shifts and ROTR/ROTRV, comparisons, CLZ/CLO, MAX/MIN, EXT/INS, WSBH/WSBW, SEB/SEH, BITREV, HI/LO transfers, MULT/DIV and MADD/MADDU/MSUB/MSUBU (including PSP divide-by-zero and signed-overflow behavior), plus standalone LB/LH/LWL/LW/LBU/LHU/LWR/SB/SH/SWL/SW/SWR accesses to valid PSP RAM, including unaligned word merges, and common BEQ/BNE/BLEZ/BGTZ/BLTZ/BGEZ/J/JAL/JR/JALR blocks paired with a safe integer delay slot.
