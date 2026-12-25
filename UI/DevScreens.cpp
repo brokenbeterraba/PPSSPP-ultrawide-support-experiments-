@@ -344,6 +344,12 @@ Linux:
 PPSSPP_SOURCE_DIR=/path/to/PPSSPP PPSSPP_BUILD_DIR=/path/to/PPSSPP/build cmake -S . -B build-aot
 cmake --build build-aot --config Release
 
+Windows (Visual Studio x64):
+set PPSSPP_SOURCE_DIR=C:\\path\\to\\PPSSPP
+set PPSSPP_BUILD_DIR=C:\\path\\to\\PPSSPP\\build
+cmake -S . -B build-aot -A x64
+cmake --build build-aot --config Release
+
 Android:
 Use the same Android NDK toolchain and ABI as PPSSPP. The exported project includes `build-android-aot.sh`; for an ARM64 PPSSPP build, run:
 ANDROID_NDK_HOME=/path/to/ndk PPSSPP_SOURCE_DIR=/path/to/PPSSPP PPSSPP_BUILD_DIR=/path/to/PPSSPP/build bash build-android-aot.sh
