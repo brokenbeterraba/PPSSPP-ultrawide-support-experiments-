@@ -564,7 +564,7 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 					screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "The active game has no safe Game ID for a per-game AOT module.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
 					return;
 				}
-				const Path moduleDirectory = GetSysDirectory(DIRECTORY_CACHE) / "AOT" / gameID;
+				const Path moduleDirectory = GetSysDirectory(DIRECTORY_APP_CACHE) / "AOT" / gameID;
 				if (!File::CreateFullPath(moduleDirectory)) {
 					screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "Could not create the per-game AOT module directory.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
 					return;
