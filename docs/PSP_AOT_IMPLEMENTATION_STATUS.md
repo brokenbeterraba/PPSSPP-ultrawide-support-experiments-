@@ -15,9 +15,10 @@ It is deliberately separate from the existing persistent IR/JIT cache.
 ## Still missing for the requested automatic workflow
 
 1. **Automatic per-game discovery and identity**
-   - Obtain the active game's stable ID and executable fingerprint from the loaded game, not from caller-supplied guesses.
-   - Include host ABI, architecture, translator version, relevant JIT/compiler options, and source-code fingerprint in cache identity.
-   - Reject stale, partial, malformed, or mismatched cache data.
+   - The developer import action now installs the selected module at `CACHE/AOT/<GameID>/ppsspp_aot_module.<platform extension>` instead of a one-off filename.
+   - The CPU dispatcher now probes that per-game location once, on its own thread, when native AOT is enabled; it derives Game ID, host architecture, translator version, and PPSSPP revision locally.
+   - Module loading still derives the translated-code fingerprint from the live PSP memory ranges and rejects mismatched identities.
+   - Remaining: include relevant compiler/JIT options and a project manifest hash in the identity; support a safe retry/reload policy for changed overlays.
 
 2. **Progressive capture from normal execution**
    - Observe successfully compiled/executed JIT blocks on the emulation thread.
@@ -51,8 +52,9 @@ It is deliberately separate from the existing persistent IR/JIT cache.
    - Each mod needs its own compatibility declaration and can be independently disabled.
 
 7. **Android storage and lifecycle**
-   - Use an app-private cache directory keyed by game ID and ABI; never require root or write into the ISO.
-   - Use atomic temporary-file writes, bounded cache size, cleanup, and recovery after interrupted writes.
+   - The installed native module now uses the per-game PPSSPP cache directory and the stable platform filename; Android copies are made read-only before dynamic loading.
+   - Re-import replaces the previous module and the dispatcher discovers it automatically on a later game start while the per-game setting is enabled.
+   - Remaining: atomic staging/rename, bounded cache management, interrupted-write recovery, and explicit ABI subdirectories for devices that support multiple host ABIs.
    - Do not invoke an external Clang/NDK toolchain during gameplay. Android runtime generation must use PPSSPP's in-process native backend or a safe portable representation.
 
 ## Required validation before calling the feature complete
@@ -78,3 +80,13 @@ The existing precompiled-module loader and limited translator are foundations on
 - This is the first automatic, progressive capture/reuse path connected to the AOT settings. It is **not yet full static recompilation**, does not export editable C++ for every captured block, and does not eliminate backend code emission at startup.
 - The separate `EnableAOTRecompiler` setting still controls loading trusted, precompiled native shared modules.
 - No build was started for this change. Build and runtime validation remain pending under the user's explicit authorization gate.
+
+
+## Per-game module discovery integration (2026-12-25)
+
+- Added CPU-thread automatic discovery of a trusted native module at `CACHE/AOT/<GameID>/ppsspp_aot_module.<so|dll|dylib>` when `EnableAOTRecompiler` is enabled.
+- The module is looked up once per MIPS CPU initialization; a missing or rejected module leaves the ordinary PPSSPP JIT path active.
+- Updated the developer import action to install to the same stable per-game path, replacing an existing module safely and preserving Android's read-only requirement for dynamically loaded code.
+- Corrected the import-side translator identity from v9 to v13 so it matches the current project exporter.
+- This connects installation to future automatic loading; it does not generate the shared library on the Android device or make the current instruction translator complete.
+- No build or runtime test was run for these changes.
