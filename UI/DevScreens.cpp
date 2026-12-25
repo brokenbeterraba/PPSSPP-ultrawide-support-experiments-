@@ -362,7 +362,7 @@ The current prototype translates conservative straight-line Allegrex integer blo
 
 `module.generated.cpp` is the freshly generated baseline. `module.cpp` is the actual editable native source compiled into the shared module. Edit `module.cpp` directly to change game behavior; the next export refreshes `module.generated.cpp` but deliberately preserves `module.cpp` so your changes are not overwritten. To discard your edits and return to the latest generated baseline, replace `module.cpp` with `module.generated.cpp`. `functions.generated.cpp` is the function inventory and provenance report; it is not a runtime translation unit.
 
-module.generated.cpp is editable native source, not a ready-made binary. Review changes and compile only trusted projects. Native modules execute with PPSSPP's process permissions; identity checks are not a sandbox.
+module.cpp is editable native source, not a ready-made binary. Review changes and compile only trusted projects. Native modules execute with PPSSPP's process permissions; identity checks are not a sandbox.
 
 All game-specific modifications belong directly in `module.cpp`. There is no separate patch file or patch parser. Keep a copy of your edited source before replacing it with a newly generated baseline.
 )AOTREADME";
