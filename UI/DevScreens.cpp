@@ -345,8 +345,8 @@ PPSSPP_SOURCE_DIR=/path/to/PPSSPP PPSSPP_BUILD_DIR=/path/to/PPSSPP/build cmake -
 cmake --build build-aot --config Release
 
 Windows (Visual Studio x64):
-set PPSSPP_SOURCE_DIR=C:\\path\\to\\PPSSPP
-set PPSSPP_BUILD_DIR=C:\\path\\to\\PPSSPP\\build
+set PPSSPP_SOURCE_DIR=C:\path\to\PPSSPP
+set PPSSPP_BUILD_DIR=C:\path\to\PPSSPP\\build
 cmake -S . -B build-aot -A x64
 cmake --build build-aot --config Release
 
