@@ -315,7 +315,9 @@ The resulting shared library must match the architecture, ABI, exact PPSSPP Git 
 
 ## Translation coverage
 
-The current prototype translates conservative straight-line Allegrex integer blocks, HI/LO multiply/divide/accumulate operations, shifts/rotates, CLZ/CLO, MAX/MIN, bitfield and byte/bit operations, plus standalone RAM load/store blocks (including LWL/LWR/SWL/SWR merges). Linear sequences are split around memory instructions so an invalid or unsupported access can fall back without partial guest-state changes. Branches and delay slots, FPU/VFPU, syscalls, LL/SC, MMIO, and unrecognized instructions remain on the normal PPSSPP JIT path.
+The current prototype translates conservative straight-line Allegrex integer blocks, HI/LO multiply/divide/accumulate operations, shifts/rotates, CLZ/CLO, MAX/MIN, bitfield and byte/bit operations, plus standalone RAM load/store blocks (including LWL/LWR/SWL/SWR merges). Linear sequences are split around memory instructions so an invalid or unsupported access can fall back without partial guest-state changes. Selected common branches (BEQ/BNE/BLEZ/BGTZ/BLTZ/BGEZ/J/JAL/JR/JALR) are translated together with a safe integer delay slot, and direct in-function targets become separate native entries. Branch-likely forms, branches inside delay slots, unsafe delay slots, FPU/VFPU, syscalls, LL/SC, MMIO, and unrecognized instructions remain on the normal PPSSPP JIT path.
+
+`module.generated.cpp` contains the editable native functions and descriptor that CMake compiles into the shared module. `functions.generated.cpp` is the editable function inventory and provenance report; it is not a second runtime translation unit.
 
 module.generated.cpp is editable native source, not a ready-made binary. Review changes and compile only trusted projects. Native modules execute with PPSSPP's process permissions; identity checks are not a sandbox.
 )AOTREADME";
@@ -490,8 +492,8 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 			screenManager()->push(new MessagePopupScreen(dev->T("AOT export"), error, GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
 			return;
 		}
-		std::string message = "Generated " + std::to_string(nativeBlockCount) + " editable native ALU blocks.\nProject files saved under PSP/SYSTEM/DUMP/AOTProjects.";
-		message += "\n\nCompile module.generated.cpp as a shared library with the exact matching PPSSPP/NDK toolchain. The prototype keeps branches, delay slots, FPU/VFPU, syscalls, and unsupported accesses on the normal JIT path.";
+		std::string message = "Generated " + std::to_string(nativeBlockCount) + " editable native AOT blocks.\nProject files saved under PSP/SYSTEM/DUMP/AOTProjects.";
+		message += "\n\nmodule.generated.cpp contains the native code compiled into the module. functions.generated.cpp is an editable inventory of analyzed PSP functions and provenance metadata. Compile the module with the exact matching PPSSPP/NDK toolchain. Selected common branches with safe integer delay slots and supported RAM accesses are native; branch-likely forms, unsafe delay slots, FPU/VFPU, syscalls, and unsupported accesses remain on the normal JIT path.";
 		if (CanShareFiles() && ShareFilesAsZip("PPSSPP_Editable_AOT_Project", projectFiles)) {
 			message += "\n\nThe complete editable project was also sent to the system share menu.";
 		}
