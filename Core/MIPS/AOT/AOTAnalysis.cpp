@@ -747,6 +747,10 @@ bool ComputeExecutableHash(const std::vector<NativeBlockRecord> &blocks, std::st
 	return ComputeExecutableHashForRanges(ranges, hash, error);
 }
 
+u32 ComputeDirectJumpTarget(u32 branchPC, u32 instruction) {
+	return ((branchPC + 4u) & 0xF0000000u) | ((instruction & 0x03FFFFFFu) << 2);
+}
+
 bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vector<NativeBlockRecord> *blocks, std::string *error) {
 	if (!blocks) {
 		return SetError(error, "The native block output pointer is null.");
