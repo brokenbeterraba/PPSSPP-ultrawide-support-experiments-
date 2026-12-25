@@ -109,3 +109,13 @@ The runtime branch remains a reference for its IR source-emission approach, but 
 - Added a per-game action to remove the installed native module without deleting the editable source project or persistent JIT/IR cache.
 - The developer tools menu continues to provide editable project export and trusted native module import. The normal per-game settings page now exposes the execution/capture controls and installed-module cleanup.
 - No build was started and no runtime validation was performed for this UI change.
+
+
+## Direct native-source editing (2026-12-25)
+
+- Removed the planned JSON user-patch runtime from the AOT project workflow. Game-specific code modifications are made directly in the generated native C++ source.
+- The exporter now maintains two module sources: `module.generated.cpp` is refreshed as the clean translator output, while `module.cpp` is created only when missing and is the source compiled by CMake.
+- This preserves hand-edited native code across subsequent exports instead of silently overwriting it. The clean generated baseline remains available for comparing or manually restoring generated code.
+- The project manifest and share bundle include both source files. The obsolete `user-patches.json` file is no longer generated, referenced, or applied; any old copy left in an existing project folder is inert.
+- This does not yet merge newly captured functions into a hand-edited `module.cpp`. When the generated baseline changes, the developer must reconcile the diff into the editable source before rebuilding.
+- No build or runtime validation was run, as requested.
