@@ -284,6 +284,38 @@ void BuildSystemSettings(SettingsPage *page, SystemPageState *state) {
 		})
 		.Hint({I18NCat::SYSTEM, "Native AOT modules Tip",
 			"Loads a trusted native module built for this exact game, PPSSPP revision, translator version, and host architecture. It does not compile modules by itself; ordinary JIT remains the fallback for missing or unsupported blocks."});
+	page->Choice("Remove installed AOT module").OnClick([host](UI::EventParams &) {
+		const std::string gameID = g_Config.GetGameID();
+		if (gameID.empty() || gameID.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") != std::string::npos) {
+			g_OSD.Show(OSDType::MESSAGE_ERROR, "Cannot identify this game's AOT module", gameID, 4.0);
+			return;
+		}
+		std::string extension = ".so";
+#if PPSSPP_PLATFORM(WINDOWS) && !PPSSPP_PLATFORM(UWP)
+		extension = ".dll";
+#elif PPSSPP_PLATFORM(MAC)
+		extension = ".dylib";
+#endif
+		const Path modulePath = GetSysDirectory(DIRECTORY_APP_CACHE) / "AOT" / gameID / ("ppsspp_aot_module" + extension);
+		auto sy = GetI18NCategory(I18NCat::SYSTEM);
+		auto di = GetI18NCategory(I18NCat::DIALOG);
+		host->PageScreenManager()->push(new UI::MessagePopupScreen(
+			"Remove installed AOT module",
+			"Delete this game's installed native module? The editable AOT project and JIT cache will remain untouched.",
+			di->T("OK"), di->T("Cancel"), [host, modulePath, gameID, sy](bool yes) {
+				if (!yes)
+					return;
+				if (!File::Exists(modulePath) || File::Delete(modulePath)) {
+					g_OSD.Show(OSDType::MESSAGE_SUCCESS, "Installed AOT module removed", gameID, 3.0);
+				} else {
+					g_OSD.Show(OSDType::MESSAGE_ERROR, "Could not remove installed AOT module", gameID, 5.0);
+				}
+				host->RecreatePageViews();
+			}));
+	}).EnabledFunc([] {
+		return g_Config.IsGameSpecific() && !PSP_IsInited();
+	});
+
 	page->Choice("Clear persistent JIT cache").OnClick([host](UI::EventParams &) {
 		const std::string gameID = g_Config.GetGameID();
 		auto sy = GetI18NCategory(I18NCat::SYSTEM);
