@@ -788,7 +788,7 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 					target = scan + 4u + static_cast<u32>(static_cast<std::int32_t>(static_cast<std::int16_t>(immediate)) * 4);
 					hasDirectTarget = true;
 				} else if (primary == 2 || primary == 3) {
-					target = (scan & 0xF0000000u) | ((op & 0x03FFFFFFu) << 2);
+					target = ComputeDirectJumpTarget(scan, op);
 					hasDirectTarget = true;
 				}
 				if (hasDirectTarget && target >= function.guestAddress && target < end && (target & 3) == 0) {

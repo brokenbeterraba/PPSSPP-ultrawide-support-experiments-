@@ -51,6 +51,9 @@ bool AnalyzeCodeRange(u32 startAddress, u32 size, FunctionInventory *inventory, 
 // file records guest function boundaries and provenance, not host-native instructions.
 std::string GenerateEditableInventorySource(const FunctionInventory &inventory, const ModuleIdentity &identity);
 
+// Computes the Allegrex J/JAL target using the high address bits of PC+4.
+u32 ComputeDirectJumpTarget(u32 branchPC, u32 instruction);
+
 // Fingerprints guest code ranges using canonical PSP little-endian instruction bytes.
 // Module hashes cover exactly the native entries, so they can be revalidated at import time.
 bool ComputeExecutableHashForRanges(const std::vector<CodeRange> &ranges, std::string *hash, std::string *error = nullptr);

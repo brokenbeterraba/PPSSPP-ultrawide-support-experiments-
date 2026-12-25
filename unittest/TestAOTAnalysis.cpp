@@ -227,6 +227,8 @@ bool TestAOTInventorySource() {
 	const std::string jumpSource = GenerateEditableNativeModuleSource({ jumpBlock }, identity);
 	EXPECT_TRUE(jumpSource.find("((branchPC0 + 4u) & 0xF0000000u)") != std::string::npos);
 	EXPECT_TRUE(jumpSource.find("0x0u << 2") != std::string::npos);
+	EXPECT_TRUE(ComputeDirectJumpTarget(0x0FFFFFFCu, 0x08000000u) == 0x10000000u);
+	EXPECT_TRUE(ComputeDirectJumpTarget(0x8FFFFFFCu, 0x0BFFFFFFu) == 0x90000000u);
 
 	EXPECT_TRUE(nativeSource.find("AotBlock_8804000") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->downcount -= " + std::to_string(block.downcountAmount)) != std::string::npos);
