@@ -354,6 +354,8 @@ public:
 	const Memory::AddressSpace *space = nullptr;
 	// Owned native module, tied to the currently active native JIT dispatcher.
 	MIPSComp::AOT::LoadedNativeModule *aotModule_ = nullptr;
+	// Prevent repeated filesystem probes after an automatic per-game module lookup fails.
+	bool aotAutoLoadAttempted_ = false;
 	// Block-shadow value installed at each AOT entry so the native dispatcher routes it through JitAt().
 	u32 aotBlockShadowHookValue_ = 0;
 };
