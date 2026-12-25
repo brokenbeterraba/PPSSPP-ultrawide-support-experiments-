@@ -174,8 +174,6 @@ static bool CopyFileContents(const Path &src, const Path &dest) {
 	return success;
 }
 
-static unsigned int aotModuleImportSequence = 0;
-
 static bool WriteAOTProjectFile(const Path &path, const std::string &contents, std::string *error) {
 	FILE *file = File::OpenCFile(path, "wb");
 	if (!file) {
@@ -541,19 +539,24 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 				}
 
 				const Path source{ std::string(response) };
-				const Path moduleDirectory = GetSysDirectory(DIRECTORY_APP_CACHE) / "AOTModules";
+				const std::string gameID = g_Config.GetGameID();
+				if (gameID.empty() || gameID.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") != std::string::npos) {
+					screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "The active game has no safe Game ID for a per-game AOT module.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
+					return;
+				}
+				const Path moduleDirectory = GetSysDirectory(DIRECTORY_CACHE) / "AOT" / gameID;
 				if (!File::CreateFullPath(moduleDirectory)) {
-					screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "Could not create the app-private AOT module directory.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
+					screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "Could not create the per-game AOT module directory.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
 					return;
 				}
 
 				std::string extension = ".so";
 #if PPSSPP_PLATFORM(WINDOWS) && !PPSSPP_PLATFORM(UWP)
-				extension = ".dll";
+					extension = ".dll";
 #elif PPSSPP_PLATFORM(MAC)
-				extension = ".dylib";
+					extension = ".dylib";
 #endif
-				const Path privateModulePath = moduleDirectory / ("aot-module-" + std::to_string(++aotModuleImportSequence) + extension);
+				const Path privateModulePath = moduleDirectory / ("ppsspp_aot_module" + extension);
 				if (!File::Copy(source, privateModulePath)) {
 					screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "Could not copy the selected module into app-private storage. Select a local native module built for this PPSSPP version and architecture.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
 					return;
@@ -571,7 +574,7 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 				MIPSComp::AOT::ModuleIdentity identity;
 				identity.architecture = MIPSComp::AOT::GetHostArchitecture();
 				identity.gameID = g_Config.GetGameID();
-				identity.translatorVersion = "allegrex-straightline-v9";
+				identity.translatorVersion = "allegrex-straightline-v13";
 				identity.projectRevision = std::string("editable-aot-project-v1:") + PPSSPP_GIT_VERSION;
 				// The loader recomputes the selected module's code-range fingerprint from live PSP memory.
 				if (!currentMIPS->RequestAOTModuleLoad(privateModulePath, identity)) {
@@ -580,7 +583,7 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 				}
 
 				screenManager()->push(new MessagePopupScreen(dev->T("AOT import queued"),
-					"Only load native modules you built or fully trust. They execute with PPSSPP's app permissions; identity checks are not a sandbox.\n\nThe module was copied into app-private storage and queued. Resume gameplay to let the CPU dispatcher validate its code fingerprint and load it.",
+					"Only load native modules you built or fully trust. They execute with PPSSPP's app permissions; identity checks are not a sandbox.\n\nThe module was installed in the per-game AOT cache and queued. It will also be discovered automatically on future launches while native AOT is enabled.",
 					GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
 			},
 			[this, dev](int) {
