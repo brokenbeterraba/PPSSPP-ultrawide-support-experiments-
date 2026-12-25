@@ -1,0 +1,70 @@
+# PSP AOT Recompiler - implementation plan and acceptance gates
+
+This document tracks the integrated, progressive PSP-to-host-native recompilation work.
+It is deliberately separate from the existing persistent IR/JIT cache.
+
+## Current implementation (verified in source)
+
+- AOT analysis can inspect loaded PSP code and collect function metadata.
+- The experimental translator emits native C++ source for a limited, explicitly supported subset of Allegrex instructions.
+- Generated native modules expose an ABI descriptor and native entry table.
+- The runtime can load a trusted precompiled native module on the emulation CPU thread, validate its ABI/host architecture/game identity, dispatch covered entries, and fall back to the ordinary JIT for uncovered entries.
+- Code invalidation can unload a module when a modified PSP code range overlaps one of its entries.
+- A per-game setting gates execution of precompiled AOT modules.
+
+## Still missing for the requested automatic workflow
+
+1. **Automatic per-game discovery and identity**
+   - Obtain the active game's stable ID and executable fingerprint from the loaded game, not from caller-supplied guesses.
+   - Include host ABI, architecture, translator version, relevant JIT/compiler options, and source-code fingerprint in cache identity.
+   - Reject stale, partial, malformed, or mismatched cache data.
+
+2. **Progressive capture from normal execution**
+   - Observe successfully compiled/executed JIT blocks on the emulation thread.
+   - Capture only blocks that pass AOT safety analysis.
+   - Keep a bounded queue and perform disk I/O away from the hot execution path.
+   - Deduplicate blocks by guest address and source hash.
+   - Preserve the normal JIT as the immediate execution path while capture warms up.
+
+3. **A real native-code persistence format**
+   - Do not serialize raw JIT memory blindly: generated blocks may contain PC-relative branches, absolute helper addresses, dispatcher links, and process-specific pointers.
+   - Either record and apply every required relocation/fixup, or persist a validated portable translation representation and re-emit native code through PPSSPP's architecture backend at load time.
+   - The chosen format must be versioned, bounded, checksummed, crash-safe, and architecture-specific where appropriate.
+   - The cache must never execute bytes until all bounds, identity, source hashes, and relocation targets have been validated.
+
+4. **Safe integration with the existing JIT**
+   - AOT capture must not change guest state or timing.
+   - Unsupported instructions, delay-slot hazards, VFPU state dependencies, memory watchpoints, HLE replacements, exceptions, and self-modifying code must remain on the normal JIT/interpreter path.
+   - AOT entries must return at dispatcher boundaries so CoreTiming, interrupts, breakpoints, and save states retain their existing semantics.
+   - Invalidation must remove only affected entries and never unload executable code while it is running.
+
+5. **Editable mod/project output**
+   - Export guest address, original instruction words, decoded operation, source hash, and generated translation per block.
+   - Make edits explicit and reversible; never silently patch the original ISO or executable.
+   - Revalidate edited blocks and require a rebuild/retranslation before execution.
+   - Separate instruction-level patches from game-specific timing, rendering, and asset mods.
+
+6. **Game-specific mod layers**
+   - 60/120 FPS requires per-game timing/frame-pacing patches and validation; it is not a universal compiler switch.
+   - Better shadows require renderer support and/or game-specific shader/render-state changes.
+   - Model replacement requires compatible formats, skeletons, animation rigs, and asset loading hooks.
+   - Each mod needs its own compatibility declaration and can be independently disabled.
+
+7. **Android storage and lifecycle**
+   - Use an app-private cache directory keyed by game ID and ABI; never require root or write into the ISO.
+   - Use atomic temporary-file writes, bounded cache size, cleanup, and recovery after interrupted writes.
+   - Do not invoke an external Clang/NDK toolchain during gameplay. Android runtime generation must use PPSSPP's in-process native backend or a safe portable representation.
+
+## Required validation before calling the feature complete
+
+- Unit tests for every translated instruction and generated block boundary.
+- Differential tests comparing guest register state, memory writes, PC, delay-slot behavior, and cycle/downcount behavior against the interpreter/JIT.
+- Tests for malformed cache files, stale game hashes, ABI/architecture mismatch, truncated writes, duplicate blocks, and cache eviction.
+- Tests for self-modifying code and overlapping invalidations.
+- Tests with breakpoints, memory watchpoints, HLE replacements, savestates, CPU-core switches, and game restarts.
+- Android ARM64 runtime tests on real devices, including low-memory behavior and cache recovery.
+- Performance measurements showing warm-up overhead, cache size, load time, and steady-state frame pacing.
+
+## Current status
+
+The existing precompiled-module loader and limited translator are foundations only. The automatic progressive capture, persistent native artifact pipeline, editable per-block project format, and game-specific mod systems are not complete. Do not label the feature complete or enable it by default until the validation gates above pass.
