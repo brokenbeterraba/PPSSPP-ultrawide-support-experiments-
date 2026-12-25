@@ -15,7 +15,7 @@ It is deliberately separate from the existing persistent IR/JIT cache.
 ## Still missing for the requested automatic workflow
 
 1. **Automatic per-game discovery and identity**
-   - The developer import action now installs the selected module at `CACHE/AOT/<GameID>/ppsspp_aot_module.<platform extension>` instead of a one-off filename.
+   - The developer import action now installs the selected module at `APP_CACHE/AOT/<GameID>/ppsspp_aot_module.<platform extension>` instead of a one-off filename.
    - The CPU dispatcher now probes that per-game location once, on its own thread, when native AOT is enabled; it derives Game ID, host architecture, translator version, and PPSSPP revision locally.
    - Module loading still derives the translated-code fingerprint from the live PSP memory ranges and rejects mismatched identities.
    - Remaining: include relevant compiler/JIT options and a project manifest hash in the identity; support a safe retry/reload policy for changed overlays.
@@ -84,7 +84,7 @@ The existing precompiled-module loader and limited translator are foundations on
 
 ## Per-game module discovery integration (2026-12-25)
 
-- Added CPU-thread automatic discovery of a trusted native module at `CACHE/AOT/<GameID>/ppsspp_aot_module.<so|dll|dylib>` when `EnableAOTRecompiler` is enabled.
+- Added CPU-thread automatic discovery of a trusted native module at `APP_CACHE/AOT/<GameID>/ppsspp_aot_module.<so|dll|dylib>` when `EnableAOTRecompiler` is enabled.
 - The module is looked up once per MIPS CPU initialization; a missing or rejected module leaves the ordinary PPSSPP JIT path active.
 - Updated the developer import action to install to the same stable per-game path, replacing an existing module safely and preserving Android's read-only requirement for dynamically loaded code.
 - Corrected the import-side translator identity from v9 to v13 so it matches the current project exporter.
