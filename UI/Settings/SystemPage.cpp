@@ -270,6 +270,7 @@ void BuildSystemSettings(SettingsPage *page, SystemPageState *state) {
 		})
 		.Hint({I18NCat::SYSTEM, "Persistent JIT cache Tip",
 			"Compiles blocks as you play, saves optimized IR for this game, and reuses it on later launches. Uses extra storage. Only applies to the native JIT core."});
+	page->Header("Experimental native recompilation (AOT)");
 	page->Setting(&g_Config.bAOTProgressiveCapture)
 		.EnabledFunc([] {
 			return g_Config.IsGameSpecific() && System_GetPropertyBool(SYSPROP_CAN_JIT) &&
