@@ -254,18 +254,17 @@ static bool ExportEditableAOTProject(const Path &gamePath, std::vector<ShareZipE
 		return false;
 	}
 	const Path inventoryPath = folder / "functions.generated.cpp";
-	const Path modulePath = folder / "module.generated.cpp";
+	const Path generatedModulePath = folder / "module.generated.cpp";
+	const Path modulePath = folder / "module.cpp";
 	const Path cmakePath = folder / "CMakeLists.txt";
 	const Path readmePath = folder / "README.md";
 	const Path androidBuildScriptPath = folder / "build-android-aot.sh";
 	const Path projectManifestPath = folder / "project.json";
-	const Path userPatchesPath = folder / "user-patches.json";
 	const std::string expectedGitVersion = identity.projectRevision.substr(std::string("editable-aot-project-v1:").size());
 	const std::string projectManifest = StringFromFormat(
 		"{\n  \"format_version\": 1,\n  \"game_id\": \"%s\",\n  \"executable_sha256\": \"%s\",\n  \"translator_version\": \"%s\",\n  \"project_revision\": \"%s\",\n  \"host_architecture\": \"%s\",\n  \"native_block_count\": %u,\n  \"generated_files\": [\n    \"functions.generated.cpp\", \"module.generated.cpp\", \"CMakeLists.txt\", \"build-android-aot.sh\", \"README.md\", \"project.json\", \"user-patches.json\"\n  ]\n}\n",
 		identity.gameID.c_str(), identity.executableHash.c_str(), identity.translatorVersion.c_str(),
 		identity.projectRevision.c_str(), MIPSComp::AOT::HostArchitectureName(identity.architecture), static_cast<unsigned int>(nativeBlocks.size()));
-	const std::string initialUserPatches = "{\n  \"format_version\": 1,\n  \"patches\": []\n}\n";
 	const std::string cmake = R"AOTCMAKE(cmake_minimum_required(VERSION 3.18)
 project(PPSSPP_AOT_Module LANGUAGES CXX)
 
@@ -287,7 +286,7 @@ if(NOT CMAKE_MATCH_1 STREQUAL ")AOTCMAKE" + expectedGitVersion + R"AOTCMAKE(")
 	message(FATAL_ERROR "This AOT source project targets a different PPSSPP Git revision")
 endif()
 
-add_library(ppsspp_aot_module MODULE module.generated.cpp)
+add_library(ppsspp_aot_module MODULE module.cpp)
 target_include_directories(ppsspp_aot_module PRIVATE "$ENV{PPSSPP_SOURCE_DIR}" "$ENV{PPSSPP_BUILD_DIR}")
 target_compile_features(ppsspp_aot_module PRIVATE cxx_std_17)
 set_target_properties(ppsspp_aot_module PROPERTIES
@@ -361,29 +360,29 @@ The resulting shared library must match the architecture, ABI, exact PPSSPP Git 
 
 The current prototype translates conservative straight-line Allegrex integer blocks, HI/LO multiply/divide/accumulate operations, shifts/rotates, CLZ/CLO, MAX/MIN, bitfield and byte/bit operations, plus standalone RAM load/store blocks (including LWL/LWR/SWL/SWR merges). Linear sequences are split around memory instructions so an invalid or unsupported access can fall back without partial guest-state changes. Selected common branches (BEQ/BNE/BLEZ/BGTZ/BLTZ/BGEZ/J/JAL/JR/JALR) are translated together with a safe integer delay slot, and direct in-function targets become separate native entries. Branch-likely forms, branches inside delay slots, unsafe delay slots, FPU/VFPU, syscalls, LL/SC, MMIO, and unrecognized instructions remain on the normal PPSSPP JIT path.
 
-`module.generated.cpp` contains the editable native functions and descriptor that CMake compiles into the shared module. `functions.generated.cpp` is the editable function inventory and provenance report; it is not a second runtime translation unit.
+`module.generated.cpp` is the freshly generated baseline. `module.cpp` is the actual editable native source compiled into the shared module. Edit `module.cpp` directly to change game behavior; the next export refreshes `module.generated.cpp` but deliberately preserves `module.cpp` so your changes are not overwritten. To discard your edits and return to the latest generated baseline, replace `module.cpp` with `module.generated.cpp`. `functions.generated.cpp` is the function inventory and provenance report; it is not a runtime translation unit.
 
 module.generated.cpp is editable native source, not a ready-made binary. Review changes and compile only trusted projects. Native modules execute with PPSSPP's process permissions; identity checks are not a sandbox.
 
-`user-patches.json` is a user-managed workspace file and is preserved when generated sources are refreshed. Its patch schema is reserved for the upcoming per-game patch runtime; entries in it are not applied by this prototype yet.
+All game-specific modifications belong directly in `module.cpp`. There is no separate patch file or patch parser. Keep a copy of your edited source before replacing it with a newly generated baseline.
 )AOTREADME";
 	if (!WriteAOTProjectFile(inventoryPath, inventorySource, error) ||
-		!WriteAOTProjectFile(modulePath, moduleSource, error) ||
+		!WriteAOTProjectFile(generatedModulePath, moduleSource, error) ||
+		!WriteAOTProjectFileIfMissing(modulePath, moduleSource, error) ||
 		!WriteAOTProjectFile(cmakePath, cmake, error) ||
 		!WriteAOTProjectFile(readmePath, readme, error) ||
 		!WriteAOTProjectFile(androidBuildScriptPath, androidBuildScript, error) ||
-		!WriteAOTProjectFile(projectManifestPath, projectManifest, error) ||
-		!WriteAOTProjectFileIfMissing(userPatchesPath, initialUserPatches, error)) {
+		!WriteAOTProjectFile(projectManifestPath, projectManifest, error)) {
 		return false;
 	}
 	*shareEntries = {
-		{ modulePath, "module.generated.cpp" },
+		{ modulePath, "module.cpp" },
+		{ generatedModulePath, "module.generated.cpp" },
 		{ inventoryPath, "functions.generated.cpp" },
 		{ cmakePath, "CMakeLists.txt" },
 		{ readmePath, "README.md" },
 		{ androidBuildScriptPath, "build-android-aot.sh" },
 		{ projectManifestPath, "project.json" },
-		{ userPatchesPath, "user-patches.json" },
 	};
 	*nativeBlockCount = nativeBlocks.size();
 	if (error) error->clear();
@@ -545,7 +544,7 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 			return;
 		}
 		std::string message = "Generated " + std::to_string(nativeBlockCount) + " editable native AOT blocks.\nProject files saved under PSP/SYSTEM/DUMP/AOT/<GameID>.";
-		message += "\n\nmodule.generated.cpp contains the native code compiled into the module. functions.generated.cpp is an editable inventory of analyzed PSP functions and provenance metadata. Compile the module with the exact matching PPSSPP/NDK toolchain. Selected common branches with safe integer delay slots and supported RAM accesses are native; branch-likely forms, unsafe delay slots, FPU/VFPU, syscalls, and unsupported accesses remain on the normal JIT path.";
+		message += "\n\nmodule.cpp contains the editable native code compiled into the module. Edit it directly to change behavior; exports preserve this file and refresh module.generated.cpp as the clean baseline. functions.generated.cpp is the inventory of analyzed PSP functions and provenance metadata. Compile the module with the exact matching PPSSPP/NDK toolchain. Selected common branches with safe integer delay slots and supported RAM accesses are native; branch-likely forms, unsafe delay slots, FPU/VFPU, syscalls, and unsupported accesses remain on the normal JIT path.";
 		if (CanShareFiles() && ShareFilesAsZip("PPSSPP_Editable_AOT_Project", projectFiles)) {
 			message += "\n\nThe complete editable project was also sent to the system share menu.";
 		}
