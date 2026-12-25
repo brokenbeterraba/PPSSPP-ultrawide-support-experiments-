@@ -1,10 +1,12 @@
 name: One-time full Actions artifact cleanup
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/daily-actions-artifact-cleanup.yml"
   schedule:
-    # One-time attempt at 21:12 UTC / 18:12 in Soure on 2026-12-25.
-    # GitHub may start scheduled runs later than the requested minute.
-    - cron: "12 21 25 12 *"
+    - cron: "*/5 * * * *"
 
 permissions:
   actions: write
