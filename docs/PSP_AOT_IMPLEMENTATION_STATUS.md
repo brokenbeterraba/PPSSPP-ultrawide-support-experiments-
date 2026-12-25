@@ -90,3 +90,12 @@ The existing precompiled-module loader and limited translator are foundations on
 - Corrected the import-side translator identity from v9 to v13 so it matches the current project exporter.
 - This connects installation to future automatic loading; it does not generate the shared library on the Android device or make the current instruction translator complete.
 - No build or runtime test was run for these changes.
+
+
+## Runtime-branch audit (2026-12-25)
+
+The 17 commits unique to `feature/psp-aot-runtime` were compared against the common ancestor. The main runtime-only additions are `AOTJit.cpp/.h` and `AOTSourceEmitter.cpp/.h`, plus their build/UI/config wiring and a separate module descriptor.
+
+They were not copied wholesale into `feature/psp-aot-recompiler`: the runtime branch uses an older AOT JIT wrapper and descriptor/API shape, while the recompiler branch already contains the newer `AOTNativeModule` ABI v2, `MIPSState` module ownership, and the JitCommon dispatcher hook. Importing both paths would create duplicate dispatch and incompatible module contracts. The useful behavior was reviewed and the per-game automatic discovery/install path was implemented against the current ABI instead.
+
+The runtime branch remains a reference for its IR source-emission approach, but its source emitter must be ported deliberately if we later choose to combine it with the current Allegrex translator. No merge or cherry-pick was performed.
