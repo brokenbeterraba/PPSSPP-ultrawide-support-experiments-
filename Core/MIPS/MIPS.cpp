@@ -551,7 +551,9 @@ void MIPSState::InvalidateAOTModuleRange(u32 address, u32 length) {
 }
 
 const MIPSComp::AOT::NativeFunctionEntryV1 *MIPSState::FindAOTFunction(u32 guestAddress) const {
-	return aotModule_ ? aotModule_->FindFunction(guestAddress) : nullptr;
+	// The setting is read on the emulation thread. Disabling AOT immediately restores the
+	// ordinary JIT path without unloading executable code from the UI thread.
+	return g_Config.bEnableAOTRecompiler && aotModule_ ? aotModule_->FindFunction(guestAddress) : nullptr;
 }
 
 void MIPSState::UpdateCore(CPUCore desired) {
