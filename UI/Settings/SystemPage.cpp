@@ -298,12 +298,11 @@ void BuildSystemSettings(SettingsPage *page, SystemPageState *state) {
 		extension = ".dylib";
 #endif
 		const Path modulePath = GetSysDirectory(DIRECTORY_APP_CACHE) / "AOT" / gameID / ("ppsspp_aot_module" + extension);
-		auto sy = GetI18NCategory(I18NCat::SYSTEM);
 		auto di = GetI18NCategory(I18NCat::DIALOG);
 		host->PageScreenManager()->push(new UI::MessagePopupScreen(
 			"Remove installed AOT module",
 			"Delete this game's installed native module? The editable AOT project and JIT cache will remain untouched.",
-			di->T("OK"), di->T("Cancel"), [host, modulePath, gameID, sy](bool yes) {
+			di->T("OK"), di->T("Cancel"), [host, modulePath, gameID](bool yes) {
 				if (!yes)
 					return;
 				if (!File::Exists(modulePath) || File::Delete(modulePath)) {
