@@ -2,9 +2,9 @@ name: One-time full Actions artifact cleanup
 
 on:
   schedule:
-    # First attempt is at 21:10 UTC on 2026-12-25 (about five minutes after setup).
-    # Repeats every five minutes for the remainder of the evening if GitHub delays scheduling.
-    - cron: "*/5 21-23 25 12 *"
+    # One-time attempt at 21:12 UTC / 18:12 in Soure on 2026-12-25.
+    # GitHub may start scheduled runs later than the requested minute.
+    - cron: "12 21 25 12 *"
 
 permissions:
   actions: write
