@@ -270,13 +270,20 @@ void BuildSystemSettings(SettingsPage *page, SystemPageState *state) {
 		})
 		.Hint({I18NCat::SYSTEM, "Persistent JIT cache Tip",
 			"Compiles blocks as you play, saves optimized IR for this game, and reuses it on later launches. Uses extra storage. Only applies to the native JIT core."});
+	page->Setting(&g_Config.bAOTProgressiveCapture)
+		.EnabledFunc([] {
+			return g_Config.IsGameSpecific() && System_GetPropertyBool(SYSPROP_CAN_JIT) &&
+				(g_Config.iCpuCore == (int)CPUCore::JIT || g_Config.iCpuCore == (int)CPUCore::JIT_IR);
+		})
+		.Hint({I18NCat::SYSTEM, "Progressive AOT capture Tip",
+			"Also persists validated portable IR while you play. This is an analysis/capture stage, not a complete native recompilation; the normal JIT remains responsible for execution until a compatible native module is installed."});
 	page->Setting(&g_Config.bEnableAOTRecompiler)
 		.EnabledFunc([] {
 			return g_Config.IsGameSpecific() && System_GetPropertyBool(SYSPROP_CAN_JIT) &&
 				(g_Config.iCpuCore == (int)CPUCore::JIT || g_Config.iCpuCore == (int)CPUCore::JIT_IR);
 		})
 		.Hint({I18NCat::SYSTEM, "Native AOT modules Tip",
-			"Allows trusted precompiled native AOT modules for this game. The experimental AOT pipeline does not yet compile new native modules automatically; ordinary JIT remains the fallback."});
+			"Loads a trusted native module built for this exact game, PPSSPP revision, translator version, and host architecture. It does not compile modules by itself; ordinary JIT remains the fallback for missing or unsupported blocks."});
 	page->Choice("Clear persistent JIT cache").OnClick([host](UI::EventParams &) {
 		const std::string gameID = g_Config.GetGameID();
 		auto sy = GetI18NCategory(I18NCat::SYSTEM);
