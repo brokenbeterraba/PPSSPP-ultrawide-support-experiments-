@@ -357,7 +357,9 @@ The current prototype translates conservative straight-line Allegrex integer blo
 
 `module.generated.cpp` contains the editable native functions and descriptor that CMake compiles into the shared module. `functions.generated.cpp` is the editable function inventory and provenance report; it is not a second runtime translation unit.
 
-module.generated.cpp is editable native source, not a ready-made binary. Review changes and compile only trusted projects. Native modules execute with PPSSPP's process permissions; identity checks are not a sandbox.\n\n`user-patches.json` is a user-managed workspace file and is preserved when generated sources are refreshed. Its patch schema is reserved for the upcoming per-game patch runtime; entries in it are not applied by this prototype yet.
+module.generated.cpp is editable native source, not a ready-made binary. Review changes and compile only trusted projects. Native modules execute with PPSSPP's process permissions; identity checks are not a sandbox.
+
+`user-patches.json` is a user-managed workspace file and is preserved when generated sources are refreshed. Its patch schema is reserved for the upcoming per-game patch runtime; entries in it are not applied by this prototype yet.
 )AOTREADME";
 	if (!WriteAOTProjectFile(inventoryPath, inventorySource, error) ||
 		!WriteAOTProjectFile(modulePath, moduleSource, error) ||
