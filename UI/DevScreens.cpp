@@ -186,6 +186,13 @@ static bool WriteAOTProjectFile(const Path &path, const std::string &contents, s
 	return success;
 }
 
+static bool WriteAOTProjectFileIfMissing(const Path &path, const std::string &contents, std::string *error) {
+	if (File::Exists(path)) {
+		return true;
+	}
+	return WriteAOTProjectFile(path, contents, error);
+}
+
 static bool ExportEditableAOTProject(const Path &gamePath, std::vector<ShareZipEntry> *shareEntries, size_t *nativeBlockCount, std::string *error) {
 	if (!shareEntries || !nativeBlockCount) {
 		if (error) *error = "The AOT project output parameters are unavailable.";
@@ -251,7 +258,14 @@ static bool ExportEditableAOTProject(const Path &gamePath, std::vector<ShareZipE
 	const Path cmakePath = folder / "CMakeLists.txt";
 	const Path readmePath = folder / "README.md";
 	const Path androidBuildScriptPath = folder / "build-android-aot.sh";
+	const Path projectManifestPath = folder / "project.json";
+	const Path userPatchesPath = folder / "user-patches.json";
 	const std::string expectedGitVersion = identity.projectRevision.substr(std::string("editable-aot-project-v1:").size());
+	const std::string projectManifest = StringFromFormat(
+		"{\\n  \\"format_version\\": 1,\\n  \\"game_id\\": \\"%s\\",\\n  \\"executable_sha256\\": \\"%s\\",\\n  \\"translator_version\\": \\"%s\\",\\n  \\"project_revision\\": \\"%s\\",\\n  \\"host_architecture\\": \\"%s\\",\\n  \\"native_block_count\\": %zu,\\n  \\"generated_files\\": [\\n    \\"functions.generated.cpp\\", \\"module.generated.cpp\\", \\"CMakeLists.txt\\", \\"build-android-aot.sh\\", \\"README.md\\"\\n  ]\\n}\\n",
+		identity.gameID.c_str(), identity.executableHash.c_str(), identity.translatorVersion.c_str(),
+		identity.projectRevision.c_str(), MIPSComp::AOT::HostArchitectureName(identity.architecture), nativeBlocks.size());
+	const std::string initialUserPatches = "{\\n  \\"format_version\\": 1,\\n  \\"patches\\": []\\n}\\n";
 	const std::string cmake = R"AOTCMAKE(cmake_minimum_required(VERSION 3.18)
 project(PPSSPP_AOT_Module LANGUAGES CXX)
 
@@ -349,7 +363,9 @@ module.generated.cpp is editable native source, not a ready-made binary. Review 
 		!WriteAOTProjectFile(modulePath, moduleSource, error) ||
 		!WriteAOTProjectFile(cmakePath, cmake, error) ||
 		!WriteAOTProjectFile(readmePath, readme, error) ||
-		!WriteAOTProjectFile(androidBuildScriptPath, androidBuildScript, error)) {
+		!WriteAOTProjectFile(androidBuildScriptPath, androidBuildScript, error) ||
+		!WriteAOTProjectFile(projectManifestPath, projectManifest, error) ||
+		!WriteAOTProjectFileIfMissing(userPatchesPath, initialUserPatches, error)) {
 		return false;
 	}
 	*shareEntries = {
@@ -358,6 +374,8 @@ module.generated.cpp is editable native source, not a ready-made binary. Review 
 		{ cmakePath, "CMakeLists.txt" },
 		{ readmePath, "README.md" },
 		{ androidBuildScriptPath, "build-android-aot.sh" },
+		{ projectManifestPath, "project.json" },
+		{ userPatchesPath, "user-patches.json" },
 	};
 	*nativeBlockCount = nativeBlocks.size();
 	if (error) error->clear();
