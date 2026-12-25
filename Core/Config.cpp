@@ -595,6 +595,8 @@ static constexpr ConfigSetting cpuSettings[] = {
 		.Label(I18NCat::SYSTEM, "CPU Core").Choices(cPUCoreNames),
 	ConfigSetting("PersistentJitCache", SETTING(g_Config, bPersistentJitCache), false, CfgFlag::PER_GAME)
 		.Label(I18NCat::SYSTEM, "Persistent JIT cache"),
+	ConfigSetting("EnableAOTRecompiler", SETTING(g_Config, bEnableAOTRecompiler), false, CfgFlag::PER_GAME)
+		.Label(I18NCat::SYSTEM, "Enable native AOT modules (experimental)"),
 	ConfigSetting("SeparateSASThread", SETTING(g_Config, bSeparateSASThread), &DefaultSasThread, CfgFlag::PER_GAME | CfgFlag::REPORT),
 	ConfigSetting("IOTimingMethod", SETTING(g_Config, iIOTimingMethod), IOTIMING_FAST, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::SYSTEM, "I/O timing method").Choices(iOTimingMethodNames),
