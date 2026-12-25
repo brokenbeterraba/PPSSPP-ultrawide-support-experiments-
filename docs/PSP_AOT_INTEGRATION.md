@@ -96,6 +96,7 @@ The developer-menu exporter writes a editable per-game project under `PSP/SYSTEM
 - [x] Define a versioned C ABI descriptor for native function tables and a PPSSPP-owned runtime callback table for validated RAM access.
 - [x] Add a platform-gated dynamic-library loader with strict host/game/project identity and function-table validation.
 - [x] Add an explicit user-selected module import action; copy the library into app-private storage and queue loading on the emulation CPU thread.
+- [x] Install imported modules at the stable app-private path `AOT/<gameID>/ppsspp_aot_module.<platform extension>` and discover them automatically on the CPU thread when the per-game setting is enabled.
 - [x] Recompute the native code-range SHA-256 from current PSP memory before accepting a selected module.
 - [x] Verify generated module loading, identity/hash validation, block-shadow installation, direct JitAt callback execution, native GPR/PC results against the interpreter, unload, and shadow restoration in the focused Linux integration test.
 - [ ] Exercise the complete native JIT entry trampoline and main-CPU RunLoopUntil/CoreTiming path end-to-end in a fully initialized Core.
