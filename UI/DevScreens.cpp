@@ -234,7 +234,7 @@ static bool ExportEditableAOTProject(const Path &gamePath, std::vector<ShareZipE
 	MIPSComp::AOT::ModuleIdentity identity;
 	identity.architecture = MIPSComp::AOT::GetHostArchitecture();
 	identity.gameID = g_Config.GetGameID();
-	identity.translatorVersion = "allegrex-straightline-v13";
+	identity.translatorVersion = MIPSComp::AOT::CURRENT_TRANSLATOR_VERSION;
 	identity.projectRevision = std::string("editable-aot-project-v1:") + PPSSPP_GIT_VERSION;
 	std::vector<MIPSComp::AOT::NativeBlockRecord> nativeBlocks;
 	if (!MIPSComp::AOT::TranslateStraightLinePrefixes(inventory, &nativeBlocks, error)) return false;
@@ -610,7 +610,7 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 				MIPSComp::AOT::ModuleIdentity identity;
 				identity.architecture = MIPSComp::AOT::GetHostArchitecture();
 				identity.gameID = g_Config.GetGameID();
-				identity.translatorVersion = "allegrex-straightline-v13";
+				identity.translatorVersion = MIPSComp::AOT::CURRENT_TRANSLATOR_VERSION;
 				identity.projectRevision = std::string("editable-aot-project-v1:") + PPSSPP_GIT_VERSION;
 				// The loader recomputes the selected module's code-range fingerprint from live PSP memory.
 				if (!currentMIPS->RequestAOTModuleLoad(privateModulePath, identity)) {
