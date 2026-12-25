@@ -43,7 +43,6 @@
 #include "Core/ConfigValues.h"
 #include "Core/HLE/sceUtility.h"
 #include "Core/MIPS/IR/IRJit.h"
-#include "Core/MIPS/MIPS.h"
 #include "Core/Reporting.h"
 #include "Core/System.h"
 #include "Core/Util/PathUtil.h"
@@ -275,10 +274,6 @@ void BuildSystemSettings(SettingsPage *page, SystemPageState *state) {
 		.EnabledFunc([] {
 			return g_Config.IsGameSpecific() && System_GetPropertyBool(SYSPROP_CAN_JIT) &&
 				(g_Config.iCpuCore == (int)CPUCore::JIT || g_Config.iCpuCore == (int)CPUCore::JIT_IR);
-		})
-		.OnChange([](UI::EventParams &) {
-			if (!g_Config.bEnableAOTRecompiler && currentMIPS)
-				currentMIPS->UnloadAOTModule();
 		})
 		.Hint({I18NCat::SYSTEM, "Native AOT modules Tip",
 			"Allows trusted precompiled native AOT modules for this game. The experimental AOT pipeline does not yet compile new native modules automatically; ordinary JIT remains the fallback."});
