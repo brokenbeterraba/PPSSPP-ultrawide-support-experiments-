@@ -539,7 +539,7 @@ void MIPSState::ProcessPendingAOTModuleLoad() {
 #elif PPSSPP_PLATFORM(MAC)
 		extension = ".dylib";
 #endif
-		modulePath = GetSysDirectory(DIRECTORY_CACHE) / "AOT" / gameID / ("ppsspp_aot_module" + extension);
+		modulePath = GetSysDirectory(DIRECTORY_APP_CACHE) / "AOT" / gameID / ("ppsspp_aot_module" + extension);
 		if (!File::Exists(modulePath)) {
 			return;
 		}
