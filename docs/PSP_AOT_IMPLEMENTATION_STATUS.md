@@ -68,3 +68,13 @@ It is deliberately separate from the existing persistent IR/JIT cache.
 ## Current status
 
 The existing precompiled-module loader and limited translator are foundations only. The automatic progressive capture, persistent native artifact pipeline, editable per-block project format, and game-specific mod systems are not complete. Do not label the feature complete or enable it by default until the validation gates above pass.
+
+
+## Progressive capture integration (2026-12-25)
+
+- Added the per-game setting `AOTProgressiveCapture` / `bAOTProgressiveCapture` (disabled by default).
+- When enabled, the existing persistent IR pipeline is allowed to create, load, and store validated optimized IR blocks even when the separate `PersistentJitCache` setting is off.
+- On later launches, PPSSPP reuses the portable IR records and emits host-native code again through the active native JIT backend. No raw executable pointers or process-specific native code bytes are persisted.
+- This is the first automatic, progressive capture/reuse path connected to the AOT settings. It is **not yet full static recompilation**, does not export editable C++ for every captured block, and does not eliminate backend code emission at startup.
+- The separate `EnableAOTRecompiler` setting still controls loading trusted, precompiled native shared modules.
+- No build was started for this change. Build and runtime validation remain pending under the user's explicit authorization gate.
