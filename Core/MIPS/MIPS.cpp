@@ -545,7 +545,7 @@ void MIPSState::ProcessPendingAOTModuleLoad() {
 		}
 		identity.architecture = MIPSComp::AOT::GetHostArchitecture();
 		identity.gameID = gameID;
-		identity.translatorVersion = "allegrex-straightline-v13";
+		identity.translatorVersion = MIPSComp::AOT::CURRENT_TRANSLATOR_VERSION;
 		identity.projectRevision = std::string("editable-aot-project-v1:") + PPSSPP_GIT_VERSION;
 	}
 
