@@ -557,6 +557,16 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 					extension = ".dylib";
 #endif
 				const Path privateModulePath = moduleDirectory / ("ppsspp_aot_module" + extension);
+				if (File::Exists(privateModulePath)) {
+#if PPSSPP_PLATFORM(ANDROID)
+					const std::string existingModulePath = privateModulePath.ToCString();
+					chmod(existingModulePath.c_str(), S_IRUSR | S_IWUSR);
+#endif
+					if (!File::Delete(privateModulePath)) {
+						screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "Could not replace the previously installed per-game AOT module.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
+						return;
+					}
+				}
 				if (!File::Copy(source, privateModulePath)) {
 					screenManager()->push(new MessagePopupScreen(dev->T("AOT import"), "Could not copy the selected module into app-private storage. Select a local native module built for this PPSSPP version and architecture.", GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
 					return;
