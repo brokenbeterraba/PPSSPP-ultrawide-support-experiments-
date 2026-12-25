@@ -58,6 +58,13 @@ namespace MIPSComp {
 
 namespace {
 
+static bool IsPersistentIRCacheEnabled() {
+	// Progressive AOT capture reuses PPSSPP's validated portable IR cache. Native code is
+	// re-emitted by the active backend on each launch; no process-specific code pointers persist.
+	return IsPersistentIRCacheEnabled() || g_Config.bAOTProgressiveCapture;
+}
+
+
 static constexpr char PERSISTENT_IR_CACHE_MAGIC[] = "PPSSIR03";
 static constexpr u32 PERSISTENT_IR_CACHE_VERSION = 3;
 static constexpr u32 PERSISTENT_IR_CACHE_MAX_INSTRUCTIONS = 8192;
@@ -1215,7 +1222,7 @@ void IRJit::Compile(u32 em_address) {
 		CompileBlock(em_address, instructions, mipsBytes);
 	}
 
-	if (persistentCacheStorePending_ && persistentCache_ && g_Config.bPersistentJitCache &&
+	if (persistentCacheStorePending_ && persistentCache_ && IsPersistentIRCacheEnabled() &&
 		persistentCacheStoreAddress_ == em_address) {
 		persistentCache_->StoreBlock(persistentCacheStoreAddress_, persistentCacheStoreContext_, mips_->space,
 			persistentCacheStoreMipsBytes_, instructions, frontend_.GetPersistentCacheState(em_address));
@@ -1331,13 +1338,13 @@ IRJit::CompileResult IRJit::CompileBlock(u32 em_address, std::vector<IRInst> &in
 		persistentCacheOptionsHash_ = 0;
 	}
 	if (!persistentCache_ && compileToNative_ && !mips_->IsMediaEngine() &&
-		g_Config.bPersistentJitCache && g_Config.IsGameSpecific() && IsSafePathComponent(g_Config.GetGameID())) {
+		IsPersistentIRCacheEnabled() && g_Config.IsGameSpecific() && IsSafePathComponent(g_Config.GetGameID())) {
 		persistentCache_ = std::make_unique<PersistentIRCache>(g_Config.GetGameID(), cacheOptionsHash);
 		persistentCacheOptionsHash_ = cacheOptionsHash;
 	}
 
 	const u64 cacheContext = frontend_.GetPersistentCacheContext(em_address);
-	const bool cacheAllowed = persistentCache_ && g_Config.bPersistentJitCache && !mipsTracer.tracing_enabled &&
+	const bool cacheAllowed = persistentCache_ && IsPersistentIRCacheEnabled() && !mipsTracer.tracing_enabled &&
 		!g_breakpoints.HasMemChecks();
 	IRPersistentCacheState cachedOutputState{};
 	const bool cacheHit = cacheAllowed && persistentCache_->LoadBlock(em_address, cacheContext, mips_->space,
