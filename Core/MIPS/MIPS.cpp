@@ -356,6 +356,7 @@ void MIPSState::Reset() {
 }
 
 void MIPSState::Init() {
+	aotAutoLoadAttempted_ = false;
 	InitRegisters();
 	if (IsMediaEngine()) {
 		// Replacement hooks are only the main CPU's.
@@ -498,20 +499,57 @@ bool MIPSState::RequestAOTModuleLoad(const Path &modulePath, const MIPSComp::AOT
 void MIPSState::ProcessPendingAOTModuleLoad() {
 	Path modulePath;
 	MIPSComp::AOT::ModuleIdentity identity;
+	bool hasManualRequest = false;
 	{
 		std::lock_guard<std::mutex> guard(g_aotLoadRequestMutex);
-		if (!g_hasPendingAOTLoadRequest || g_pendingAOTLoadRequest.owner != this) {
+		if (g_hasPendingAOTLoadRequest && g_pendingAOTLoadRequest.owner == this) {
+			modulePath = g_pendingAOTLoadRequest.modulePath;
+			identity = g_pendingAOTLoadRequest.identity;
+			g_hasPendingAOTLoadRequest = false;
+			g_pendingAOTLoadRequest.owner = nullptr;
+			hasManualRequest = true;
+		} else if (g_hasPendingAOTLoadRequest) {
 			return;
 		}
-		modulePath = g_pendingAOTLoadRequest.modulePath;
-		identity = g_pendingAOTLoadRequest.identity;
-		g_hasPendingAOTLoadRequest = false;
-		g_pendingAOTLoadRequest.owner = nullptr;
+	}
+
+	// Imported modules are installed in the per-game cache directory. Resolve them lazily
+	// on the CPU thread so startup, UI callbacks, and the filesystem never race the dispatcher.
+	if (!hasManualRequest) {
+		if (aotAutoLoadAttempted_ || !g_Config.bEnableAOTRecompiler || IsMediaEngine() || !jit) {
+			return;
+		}
+		aotAutoLoadAttempted_ = true;
+		const std::string gameID = g_Config.GetGameID();
+		if (gameID.empty()) {
+			return;
+		}
+		for (unsigned char ch : gameID) {
+			if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+				(ch >= '0' && ch <= '9') || ch == '_' || ch == '-')) {
+				WARN_LOG(Log::JIT, "AOT: refusing unsafe game ID for automatic module lookup");
+				return;
+			}
+		}
+		std::string extension = ".so";
+#if PPSSPP_PLATFORM(WINDOWS) && !PPSSPP_PLATFORM(UWP)
+		extension = ".dll";
+#elif PPSSPP_PLATFORM(MAC)
+		extension = ".dylib";
+#endif
+		modulePath = GetSysDirectory(DIRECTORY_CACHE) / "AOT" / gameID / ("ppsspp_aot_module" + extension);
+		if (!File::Exists(modulePath)) {
+			return;
+		}
+		identity.architecture = MIPSComp::AOT::GetHostArchitecture();
+		identity.gameID = gameID;
+		identity.translatorVersion = "allegrex-straightline-v13";
+		identity.projectRevision = std::string("editable-aot-project-v1:") + PPSSPP_GIT_VERSION;
 	}
 
 	std::string error;
 	if (!LoadAOTModule(modulePath, identity, &error)) {
-		ERROR_LOG(Log::CPU, "AOT module load failed: %s", error.c_str());
+		WARN_LOG(Log::CPU, "AOT module load failed: %s", error.c_str());
 	} else {
 		INFO_LOG(Log::CPU, "AOT native module loaded and validated: %s", modulePath.ToVisualString().c_str());
 	}
