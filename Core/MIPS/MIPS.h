@@ -23,6 +23,7 @@
 #include <cstring>
 #include <string>
 #include <type_traits>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -216,6 +217,11 @@ public:
 	bool RequestAOTModuleLoad(const Path &modulePath, const MIPSComp::AOT::ModuleIdentity &identity, std::string *error = nullptr);
 	void ProcessPendingAOTModuleLoad();
 
+	// Records JIT-compiled guest block ranges when per-game progressive AOT capture is enabled.
+	// The compact address inventory is persisted when the main PSP CPU shuts down.
+	void RecordAOTCompiledBlock(u32 guestAddress);
+	void GetAOTCapturedBlockRanges(std::vector<std::pair<u32, u32>> *ranges) const;
+
 	void DoState(PointerWrap &p);
 	// For the next DoState load: keep the JIT blocks entirely inside these (address, size) ranges,
 	// code the load leaves as it is, instead of starting the JIT over.
@@ -358,6 +364,10 @@ public:
 	bool aotAutoLoadAttempted_ = false;
 	// Block-shadow value installed at each AOT entry so the native dispatcher routes it through JitAt().
 	u32 aotBlockShadowHookValue_ = 0;
+	// Progressive AOT capture stores guest block locations, never raw host JIT pointers or code.
+	std::string aotCaptureGameID_;
+	std::vector<std::pair<u32, u32>> aotCapturedBlockRanges_;
+	std::unordered_set<u32> aotCapturedBlockAddresses_;
 };
 
 // Access control ('private') break standard layout. Let's not allow it, to avoid excessive
