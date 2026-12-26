@@ -201,7 +201,7 @@ bool TestAOTInventorySource() {
 	const bool translationReady = TranslateStraightLinePrefixes(translationInventory, &translatedBlocks, &translationError);
 	EXPECT_TRUE(translationReady);
 	EXPECT_TRUE(translatedBlocks.size() == 1 + ARRAY_SIZE(memoryInstructions) + 10);
-	if (!translationReady || translatedBlocks.size() != 1 + ARRAY_SIZE(memoryInstructions) + 7) {
+	if (!translationReady || translatedBlocks.size() != 1 + ARRAY_SIZE(memoryInstructions) + 10) {
 		Memory::Shutdown();
 		return false;
 	}
