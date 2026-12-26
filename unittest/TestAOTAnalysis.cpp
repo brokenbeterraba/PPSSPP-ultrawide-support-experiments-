@@ -784,6 +784,9 @@ bool TestAOTGeneratedNativeModuleExecution() {
 
 					MIPSState interpretedBranch;
 					interpretedBranch.InitRegisters();
+					// Compare only the effects of this branch sequence: begin both CPUs with
+					// identical untouched registers left by the preceding translator test.
+					memcpy(interpretedBranch.r, mips.r, sizeof(mips.r));
 					interpretedBranch.pc = branchFunctionAddress;
 					interpretedBranch.downcount = 100;
 					interpretedBranch.space = mips.space;
@@ -827,7 +830,8 @@ bool TestAOTGeneratedNativeModuleExecution() {
 					EXPECT_TRUE(mips.pc == interpretedBranch.pc);
 					EXPECT_TRUE(mips.downcount == interpretedBranch.downcount);
 					EXPECT_TRUE(mips.r[4] == (taken ? 0u : 1u));
-					EXPECT_TRUE(mips.r[5] == (taken ? 0u : 2u));
+					// The branch target is +12, where r5 is written on both paths.
+					EXPECT_TRUE(mips.r[5] == 2u);
 					EXPECT_TRUE(mips.r[6] == 3u);
 				}
 				// Enter through the actual native JIT dispatcher instead of calling JitAt directly.
