@@ -76,8 +76,8 @@ bool ExtractELFCodeImage(const void *data, std::size_t size, std::vector<CodeIma
 		}
 		firstSegment = false;
 		previousEnd = segmentEnd;
-		if (reader.GetEntryPoint() >= segment.guestAddress && reader.GetEntryPoint() < segmentEnd &&
-			((reader.GetEntryPoint() - segment.guestAddress) & 3) == 0) {
+		if (reader.GetFileEntryPoint() >= segment.guestAddress && reader.GetFileEntryPoint() < segmentEnd &&
+			((reader.GetFileEntryPoint() - segment.guestAddress) & 3) == 0) {
 			entryPointFound = true;
 		}
 	}
@@ -86,7 +86,7 @@ bool ExtractELFCodeImage(const void *data, std::size_t size, std::vector<CodeIma
 	}
 	const bool relocatable = false;  // ET_DYN/PSP PRX is rejected above until relocation support exists.
 	if (info) {
-		info->entryPoint = reader.GetEntryPoint();
+		info->entryPoint = reader.GetFileEntryPoint();
 		info->elfFlags = reader.GetFlags();
 		info->relocatable = relocatable;
 	}
