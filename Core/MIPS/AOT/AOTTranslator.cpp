@@ -754,7 +754,8 @@ bool ComputeExecutableHashForImage(const std::vector<CodeRange> &ranges,
 
 	std::vector<CodeRange> sorted = ranges;
 	std::sort(sorted.begin(), sorted.end(), [](const CodeRange &a, const CodeRange &b) {
-		return a.guestAddress < b.guestAddress;
+		if (a.guestAddress != b.guestAddress) return a.guestAddress < b.guestAddress;
+		return a.guestSize < b.guestSize;
 	});
 
 	uint64_t totalBytes = 0;
