@@ -67,12 +67,12 @@ No optimizer may move memory operations, exceptions, timing updates, or delay-sl
 
 ### 4. Host backends
 
-Use a common IR and separate backends:
-- ARM64 first: AArch64 integer operations and NEON where semantics match.
-- x86-64 later, reusing the same IR.
-- Other architectures remain on PPSSPP's existing JIT/interpreter until a backend exists.
+Use PPSSPP's existing native JIT backends as the implementation reference and reuse their emitters/register-cache conventions where feasible:
+- ARM64 first, using `Arm64JitBackend` and the existing AArch64 emitter infrastructure.
+- x86-64 can follow through its existing IR backend.
+- Other architectures remain on PPSSPP's existing JIT/interpreter until a compatible AOT backend exists.
 
-Do not generate ARM64 by string-building C++ expressions as the long-term backend. Use a dedicated code emitter or a well-defined native object/module build pipeline. Keep generated modules versioned against ABI, translator semantics, architecture, and guest code hashes.
+The current generated-C++ source emitter is useful as a prototype and correctness oracle, but it should not be the final high-performance backend. It repeatedly reads/writes `MIPSState` fields and returns through the dispatcher at each block. The production path should lower lifted IR into host code with register allocation and safe internal block chaining. Keep generated modules versioned against ABI, translator semantics, architecture, and guest code hashes.
 
 ### 5. Runtime and compatibility boundary
 
@@ -122,14 +122,14 @@ A test failure must block promotion of the affected instruction family. Never di
 
 ## Implementation sequence
 
-1. Split the current monolithic analysis/translation file into front-end inventory, Allegrex decoder, CFG builder, IR, and project export responsibilities. Keep behavior unchanged during the split.
-2. Add a typed Allegrex decoder and tests, reusing PPSSPP opcode tables where possible.
-3. Build basic blocks and CFG with explicit delay-slot ownership.
-4. Introduce typed IR and interpreter-vs-IR semantic tests.
-5. Add ARM64 lowering for the already-supported integer subset, then expand by instruction families.
-6. Add register allocation and safe native block chaining.
-7. Add FPU and VFPU semantics only with differential coverage.
-8. Harden persistent cache and invalidation.
+1. Split the current monolithic analysis/translation file into inventory, IR adapter/lifting, CFG, native lowering, and project export responsibilities. Keep behavior unchanged during the split.
+2. Build a non-invasive adapter around `IRFrontend` and capture `IRInst` for test blocks; compare execution against the interpreter.
+3. Lift existing IR into explicit per-function values/effects and build basic blocks/CFG with explicit delay-slot ownership.
+4. Reuse `IRPassSimplify` only after its transformations are valid for the lifted representation; add differential tests before enabling each pass.
+5. Lower the already-supported integer subset to ARM64 using the existing ARM64 emitter/backend conventions, not string-generated C++ as the final execution engine.
+6. Add guest-register allocation and safe native block chaining, preserving dispatcher exits for observable events.
+7. Add FPU and VFPU semantics only with differential coverage, reusing existing frontend and backend implementations.
+8. Harden persistent cache and code invalidation.
 9. Profile the graphics backend and address measured bottlenecks independently.
 
 ## Device policy
