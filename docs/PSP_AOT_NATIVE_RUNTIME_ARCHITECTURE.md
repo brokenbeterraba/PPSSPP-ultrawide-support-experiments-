@@ -1,193 +1,214 @@
-# Native execution architecture for the PSP AOT runtime
+# PPSSPP native AOT runtime architecture
 
-Status: architecture baseline; source audit only. No build or runtime test is implied.
+Status: architecture defined; implementation remains experimental and incomplete.
+Builds and runtime tests are not implied by this document.
 
-## Objective
+## 1. Main objective
 
-Move as much game-side Allegrex work as can be translated correctly into host-native code, while keeping PPSSPP responsible for PSP machine semantics and services. The target is lower CPU overhead and better frame pacing, including on low-end devices, without adding background work or automatic device profiles.
+Run as much PSP game CPU code as possible as host-native code without translating instructions while the game is being played.
 
-This is an execution architecture, not a promise that every PSP game can become a standalone native application or that all emulation can be removed.
+The performance target is **zero translation work in the gameplay hot path**:
+- no Allegrex decoding during gameplay for code already covered by AOT;
+- no IR generation or optimization passes during gameplay;
+- no C++ compilation, machine-code emission, or executable-page generation during gameplay;
+- no progressive JIT capture, background analysis, or automatic profiling;
+- no per-frame hashing, file access, allocation, or cache warming.
 
-## Non-goals
+The AOT module is prepared before gameplay, installed for the matching host architecture, validated once when the game is loaded, and then executed. Unsupported code remains on PPSSPP's ordinary JIT/interpreter path.
 
-- No automatic "weak / balanced / powerful device" profiles.
-- No background analysis, recompilation, shader compilation, or cache warming that competes with gameplay by default.
-- No replacing the PSP GPU command processor with direct game-to-GPU calls.
-- No translating unsupported instructions speculatively.
-- No raw host JIT code pointers persisted across process launches.
-- No disabling correctness checks merely to increase benchmark FPS.
+## 2. Hardware constraint: why one conversion is unavoidable
 
-## Runtime layers
+The PSP CPU executes Allegrex, a MIPS-derived instruction set. Android ARM64 devices execute AArch64. An ARM64 CPU cannot directly execute an arbitrary Allegrex instruction stream as if it were ARM64 machine code.
 
-### 1. Guest code inventory
+Therefore, completely eliminating conversion is not possible while preserving execution on a different instruction set. What can be eliminated is **repeated or gameplay-time conversion**.
 
-Responsibilities:
-- Identify executable ranges and function/block boundaries from the loaded ELF/PRX and runtime JIT observations.
-- Record guest address, byte length, original instruction words, source fingerprint, provenance, and analysis version.
-- Distinguish static executable code from dynamically generated or self-modifying code.
-- Treat Game ID as a grouping key only, never as sufficient identity.
+The intended lifecycle is:
 
-Rules:
-- Inventory data is metadata, not executable content.
-- Every range must be aligned, bounded, non-overlapping where required, and revalidated against current guest memory.
-- Stale or malformed inventory is discarded safely.
-- Persistence must be bounded and crash-recoverable.
+1. Convert supported Allegrex code to native host code once, outside gameplay.
+2. Store that native code in a host-specific module.
+3. Load and validate that module once when the matching game is opened.
+4. Execute native regions directly.
+5. Send unsupported or changed code to the normal PPSSPP CPU core.
 
-### 2. Allegrex semantic frontend
+The initial offline conversion may use the existing C++ source emitter plus the platform's native toolchain. That compilation is developer/build-tool work, not emulator runtime work. A direct machine-code emitter may replace the source-generation stage later, but it must not introduce a second runtime translation stage.
 
-Responsibilities:
-- Decode PSP Allegrex instructions into a host-independent representation.
-- Represent control flow, branch-delay semantics, register dependencies, memory effects, exceptions, and cycle/downcount effects explicitly.
-- Keep instruction decoding separate from host code generation.
+## 3. Execution architecture
 
-Required semantic domains:
-- Integer GPR and HI/LO operations.
-- Branches, jumps, link semantics, and delay slots.
-- COP1/FPU and FCR state.
-- VFPU register prefixes, lane selection, saturation, and special operations.
-- Loads/stores, alignment, MMIO, memory watchpoints, and self-modifying code.
-- PSP-specific system and HLE interactions.
+### A. Offline input and executable inventory
 
-Unsupported or uncertain semantics must produce a hard "not translatable" result before any guest state is modified.
+The offline builder consumes the game's executable content, including ELF/PRX code where available. It uses PPSSPP's existing loading/decryption knowledge rather than observing a running game.
 
-### 3. Host-native lowering
+It records:
+- game/content identity and executable SHA-256;
+- executable segments and their original PSP virtual addresses;
+- function and control-flow boundaries;
+- source-code hashes for every translated region;
+- unresolved imports, indirect targets, dynamic-code regions, and excluded code.
 
-Responsibilities:
-- Lower validated semantic IR to the active host backend.
-- ARM64 is the primary Android target; other hosts may use their existing native backend.
-- Reuse PPSSPP's existing ARM64 IR backend where its contracts are compatible, rather than maintaining a second instruction emitter unnecessarily.
-- Keep host-specific register allocation and instruction selection out of the guest semantic frontend.
+Static analysis is allowed to be conservative. An uncertain function is marked unsupported and left to the normal CPU core. It must not be guessed into native code.
 
-Important distinction:
-- The current PPSSPP JIT already emits host-native instructions during execution.
-- AOT's additional value is translating ahead of time, retaining validated portable translation data, and avoiding repeated decode/lowering work.
-- Persist semantic IR or a relocatable translation format, not process-specific executable pointers.
+No runtime block capture is required. Games that generate or modify executable code dynamically remain on the normal JIT unless a later, explicit offline build can prove those regions.
 
-### 4. Native module and call linkage
+### B. Single offline Allegrex-to-native translation
 
-Responsibilities:
-- Validate module ABI, game/executable identity, translator/IR schema version, host architecture, and build manifest.
-- Link calls between translated functions only when target identity and guest calling semantics are proven.
-- Preserve a dispatcher boundary for timing, interrupts, breakpoints, savestates, and CPU state transitions.
-- Keep unknown calls and dynamic targets on the regular PPSSPP dispatcher/JIT path.
+The preferred end state is a single semantic decode/lowering pass that emits host-native code for the selected target.
 
-Initial safe policy:
-- Native entries execute bounded blocks and return to PPSSPP's dispatcher.
-- Direct native-to-native calls are a later optimization, gated by call-target validation and tests for stack/register/exception behavior.
-- Never unload executable code while an entry from that module is running.
+Do not persist a generic IR and then translate that IR again on the device. Do not load a portable IR cache and spend startup time rebuilding host machine code. If an intermediate representation is used internally by the offline builder for correctness or code generation, it is build-time-only and is not part of the gameplay path or installed runtime cache.
 
-### 5. Runtime compatibility boundary
+The translator must model:
+- GPR, HI/LO, FPU/FCR and VFPU state;
+- branch and delay-slot behavior;
+- link-register effects and indirect control flow;
+- PSP memory mapping, alignment and exceptions;
+- instruction timing/downcount boundaries;
+- syscalls, HLE replacements, interrupts and debugger observability.
 
-PPSSPP continues to own:
-- PSP address-space and memory mapping.
-- Kernel/HLE services, threads, callbacks, interrupts, and CoreTiming.
-- Audio, input, filesystem, networking, and save states.
-- GPU command processing and renderer state.
-- Exceptions, debugger breakpoints, memory watchpoints, and code invalidation.
+A translation unit is rejected before native code is published if any required semantics are unknown or incomplete.
 
-The native code is an optimized implementation of guest CPU work. It does not bypass the PSP machine model.
+### C. Native region construction
 
-### 6. Persistent translation cache
+A single native function per PSP basic block still pays a return-to-dispatcher cost at every block. That is not the final performance target.
 
-The cache should contain versioned portable records:
-- Game ID plus executable/content fingerprint.
-- Guest code-range hashes.
-- IR schema and translator version.
-- Host target/backend identity when emitted code is host-specific.
-- Translation options that affect semantics.
-- Bounded records with checksums and atomic replacement.
+The preferred runtime unit is a **native region**: a statically validated set of basic blocks with internal control-flow edges. Branches to known blocks inside the same region become direct native branches. The region returns to PPSSPP only at required boundaries, such as:
+- cycle/downcount budget exhaustion or a CoreTiming event;
+- interrupt or exception delivery;
+- syscall/HLE or other PPSSPP service entry;
+- unknown or indirect target outside the validated region;
+- debugger breakpoint/watchpoint boundary;
+- invalidated or self-modified code.
 
-Load sequence:
-1. Parse and bounds-check metadata.
-2. Verify game/executable identity.
-3. Verify each source range against current PSP memory.
-4. Verify schema and translator compatibility.
-5. Rebuild host code through the active backend.
-6. Publish entries only after all validation succeeds.
+This is the main path to reducing dispatcher overhead. It must preserve the same observable PSP behavior as the ordinary CPU core. Never chain across a boundary merely to improve a benchmark.
 
-A cache miss or mismatch is normal: continue with the standard JIT. Never block gameplay waiting for a cache hit.
+### D. Host-specific native artifact
 
-### 7. GPU and memory efficiency
+A compiled artifact is specific to a host architecture and ABI. A module generated for ARM64 must never be loaded by x86-64, ARM32, or another target.
 
-Keep the existing Vulkan/OpenGL ES renderer. Optimize only measured bottlenecks:
-- Reduce redundant GE state translation and repeated state setup.
-- Reuse shader and pipeline objects where correctness permits.
-- Avoid unnecessary GPU readbacks and CPU/GPU synchronization.
-- Reduce avoidable copies and temporary allocations.
-- Preserve texture/framebuffer cache invalidation semantics.
+The package should contain a manifest and one native module per supported host ABI, for example:
+- Android: `arm64-v8a/ppsspp_aot_module.so`;
+- Windows x64: `x86_64/ppsspp_aot_module.dll`;
+- other targets only when their translator/backend is implemented and tested.
 
-Do not add a global quality/strength profile. Existing user graphics settings remain authoritative. Any optimization must be workload-independent and must not start extra work merely because a device is classified as weak or powerful.
+The package is an offline build product. PPSSPP does not compile it on the device.
 
-## Execution policy for low-end devices
+### E. Runtime loading and dispatch
 
-Low-end support comes from doing less work, not from running more automatic management:
-- Standard JIT remains the default and immediate execution path.
-- AOT is opt-in until differential and device validation pass.
-- Reuse already validated cached translations; do not compile large portions of a game during a frame.
-- Keep caches bounded and evict by explicit size/age policy, not by speculative device classification.
-- Do not perform capture, hashing, file I/O, or analysis on the JIT hot path when the feature is disabled.
-- When AOT is unavailable, unsupported, or slower, use the standard JIT without extra polling or background activity.
+The runtime is intentionally small:
+1. Check the per-game AOT opt-in setting.
+2. Select the native module matching the current host ABI.
+3. Validate the package manifest, PPSSPP AOT ABI, translator version, game identity, and source-code hashes once.
+4. Load the module and register its native region entries.
+5. Dispatch to native regions when the current guest PC matches a verified entry.
+6. Use the normal JIT/interpreter for every uncovered, invalid, modified, or unsupported region.
 
-## Implementation order
+No translator, code optimizer, source emitter, or compiler is linked into this runtime lifecycle unless required elsewhere by PPSSPP.
 
-### Phase A — make the existing AOT foundation trustworthy
-1. Audit every AOT fallback path for zero guest-state side effects.
-2. Add source-code fingerprints to captured inventory; Game ID/address/size alone are not enough.
-3. Make module identity include a stable build/translation manifest.
-4. Add safe module lifetime handling so invalidation cannot unload code that is currently executing.
-5. Differentially test PC, GPR, HI/LO, FPU/VFPU state, memory effects, delay slots, exceptions, and downcount.
+The current code already has a native shared-module descriptor, identity checks, source-range hashing, and a JIT fallback. The current entry model still dispatches one native block at a time; native-region execution is a future optimization.
 
-### Phase B — establish a reusable semantic IR boundary
-1. Document which existing IR operations preserve Allegrex semantics.
-2. Separate frontend lowering from JIT dispatcher and code-cache assumptions.
-3. Add a validation pass that rejects unsupported state/memory/control-flow effects before emission.
-4. Reuse the ARM64 backend through a narrow, testable compile interface.
+## 4. Memory access strategy
 
-### Phase C — increase native coverage safely
-1. Add FPU operations with exact rounding/NaN/denormal behavior.
-2. Add VFPU operations with prefix and lane semantics.
-3. Add memory operations only after checked access, watchpoint, MMIO, exception, and self-modifying-code contracts are implemented.
-4. Add cross-block linking only after call/return and timing semantics are validated.
+Memory operations are essential for useful game coverage. They are also where incorrect shortcuts can break games.
 
-### Phase D — measured graphics and memory work
-1. Collect CPU/GPU timing and synchronization counters on representative workloads.
-2. Fix demonstrated redundant work.
-3. Measure frame pacing, CPU time, GPU time, RAM, cache size, and energy/thermal behavior.
-4. Keep changes only when they improve real workloads without regressions.
+The final translator should reuse proven PPSSPP JIT memory semantics where possible, not route every ordinary RAM load/store through a slow generic callback.
 
-## Acceptance gates
+A safe fast path may inline access only when the address is proven to be ordinary mapped RAM and all required checks are preserved. Special cases must exit to PPSSPP's normal path:
+- MMIO and hardware registers;
+- invalid or unmapped addresses;
+- alignment exceptions;
+- LWL/LWR/SWL/SWR and other unaligned operations;
+- scratchpad, VRAM, mirrored memory and kernel mappings;
+- debugger watchpoints;
+- writes that may invalidate executable code or caches.
 
-A change is not considered complete merely because it compiles.
+An AOT store must never leave stale native code executable. It must participate in PPSSPP's code invalidation rules and defer module destruction while native code is still active.
 
-- Differential tests match the interpreter/JIT for all guest-visible state.
-- Unsupported paths fall back before modifying guest state.
-- Stale or corrupt cache data is rejected.
-- Self-modifying code cannot execute stale native translations.
-- Breakpoints, watchpoints, interrupts, savestates, and CPU-core changes remain correct.
-- No capture, disk I/O, hashing, or analysis overhead occurs when AOT capture is disabled.
-- On-device measurements show the optimization reduces CPU time or improves frame pacing without unacceptable RAM growth or regressions.
+The prototype's current explicit rejection of guest memory instructions is conservative. Do not remove that restriction until these semantics and lifetime rules are implemented and differentially tested.
 
-## Current branch baseline
+## 5. Gameplay cost policy
 
-The branch already has a limited Allegrex integer translator, generated C++ native entries, a versioned native module ABI, an in-process loader, code-range hashing for imported modules, and JIT fallback. Guest memory instructions are deliberately excluded from native translation. The ordinary PPSSPP JIT remains the default.
+| Operation | Allowed during gameplay? | Policy |
+|---|---:|---|
+| Execute already compiled native code | Yes | Primary AOT path |
+| Lookup an AOT region entry | Yes | Bounded and low overhead |
+| Return to PPSSPP at a required boundary | Yes | Preserve timing and services |
+| Execute unsupported code in the normal JIT | Yes | Correct fallback |
+| Decode/translate an AOT-covered guest block | No | Must be done offline |
+| Run IR passes or native code generation | No | Must be done offline |
+| Compile generated C++ or a shared library | No | Must be done offline |
+| Progressive JIT capture | No | Removed from this branch |
+| Background game analysis or cache warming | No | Not part of this design |
+| Hash executable memory every frame/block | No | Validate once when loading |
+| File I/O, heap allocation, or mutex polling per guest block | No | Keep off the hot path |
 
-This document defines the next architecture boundary. It does not claim that full-game AOT, direct native-to-native calls, complete FPU/VFPU translation, or a native GPU path already exists.
+The default PPSSPP JIT remains the default CPU core. AOT remains opt-in until correctness and performance are demonstrated.
 
-## Source-level findings verified on the working branch
+## 6. Runtime boundaries and safety
 
-The existing IR pipeline is broad enough to become the shared semantic frontend, but it is not yet an AOT API:
+PPSSPP continues to own the PSP machine:
+- memory map and MMIO;
+- kernel/HLE, threads, callbacks and interrupts;
+- CoreTiming and cycle accounting;
+- audio, input, file system and networking;
+- GE command processing and the Vulkan/OpenGL ES renderer;
+- exceptions, save states, debugger and code invalidation.
 
-- `IRFrontend::DoJit()` in `Core/MIPS/IR/IRFrontend.h/.cpp` builds IR from guest memory and carries state such as VFPU prefixes, FPU rounding, kernel mode, and branch-delay handling.
-- `IRInst` in `Core/MIPS/IR/IRInst.h` is a compact 64-bit instruction with an operation, destination/source registers, and a 32-bit constant. It is a plausible portable cache record only when serialized field-by-field with an explicit schema version; never dump the C++ struct bytes directly.
-- `Arm64JitBackend::CompileBlock()` in `Core/MIPS/ARM64/Arm64IRJit.cpp` lowers the existing IR into ARM64 machine code, but currently assumes the JIT's block table, code-space, dispatcher exits, and block-link lifecycle. It cannot safely be treated as a general-purpose AOT compiler entry point.
-- `JitAt()` in `Core/MIPS/JitCommon/JitCommon.cpp` calls one native AOT entry and returns to the PPSSPP dispatcher after each block. This is correct as a conservative first boundary, but limits native-to-native execution and can add dispatch overhead.
-- `AOTAnalysis.cpp` still contains a separate Allegrex-to-C++ emitter. Its explicit guest-memory rejection is safer than pretending the current callbacks preserve watchpoints, MMIO, exceptions, and executable-write invalidation.
-- `MIPSState::InvalidateAOTModuleRange()` currently unloads an overlapping module immediately. Before AOT memory writes or cross-block calls are enabled, module lifetime must become execution-aware so code cannot be unmapped while one of its entries is on the host call stack.
+Native AOT replaces selected guest CPU instruction sequences only. It does not make the PSP GPU command stream directly native to the phone GPU.
 
-### First implementation target
+A module must not be unloaded while one of its native entries is active. The existing immediate-unload path is a known limitation. Before enabling self-modifying-code writes or region chaining, add execution-aware lifetime management (for example, an active-entry count or generation/epoch scheme) and defer final unload until no native stack can return into that module.
 
-Do not immediately translate every IR operation. First create a side-effect-contained translation context around the existing IR frontend, with an explicit snapshot of the state that affects translation. It must produce a deterministic IR block plus guest source range/hash and a complete dependency/exit summary. The normal JIT must continue using its current path unchanged.
+A native module is executable code inside the PPSSPP process. Only modules built from trusted game inputs and trusted translator/toolchain versions should be loaded. A future package format should include a verifiable manifest and integrity/signature policy; a matching filename or Game ID is not a trust check.
 
-Only after that boundary exists should the project add portable IR serialization and reuse the ARM64 backend through a separately testable output interface. The existing direct C++ emitter remains experimental and must not silently become the default path.
+## 7. Proposed source layout
 
-This is a source audit and architecture decision only. No build, test run, runtime benchmark, or performance claim is implied.
+| File or component | Responsibility | State |
+|---|---|---|
+| `AOTModule.*` | Host architecture, ABI and translator identity | Existing |
+| `AOTAnalysis.*` | Static executable inventory, boundaries and source fingerprints | Existing, currently mixed with prototype translation |
+| `AOTNativeModule.*` | Validate and load the host-native module descriptor | Existing |
+| `AOTTranslator.*` | Offline Allegrex decode and native lowering | Planned |
+| `AOTRegion.*` | Build validated multi-block native regions and internal branches | Planned |
+| `AOTArtifact.*` | Package manifest, host variants, checksums and versioning | Planned |
+| `AOTVerifier.*` | Verify game identity and source code once at load | Planned; current checks are distributed |
+| `AOTRuntime.*` | Runtime entry registry, dispatch and safe module lifetime | Planned; current logic is in MIPSState/JitAt |
+| `tools/aot-builder` | Host-side offline builder and platform packaging | Planned |
+| `unittest/TestAOTAnalysis.cpp` | Decoder, range, identity and source-generation tests | Existing |
+
+Do not add empty C++ files just to make this directory tree appear complete. Create each component when its interface, caller, invariants and tests can be implemented together.
+
+## 8. Implementation status on this branch
+
+Already present:
+- Native module ABI and host-architecture identity.
+- Native module descriptor and function table.
+- Source-range hashing and module identity checks.
+- A conservative Allegrex integer translator and generated C++ module source.
+- JIT fallback for uncovered code.
+- Explicit rejection of guest memory instructions in the current prototype.
+
+Completed in this branch during the offline-first cleanup:
+- Removed progressive AOT capture configuration and runtime inventory.
+- Removed capture recording from the JIT dispatcher.
+- Added a one-time fast exit before the pending-module mutex: once automatic lookup has run and no UI request is pending, the dispatcher does not acquire that mutex again.
+
+Not implemented yet:
+- A standalone host-side offline builder that reads game executable files directly.
+- A packaged artifact/manifest with multiple host variants.
+- Complete Allegrex, FPU and VFPU native coverage.
+- Native regions with direct internal branches.
+- Fast-path memory semantics with full PSP correctness.
+- Execution-aware deferred module unloading.
+- Differential runtime tests and on-device measurements.
+
+## 9. Required acceptance gates
+
+A feature is not complete merely because it compiles.
+
+- Native output matches the interpreter/JIT for guest-visible state and exceptions.
+- Unsupported paths fall back before guest state is partially modified.
+- Branches, delay slots, link semantics and timing remain correct.
+- Memory operations preserve MMIO, alignment, watchpoints and self-modifying-code behavior.
+- Code invalidation cannot unmap active native code.
+- Corrupt, stale, wrong-game or wrong-architecture artifacts are rejected.
+- No translation, profiling, capture, file I/O, allocation or mutex polling is added to the steady-state gameplay path.
+- On-device measurements show lower CPU time or better frame pacing without unacceptable RAM, energy or compatibility regressions.
+
+A performance percentage is not guaranteed. Coverage, dispatch boundaries, memory semantics and the game's own GPU workload determine the real result.
