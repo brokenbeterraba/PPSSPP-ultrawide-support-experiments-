@@ -41,6 +41,7 @@
 #include "Common/File/DirListing.h"
 #include "Common/File/FileUtil.h"
 #include "Core/MIPS/MIPS.h"
+#include "Core/Debugger/SymbolMap.h"
 #include "Common/System/Request.h"
 #include "Common/Data/Text/I18n.h"
 #include "Common/Data/Text/Parsers.h"
@@ -225,10 +226,17 @@ static bool ExportEditableAOTProject(const Path &gamePath, std::vector<ShareZipE
 		record.size = function.size;
 		record.ppssppHash = function.hash;
 		record.hasHash = function.hasHash;
-		record.hasSymbol = function.foundInSymbolMap;
 		record.usesVFPU = function.usesVFPU;
 		record.isStraightLeaf = function.isStraightLeaf;
-		record.name = function.name[0] ? function.name : "sub_" + StringFromFormat("%08x", function.start);
+		std::string symbolName = function.name[0] ? function.name : "";
+		if (g_symbolMap) {
+			const std::string mappedName = g_symbolMap->GetLabelString(function.start);
+			if (!mappedName.empty()) symbolName = mappedName;
+		}
+		const bool defaultSymbol = symbolName.empty() || symbolName.rfind("z_un_", 0) == 0 ||
+			symbolName.rfind("u_un_", 0) == 0 || symbolName.rfind("[UNK:", 0) == 0;
+		record.hasSymbol = !defaultSymbol;
+		record.name = record.hasSymbol ? symbolName : "sub_" + StringFromFormat("%08x", function.start);
 		inventory.functions.push_back(std::move(record));
 		inventory.rangeStart = std::min(inventory.rangeStart, function.start);
 		inventory.rangeEnd = std::max(inventory.rangeEnd, function.start + function.size);
