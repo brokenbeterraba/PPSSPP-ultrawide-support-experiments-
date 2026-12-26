@@ -10,7 +10,14 @@
 
 #include "Core/MIPS/AOT/AOTTranslator.h"
 
+class FileLoader;
+
 namespace MIPSComp::AOT {
+
+// Reads a raw ELF file or extracts/decrypts the EBOOT executable subfile from a PBP,
+// then returns the decrypted ELF bytes. A caller-owned FileLoader remains owned by its caller.
+bool ReadPSPExecutableELF(FileLoader *fileLoader, std::vector<u8> *elfBytes,
+	std::string *error = nullptr);
 
 struct ELFImageInfo {
 	u32 entryPoint = 0;
