@@ -119,3 +119,13 @@ The runtime branch remains a reference for its IR source-emission approach, but 
 - The project manifest and share bundle include both source files. The obsolete `user-patches.json` file is no longer generated, referenced, or applied; any old copy left in an existing project folder is inert.
 - This does not yet merge newly captured functions into a hand-edited `module.cpp`. When the generated baseline changes, the developer must reconcile the diff into the editable source before rebuilding.
 - No build or runtime validation was run, as requested.
+
+
+## Larger bounded translation window (2026-12-25)
+
+- Increased the conservative per-function native translation window from 64 to 1,024 guest instructions.
+- Added a global cap of 262,144 translated guest instructions and retained the 65,536 native-entry limit so large inventories cannot produce an unbounded module.
+- The translator still stops at the first unsupported or unsafe instruction within each function window. Unsupported FPU/VFPU operations, unsafe control flow, MMIO, exceptions, and other unhandled instructions remain on the ordinary JIT/interpreter path.
+- Added a regression case containing 96 consecutive supported instructions; it asserts that the complete block is translated, proving that the previous 64-instruction cutoff is gone.
+- This increases coverage but does not make the translator complete. Automatic native module generation from the progressive IR cache, FPU/VFPU translation, and whole-game equivalence are still outstanding.
+- The AOT integration workflow is configured to run on pushes touching AOT source or its tests. The build/test result must be checked before treating this change as validated.
