@@ -93,7 +93,7 @@ bool AnalyzeCodeRange(u32 startAddress, u32 size, FunctionInventory *inventory, 
 		record.size = function.size;
 		record.ppssppHash = function.hash;
 		record.hasHash = function.hasHash;
-		record.hasSymbol = function.name[0] != 0;
+		record.hasSymbol = function.foundInSymbolMap;
 		record.usesVFPU = function.usesVFPU;
 		record.isStraightLeaf = function.isStraightLeaf;
 		if (function.name[0]) {

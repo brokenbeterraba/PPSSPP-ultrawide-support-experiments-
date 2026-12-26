@@ -292,7 +292,8 @@ static bool ExportEditableAOTProject(const Path &gamePath, std::vector<ShareZipE
 	if (!MIPSComp::AOT::ComputeExecutableHash(nativeBlocks, &identity.executableHash, error)) return false;
 	const std::string inventorySource = MIPSComp::AOT::GenerateEditableInventorySource(inventory, identity);
 	const std::string moduleSource = MIPSComp::AOT::GenerateEditableNativeModuleSource(nativeBlocks, identity);
-	if (inventorySource.empty() || moduleSource.empty()) {
+	const std::string gameAnalysisJSON = MIPSComp::AOT::GenerateSemanticProjectJSON(inventory, nativeBlocks, identity, error);
+	if (inventorySource.empty() || moduleSource.empty() || gameAnalysisJSON.empty()) {
 		if (error) *error = "The AOT source generator could not create a complete editable project.";
 		return false;
 	}
@@ -311,9 +312,10 @@ static bool ExportEditableAOTProject(const Path &gamePath, std::vector<ShareZipE
 	const Path readmePath = folder / "README.md";
 	const Path androidBuildScriptPath = folder / "build-android-aot.sh";
 	const Path projectManifestPath = folder / "project.json";
+	const Path gameAnalysisJSONPath = folder / "game-analysis.json";
 	const std::string expectedGitVersion = identity.projectRevision.substr(std::string("editable-aot-project-v1:").size());
 	const std::string projectManifest = StringFromFormat(
-		"{\n  \"format_version\": 1,\n  \"game_id\": \"%s\",\n  \"executable_sha256\": \"%s\",\n  \"translator_version\": \"%s\",\n  \"project_revision\": \"%s\",\n  \"host_architecture\": \"%s\",\n  \"native_block_count\": %u,\n  \"generated_files\": [\n    \"functions.generated.cpp\", \"module.generated.cpp\", \"CMakeLists.txt\", \"build-android-aot.sh\", \"README.md\", \"project.json\", \"module.cpp\"\n  ]\n}\n",
+		"{\n  \"format_version\": 1,\n  \"game_id\": \"%s\",\n  \"executable_sha256\": \"%s\",\n  \"translator_version\": \"%s\",\n  \"project_revision\": \"%s\",\n  \"host_architecture\": \"%s\",\n  \"native_block_count\": %u,\n  \"generated_files\": [\n    \"functions.generated.cpp\", \"module.generated.cpp\", \"CMakeLists.txt\", \"build-android-aot.sh\", \"README.md\", \"project.json\", \"game-analysis.json\", \"module.cpp\"\n  ]\n}\n",
 		identity.gameID.c_str(), identity.executableHash.c_str(), identity.translatorVersion.c_str(),
 		identity.projectRevision.c_str(), MIPSComp::AOT::HostArchitectureName(identity.architecture), static_cast<unsigned int>(nativeBlocks.size()));
 	const std::string cmake = R"AOTCMAKE(cmake_minimum_required(VERSION 3.18)
@@ -413,6 +415,8 @@ The script defaults to `arm64-v8a`; set `ANDROID_ABI=armeabi-v7a` or `ANDROID_AB
 
 The resulting shared library must match the architecture, ABI, exact PPSSPP Git revision, translator version, game ID, and loaded executable fingerprint of the running PPSSPP build. The generated CMake target rejects unresolved PPSSPP symbols at link time on Linux and Android.
 
+`game-analysis.json` contains the loaded function inventory, guest addresses, per-function source hashes, raw Allegrex instruction previews, and AOT/fallback coverage. The current analyzer does not yet identify data objects, imports, exports, or variable meanings; those fields remain explicitly marked as not analyzed.
+
 ## Translation coverage
 
 The current prototype translates a conservative subset of straight-line Allegrex integer operations, HI/LO multiply/divide/accumulate operations, shifts/rotates, CLZ/CLO, MAX/MIN, bitfield and byte/bit operations, plus selected branches paired with safe integer delay slots. Safe bit-preserving COP1 register transfers (MFC1/MTC1, CFC1 for FCR0/FCR31, and CTC1 for FCR31) are also supported. All guest load/store memory instruction groups, including LWC1/SWC1 and unaligned accesses, deliberately remain on PPSSPP's normal JIT/interpreter path; the same applies to floating-point arithmetic/comparisons/conversions, VFPU, branch-likely forms, unsafe delay slots, syscalls, LL/SC, MMIO, and unrecognized instructions. This conservative fallback preserves PPSSPP memory, exception, watchpoint and self-modifying-code behavior.
@@ -429,7 +433,8 @@ All game-specific modifications belong directly in `module.cpp`. There is no sep
 		!WriteAOTProjectFile(cmakePath, cmake, error) ||
 		!WriteAOTProjectFile(readmePath, readme, error) ||
 		!WriteAOTProjectFile(androidBuildScriptPath, androidBuildScript, error) ||
-		!WriteAOTProjectFile(projectManifestPath, projectManifest, error)) {
+		!WriteAOTProjectFile(projectManifestPath, projectManifest, error) ||
+		!WriteAOTProjectFile(gameAnalysisJSONPath, gameAnalysisJSON, error)) {
 		return false;
 	}
 	*shareEntries = {
@@ -440,6 +445,7 @@ All game-specific modifications belong directly in `module.cpp`. There is no sep
 		{ readmePath, "README.md" },
 		{ androidBuildScriptPath, "build-android-aot.sh" },
 		{ projectManifestPath, "project.json" },
+		{ gameAnalysisJSONPath, "game-analysis.json" },
 	};
 	*nativeBlockCount = nativeBlocks.size();
 	if (error) error->clear();
