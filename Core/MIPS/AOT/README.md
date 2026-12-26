@@ -7,6 +7,7 @@ This file documents the responsibilities under `Core/MIPS/AOT/`. Components are 
 | `AOTModule.h/.cpp` | ABI version, host architecture, module identity and compatibility checks | Implemented prototype |
 | `AOTAnalysis.h/.cpp` | Static function inventory, executable range validation, source fingerprints and semantic project metadata | Implemented prototype |
 | `AOTTranslator.h/.cpp` | Caller-owned executable image translation and offline source-range hashing | Implemented prototype; no live memory dependency |
+| `AOTELFReader.h/.cpp` | Extract decrypted ELF32 MIPS ET_EXEC executable PT_LOAD segments without loading PSP RAM | Initial implementation; ET_EXEC only |
 | `AOTTranslatorInternal.h` | Shared code-generation helpers used by offline translation and source emission | Implemented internal interface |
 | `AOTPPSSPPAdapter.cpp` | Compatibility adapter for copying code from PPSSPP's live PSP memory | Implemented; standalone builder must not depend on it |
 | `AOTNativeSource.cpp` | Generate editable C++ source that can be compiled into a native shared module | Implemented prototype; build-time only |
@@ -36,7 +37,9 @@ The source split is now:
 - `AOTNativeSource.cpp`: generation of C++ module source and native ABI descriptor.
 - `AOTNativeModule.cpp`: runtime validation and dynamic loading.
 
-The core translation and image-hash APIs no longer require a running game or live PSP memory. However, a standalone ISO/CSO/ELF/PRX reader, static executable analyzer, and host-side build/packaging tool have not been implemented yet. The current instruction subset is still limited. Do not describe this prototype as full-game recompilation.
+The core translation and image-hash APIs no longer require a running game or live PSP memory. An initial raw ELF32 MIPS reader now extracts file-backed executable PT_LOAD segments from an already decrypted, fixed-address ET_EXEC image; it validates segment bounds, alignment, overlap, and the original file entry point without writing emulator RAM.
+
+Still missing: ISO/CSO/PBP container extraction, encrypted EBOOT/PRX decryption, relocatable PRX load-base handling and relocations, stripped-binary function discovery, a standalone host-side build/link/package tool, and broad Allegrex/FPU/VFPU coverage. Guest memory operations remain rejected. Do not describe this prototype as full-game recompilation.
 
 ## Translation policy
 
