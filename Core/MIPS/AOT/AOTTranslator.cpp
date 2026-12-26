@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "Core/MIPS/AOT/AOTTranslator.h"
+#include "Core/MIPS/AOT/AOTTranslatorInternal.h"
 #include "Core/MIPS/MIPSTables.h"
 
 namespace MIPSComp::AOT {
@@ -19,8 +20,10 @@ static bool SetError(std::string *error, const char *message) {
 	return false;
 }
 
+namespace Internal {
+
 // Emits one instruction from the deliberately conservative, straight-line integer subset.
-static bool IsGuestMemoryInstruction(u32 op) {
+bool IsGuestMemoryInstruction(u32 op) {
 	// All Allegrex load/store opcode groups remain on PPSSPP's normal JIT/interpreter path.
 	// AOT memory access is disabled until bus semantics, exceptions, watchpoints, and
 	// deferred self-modifying-code invalidation can be preserved without unloading a
@@ -29,7 +32,7 @@ static bool IsGuestMemoryInstruction(u32 op) {
 	return primary >= 32 && primary <= 63;
 }
 
-static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &out) {
+bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &out) {
 	const u32 primary = op >> 26;
 	const u32 rs = (op >> 21) & 31;
 	const u32 rt = (op >> 16) & 31;
@@ -375,7 +378,7 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 	}
 }
 
-static bool IsSupportedBranchInstruction(u32 op) {
+bool IsSupportedBranchInstruction(u32 op) {
 	const u32 primary = op >> 26;
 	const u32 rs = (op >> 21) & 31;
 	const u32 rt = (op >> 16) & 31;
@@ -405,7 +408,7 @@ static bool IsSupportedBranchInstruction(u32 op) {
 	}
 }
 
-static bool EmitBranchAndDelaySlot(u32 branchOp, u32 delayOp, size_t index, std::ostringstream &out) {
+bool EmitBranchAndDelaySlot(u32 branchOp, u32 delayOp, size_t index, std::ostringstream &out) {
 	if (!IsSupportedBranchInstruction(branchOp) || IsSupportedBranchInstruction(delayOp) || IsGuestMemoryInstruction(delayOp)) {
 		return false;
 	}
@@ -504,6 +507,9 @@ static bool EmitBranchAndDelaySlot(u32 branchOp, u32 delayOp, size_t index, std:
 
 
 
+
+}  // namespace Internal
+
 static bool HasCodeImageInstruction(const std::vector<CodeImageSegment> &image, u32 address) {
 	if ((address & 3) != 0 || image.empty()) return false;
 	const auto it = std::upper_bound(image.begin(), image.end(), address,
@@ -577,7 +583,7 @@ bool TranslateCodeImage(const FunctionInventory &inventory, const std::vector<Co
 				break;
 			}
 			const u32 op = ReadCodeImageInstruction(image, scan);
-			if (IsSupportedBranchInstruction(op)) {
+			if (Internal::IsSupportedBranchInstruction(op)) {
 				const u32 primary = op >> 26;
 				const u32 immediate = op & 0xFFFFu;
 				u32 target = 0;
@@ -623,12 +629,12 @@ bool TranslateCodeImage(const FunctionInventory &inventory, const std::vector<Co
 				break;
 			}
 						const u32 opcode = ReadCodeImageInstruction(image, address);
-			const bool memoryInstruction = IsGuestMemoryInstruction(opcode);
+			const bool memoryInstruction = Internal::IsGuestMemoryInstruction(opcode);
 			if (!block.instructions.empty() && std::binary_search(directBranchTargets.begin(), directBranchTargets.end(), address)) {
 				flushBlock();
 			}
 
-			if (IsSupportedBranchInstruction(opcode)) {
+			if (Internal::IsSupportedBranchInstruction(opcode)) {
 				if (!block.instructions.empty()) {
 					flushBlock();
 				}
@@ -637,8 +643,8 @@ bool TranslateCodeImage(const FunctionInventory &inventory, const std::vector<Co
 				}
 				const u32 delayOp = ReadCodeImageInstruction(image, address + 4);
 				std::ostringstream delayCheck;
-				if (IsGuestMemoryInstruction(delayOp) || IsSupportedBranchInstruction(delayOp) ||
-					!EmitSimpleAluInstruction(delayOp, 1, delayCheck)) {
+				if (Internal::IsGuestMemoryInstruction(delayOp) || Internal::IsSupportedBranchInstruction(delayOp) ||
+					!Internal::EmitSimpleAluInstruction(delayOp, 1, delayCheck)) {
 					break;
 				}
 				const int branchCycles = MIPSGetInstructionCycleEstimate(MIPSOpcode(opcode));
@@ -671,7 +677,7 @@ bool TranslateCodeImage(const FunctionInventory &inventory, const std::vector<Co
 			}
 
 			std::ostringstream ignored;
-			if (!EmitSimpleAluInstruction(opcode, 0, ignored)) {
+			if (!Internal::EmitSimpleAluInstruction(opcode, 0, ignored)) {
 				break;
 			}
 			const int instructionCycles = MIPSGetInstructionCycleEstimate(MIPSOpcode(opcode));
