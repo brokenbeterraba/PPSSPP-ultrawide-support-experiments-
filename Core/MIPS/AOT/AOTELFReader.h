@@ -23,4 +23,11 @@ struct ELFImageInfo {
 bool ExtractELFCodeImage(const void *data, std::size_t size, std::vector<CodeImageSegment> *image,
 	ELFImageInfo *info, std::string *error = nullptr);
 
+// Builds a conservative function inventory from bounded STT_FUNC records in executable
+// ELF sections. Symbols whose complete range is not present in the supplied code image are
+// ignored; stripped files are rejected rather than guessed into native code.
+bool ExtractELFFunctionInventory(const void *data, std::size_t size,
+	const std::vector<CodeImageSegment> &image, FunctionInventory *inventory,
+	std::string *error = nullptr);
+
 }  // namespace MIPSComp::AOT
