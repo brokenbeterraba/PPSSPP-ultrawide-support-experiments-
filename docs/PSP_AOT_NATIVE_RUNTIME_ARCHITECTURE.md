@@ -164,6 +164,7 @@ A native module is executable code inside the PPSSPP process. Only modules built
 | File or component | Responsibility | State |
 |---|---|---|
 | `AOTModule.*` | Host architecture, ABI and translator identity | Existing |
+| `AOTBuildPipeline.*` | File-backed ELF to generated native module source orchestration | Existing initial ET_EXEC pipeline |
 | `AOTAnalysis.*` | Static executable inventory, source-range fingerprints and semantic project metadata | Existing |
 | `AOTTranslator.h/.cpp` | Caller-owned executable image input, bounded Allegrex translation and offline source-range fingerprinting | Existing prototype; no live memory dependency |
 | `AOTTranslatorInternal.h` | Shared build-time instruction-emission helpers | Existing internal interface |
@@ -200,7 +201,7 @@ Completed in this branch during the offline-first cleanup:
 - Added unit-test cases for image-driven translation, offline/live hash equivalence, and overlapping image rejection. These tests have been authored but not executed.
 
 Not implemented yet:
-- A standalone host-side offline builder that reads game executable files directly. An initial raw, already decrypted ELF32 MIPS ET_EXEC segment extractor exists, but it does not yet handle ISO/CSO/PBP, encrypted EBOOT/PRX, or relocatable PRX.
+- A standalone host-side command-line builder and native toolchain driver. The initial `BuildELFNativeModuleSource()` API now connects an already decrypted ELF32 MIPS ET_EXEC file through symbol-backed inventory, offline translation, native-entry hashing and generated C++ module source. It does not yet handle ISO/CSO/PBP, encrypted EBOOT/PRX, relocatable PRX or compile the shared library itself.
 - A packaged artifact/manifest with multiple host variants.
 - Complete Allegrex, FPU and VFPU native coverage.
 - Native regions with direct internal branches.
