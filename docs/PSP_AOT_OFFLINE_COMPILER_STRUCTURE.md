@@ -1,0 +1,182 @@
+# PSP AOT offline compiler and artifact structure
+
+Status: design specification for the experimental AOT branch. This is not an implemented standalone compiler or a tested package format.
+
+## 1. Product boundary
+
+There are two separate products:
+
+**Offline builder**
+- Runs on a development computer or trusted build server.
+- Reads the PSP game's executable content.
+- Analyzes and translates supported code.
+- Produces a host-specific native module and package manifest.
+- Can use a slower or more memory-intensive compiler because it does not compete with the game.
+
+**PPSSPP runtime**
+- Runs on the Android/Windows device.
+- Does not decode or translate game instructions covered by AOT.
+- Validates and loads an already-built native module.
+- Dispatches verified native regions.
+- Uses the normal PPSSPP CPU core for all uncovered code.
+
+Do not merge these responsibilities into one in-game service.
+
+## 2. Offline build pipeline
+
+### Step 1 — identify source content
+
+Input may be an ISO/CSO or an extracted PSP executable set. The builder must use PPSSPP-compatible loading/decryption rules for executable content. It must not depend on a previous play session or a captured JIT trace.
+
+Output:
+- stable game/content ID;
+- hash of the source executable content;
+- ELF/PRX executable segment list;
+- original guest virtual addresses and segment permissions.
+
+### Step 2 — discover code
+
+Analyze executable segments, relocation data, imports/exports and direct control-flow targets. Separate code from data. Track indirect branch targets as unresolved unless proven from reliable metadata.
+
+Dynamic PRX loading, generated code, self-modifying code and unknown targets are recorded as uncovered. They do not block packaging.
+
+### Step 3 — validate Allegrex semantics
+
+For each candidate native region, validate all instructions and control-flow edges. Include branch delay slots. Reject any region that could execute an unsupported instruction or cross an unknown boundary without a safe exit.
+
+The offline builder may use internal temporary IR or intermediate compiler data if that improves implementation quality, but:
+- this data is not loaded by PPSSPP at game start;
+- it is not translated on the device;
+- it is not persisted as the required runtime artifact;
+- only verified native output and metadata are packaged.
+
+Avoid creating two independent Allegrex semantic decoders. The current direct C++ emitter is a prototype that can be expanded or replaced by the final offline translator; it must remain isolated from the gameplay hot path.
+
+### Step 4 — emit native regions
+
+The builder emits host-native code with:
+- one or more public entry points for guest entry PCs;
+- direct branches among blocks inside a validated region;
+- exits for timing, exceptions, interrupts, syscalls, HLE and unknown targets;
+- explicit guest-state synchronization at every exit;
+- relocations and source mappings needed by the package loader/debugger.
+
+Do not force one host function call per PSP basic block when safe internal control flow can remain inside the compiled region.
+
+### Step 5 — compile and link per target
+
+Compile native output separately for each host target. For Android ARM64, use the Android NDK and produce an `arm64-v8a` shared library. For Windows x64, produce a Windows x64 module. A target is advertised only after it has its own correctness and runtime validation.
+
+No device-side compiler or executable-memory code generator is required for this package flow.
+
+### Step 6 — package and verify
+
+The future package can use a container such as `.ppssppaot`. The extension is illustrative, not a committed file-format contract.
+
+Proposed logical contents:
+
+```text
+manifest.json
+modules/
+  android-arm64-v8a/ppsspp_aot_module.so
+  windows-x86_64/ppsspp_aot_module.dll
+metadata/
+  region-index.bin
+  source-map.bin
+  exclusions.json
+integrity/
+  checksums.sha256
+  signature
+```
+
+The manifest should include:
+- package schema version;
+- game ID and executable/content fingerprint;
+- source executable segment hashes;
+- PPSSPP AOT ABI version;
+- translator revision and semantic feature-set version;
+- PPSSPP compatibility/build range;
+- host architecture, OS and ABI for every module;
+- region entry PCs, guest ranges and native entry IDs;
+- uncovered ranges and reasons for exclusion;
+- hashes and optional trusted signature for every included module.
+
+The runtime must reject an unknown schema, invalid bounds, mismatched hashes, unsupported host ABI, incompatible translator revision, or untrusted module. It must never attempt to execute a partially validated package.
+
+## 3. Runtime lifecycle
+
+1. The game starts using the configured PPSSPP CPU core.
+2. AOT is considered only when the per-game setting is enabled and a native JIT dispatcher is active.
+3. The runtime performs one package lookup.
+4. It validates the manifest and selected native module.
+5. It verifies the executable source identity once at load time.
+6. It loads the module and prepares its region-entry index.
+7. Gameplay dispatches directly to the native region entry when the guest PC matches.
+8. An uncovered/invalidated region returns to the normal JIT/interpreter.
+9. On game reset, CPU-core change, executable replacement or shutdown, entries are disabled and the module is safely retired.
+
+There must be no per-frame package lookup, disk access, full executable hash, code translation or compilation.
+
+## 4. Runtime entry cost
+
+The desired steady-state path is:
+
+```text
+guest PC
+  -> AOT region entry lookup
+  -> native region
+  -> direct native branches inside the region
+  -> one required return to PPSSPP
+```
+
+A region must not be forced to return after every internal guest branch. However, it must return before PPSSPP-visible timing or service boundaries.
+
+The current prototype returns after one native block and binary-searches the module's sorted entry table. This is a conservative baseline, not the final low-overhead design. Region chaining and entry-index optimization are separate, later steps; they must not weaken debugger, timing or invalidation semantics.
+
+## 5. File and component ownership
+
+| Component | Owns | Must not own |
+|---|---|---|
+| Offline executable reader | ISO/CSO/ELF/PRX extraction and source identity | Runtime dispatch |
+| Static analyzer | Function boundaries, CFG and coverage | Per-frame analysis |
+| Allegrex translator | One authoritative instruction semantics implementation | File loading or game UI |
+| Native backend | Host instruction selection, register allocation and relocations | PSP game identity policy |
+| Region builder | Direct internal CFG edges and safe region exits | Runtime filesystem |
+| Artifact packager | Manifest, host variants and integrity data | Guest CPU state |
+| Runtime verifier | One-time artifact and source validation | Code translation |
+| Native module loader | Trusted module loading and unloading | Game analysis |
+| AOT runtime | Region dispatch and fallback | Compilation or capture |
+
+## 6. Current-code mapping
+
+- `AOTModule.*`: existing module identity and ABI version.
+- `AOTAnalysis.*`: existing inventory, direct integer-subset translator, source hashing and generated C++ module source. The file currently combines responsibilities and should be split when the offline builder is implemented.
+- `AOTNativeModule.*`: existing native shared-module descriptor validation and loader.
+- `MIPSState::ProcessPendingAOTModuleLoad()`: existing one-time automatic/manual load path.
+- `MIPSComp::JitAt()`: existing native entry dispatch and normal JIT fallback.
+- `unittest/TestAOTAnalysis.cpp`: existing translator and module-source tests.
+
+The previous progressive capture implementation has been removed from this branch. The AOT runtime no longer needs to record JIT block ranges to build its inventory.
+
+## 7. Work order
+
+1. Finish this architecture boundary and remove runtime capture/polling overhead. (Capture removal and mutex fast-exit are committed in this branch.)
+2. Split current analysis, translation and source emission into testable components without changing generated behavior.
+3. Define the package manifest and parser with strict size/count/bounds checks.
+4. Build a host-side tool that consumes executable files and creates one native module for the selected target.
+5. Add region construction and direct internal branch emission.
+6. Reuse proven PPSSPP JIT memory access semantics in the offline emitter.
+7. Add execution-aware module lifetime/invalidation.
+8. Add differential tests against interpreter/JIT, then test real games and device performance.
+9. Only after those gates pass, consider enabling AOT for more users. JIT remains the default until then.
+
+## 8. Non-negotiable constraints
+
+- No runtime translation of AOT-covered blocks.
+- No progressive capture or JIT hot-path recording.
+- No automatic profiling or device classification.
+- No background compile, cache warming or benchmarking.
+- No native memory access that bypasses PSP/MMIO/debugger semantics.
+- No module unload while native code is on the host stack.
+- No untrusted shared library loading.
+- No promise of full-game native execution until game coverage and correctness prove it.
