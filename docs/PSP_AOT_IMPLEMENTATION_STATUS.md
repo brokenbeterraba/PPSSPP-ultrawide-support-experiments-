@@ -202,3 +202,11 @@ The runtime branch remains a reference for its IR source-emission approach, but 
 - The focused inventory/source test now rejects stale expectations for memory-generated native entry points, validates unsupported memory blocks, malformed ROTR/ROTRV reserved fields, raw JR/JALR targets, and overlapping executable hash ranges.
 - The generated native-module execution test now treats memory opcodes as fallback-only and checks that the AOT dispatch compile callback does not alter guest state for those PCs.
 - The full CPU RunLoop/CoreTiming path, real-game loading, Android ARM64 behavior, and performance remain unverified.
+
+## Native runtime architecture baseline (2026-12-26)
+
+- Added `docs/PSP_AOT_NATIVE_RUNTIME_ARCHITECTURE.md` as the architecture baseline for the next AOT/runtime work.
+- No automatic weak/balanced/powerful device profiles are planned. Performance work must avoid background monitoring, automatic workload generation, and extra hot-path overhead.
+- Priorities are correctness and reuse of PPSSPP's existing native JIT/IR backend, stronger guest-code identity, safe native module lifetime, a reusable Allegrex semantic IR boundary, and measured GPU/memory improvements.
+- The standard JIT remains the default. AOT stays opt-in until differential and on-device validation pass.
+- This architecture update does not claim full-game native recompilation and does not authorize or start a build.
