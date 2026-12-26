@@ -206,7 +206,7 @@ Completed in this branch during the offline-first cleanup:
 - Added unit-test cases for image-driven translation, offline/live hash equivalence, and overlapping image rejection. These tests have been authored but not executed.
 
 Not implemented yet:
-- The initial `PPSSPPAOTBuilder` host CLI now accepts raw ELF/PRX or PBP EBOOT input, attempts the existing PPSSPP PRX decryptor, and writes C++ module source for supported fixed-address ELF32 MIPS ET_EXEC files with usable function symbols. It does not yet compile a native shared library or create the final package. ISO/CSO extraction, some key-dependent encrypted inputs and relocatable PRX support are still missing.
+- Native shared-library compilation/linking, package creation, checksums and signatures. The initial `PPSSPPAOTBuilder` host CLI accepts raw ELF/PRX or PBP EBOOT input, attempts the existing PPSSPP PRX decryptor, and writes C++ module source for supported fixed-address ELF32 MIPS ET_EXEC files with usable function symbols. ISO/CSO extraction, some key-dependent encrypted inputs and relocatable PRX support are still missing.
 - A packaged artifact/manifest with multiple host variants.
 - Complete Allegrex, FPU and VFPU native coverage.
 - Native regions with direct internal branches.
