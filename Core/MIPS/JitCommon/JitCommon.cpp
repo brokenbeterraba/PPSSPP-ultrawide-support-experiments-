@@ -103,10 +103,6 @@ namespace MIPSComp {
 		}
 
 		mips->jit->Compile(mips->pc);
-		// Keep the optional progressive-capture recorder entirely off the normal JIT hot path.
-		if (g_Config.bAOTProgressiveCapture) {
-			mips->RecordAOTCompiledBlock(mips->pc);
-		}
 	}
 
 	void DoDummyJitState(PointerWrap &p, const MIPSState *mips) {
