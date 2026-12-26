@@ -619,8 +619,8 @@ static bool EmitBranchAndDelaySlot(u32 branchOp, u32 delayOp, size_t index, std:
 	if (linkToRD) {
 		out << "\tmips->r[" << rd << "] = branchPC" << index << " + 8u;\n";
 	}
-	out << "\tmips->nextPC = branchTaken" << index << " ? branchTarget" << index << " : branchPC" << index << " + 8u;\n";
-	out << "\tmips->inDelaySlot = true;\n";
+	out << "\tif (branchTaken" << index << ") mips->nextPC = branchTarget" << index << ";\n";
+	out << "\tmips->inDelaySlot = branchTaken" << index << ";\n";
 	out << "\tmips->pc = branchPC" << index << " + 4u;\n";
 	std::ostringstream delayCode;
 	if (!EmitSimpleAluInstruction(delayOp, index + 1, delayCode)) {
@@ -628,7 +628,7 @@ static bool EmitBranchAndDelaySlot(u32 branchOp, u32 delayOp, size_t index, std:
 	}
 	out << delayCode.str();
 	out << "\tmips->inDelaySlot = false;\n";
-	out << "\tmips->pc = mips->nextPC;\n";
+	out << "\tmips->pc = branchTaken" << index << " ? mips->nextPC : branchPC" << index << " + 8u;\n";
 	return true;
 }
 
