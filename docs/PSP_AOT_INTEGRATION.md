@@ -140,7 +140,7 @@ The Developer Tools action `Generate editable AOT project` retains overlapping a
 
 ### COP1 boundary
 
-The native translator currently handles only bit-preserving COP1 transfers: MFC1/MTC1, CFC1 for FCR0/FCR31, CTC1 for FCR31, and LWC1/SWC1 through validated RAM callbacks. It does not translate single/double floating arithmetic, comparisons, conversions, exception behavior, or any VFPU operation. Those opcodes are rejected from native blocks and are executed by the normal PPSSPP JIT/interpreter. The module identity is `allegrex-straightline-v16` to distinguish this output from earlier v14 modules.
+The native translator currently handles only bit-preserving COP1 transfers: MFC1/MTC1, CFC1 for FCR0/FCR31, CTC1 for FCR31 (with reserved-bit validation), and LWC1/SWC1 through validated RAM callbacks. It does not translate single/double floating arithmetic, comparisons, conversions, exception behavior, or any VFPU operation. Those opcodes are rejected from native blocks and are executed by the normal PPSSPP JIT/interpreter. The module identity is `allegrex-straightline-v17` to distinguish this output from earlier v14 modules.
 
 
-BC1F/BC1T are the only native FPU control-flow branches currently supported. They read PPSSPP's emulated `fpcond` bit, preserve their normal delay slot, and validate a taken target before committing control-flow state. BC1FL/BC1TL and malformed encodings fall back to the normal JIT. Module identity is `allegrex-straightline-v16`.
+BC1F/BC1T are the only native FPU control-flow branches currently supported. They read PPSSPP's emulated `fpcond` bit, preserve their normal delay slot, and validate a taken target before committing control-flow state. BC1FL/BC1TL and malformed encodings fall back to the normal JIT. Module identity is `allegrex-straightline-v17`.
