@@ -201,30 +201,28 @@ bool TestAOTInventorySource() {
 	std::string translationError;
 	const bool translationReady = TranslateStraightLinePrefixes(translationInventory, &translatedBlocks, &translationError);
 	EXPECT_TRUE(translationReady);
-	EXPECT_TRUE(translatedBlocks.size() == 1 + ARRAY_SIZE(memoryInstructions) + 10);
-	if (!translationReady || translatedBlocks.size() != 1 + ARRAY_SIZE(memoryInstructions) + 10) {
+	// Memory operations are intentionally excluded until runtime memory semantics and
+	// deferred self-modifying-code invalidation are safe. Only the straight-line prefix
+	// before the first unsupported memory instruction may be emitted.
+	EXPECT_TRUE(translatedBlocks.size() == 9);
+	if (!translationReady || translatedBlocks.size() != 9) {
 		Memory::Shutdown();
 		return false;
 	}
 	EXPECT_TRUE(translatedBlocks[0].instructions == block.instructions);
 	EXPECT_TRUE(translatedBlocks[0].downcountAmount == block.downcountAmount);
 	for (size_t i = 0; i < ARRAY_SIZE(memoryInstructions); ++i) {
-		EXPECT_TRUE(translatedBlocks[i + 1].guestAddress == memoryFunctionAddresses[i]);
-		EXPECT_TRUE(translatedBlocks[i + 1].guestSize == 4);
-		EXPECT_TRUE(translatedBlocks[i + 1].instructions.size() == 1);
-		EXPECT_TRUE(translatedBlocks[i + 1].instructions[0] == memoryInstructions[i]);
+		EXPECT_TRUE(std::none_of(translatedBlocks.begin(), translatedBlocks.end(), [&](const NativeBlockRecord &entry) {
+			return entry.guestAddress == memoryFunctionAddresses[i];
+		}));
 	}
-	const size_t splitBlockIndex = 1 + ARRAY_SIZE(memoryInstructions);
-	const size_t branchBlockIndex = splitBlockIndex + 3;
+	// The split function begins with an integer instruction, then a load. Its safe
+	// prefix is retained, while the load and all following instructions fall back.
+	const size_t splitBlockIndex = 1;
+	const size_t branchBlockIndex = splitBlockIndex + 1;
 	EXPECT_TRUE(translatedBlocks[splitBlockIndex].guestAddress == splitFunctionAddress);
 	EXPECT_TRUE(translatedBlocks[splitBlockIndex].guestSize == 4);
 	EXPECT_TRUE(translatedBlocks[splitBlockIndex].instructions == std::vector<u32>{ splitInstructions[0] });
-	EXPECT_TRUE(translatedBlocks[splitBlockIndex + 1].guestAddress == splitFunctionAddress + 4);
-	EXPECT_TRUE(translatedBlocks[splitBlockIndex + 1].guestSize == 4);
-	EXPECT_TRUE(translatedBlocks[splitBlockIndex + 1].instructions == std::vector<u32>{ splitInstructions[1] });
-	EXPECT_TRUE(translatedBlocks[splitBlockIndex + 2].guestAddress == splitFunctionAddress + 8);
-	EXPECT_TRUE(translatedBlocks[splitBlockIndex + 2].guestSize == 4);
-	EXPECT_TRUE(translatedBlocks[splitBlockIndex + 2].instructions == std::vector<u32>{ splitInstructions[2] });
 	EXPECT_TRUE(translatedBlocks[branchBlockIndex].guestAddress == branchFunctionAddress);
 	EXPECT_TRUE(translatedBlocks[branchBlockIndex].guestSize == 8);
 	EXPECT_TRUE(translatedBlocks[branchBlockIndex].instructions == std::vector<u32>({ branchInstructions[0], branchInstructions[1] }));
