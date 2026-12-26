@@ -2,6 +2,12 @@
 
 Status: design specification for the experimental AOT branch. This is not an implemented standalone compiler or a tested package format.
 
+## Build target boundary
+
+The offline sources are collected in the separate CMake target `PPSSPPAOTOffline`, marked `EXCLUDE_FROM_ALL`. They are not part of the normal `Core` source list and are not linked into the normal PPSSPP application. The runtime retains only module identity/loading and the one-time source-range verifier.
+
+A developer or future command-line builder must request this target explicitly. The current target only builds the offline library; the standalone CLI, platform native compiler invocation, and final package writer are still future work. The unit-test executable links this target explicitly so AOT tests can validate the offline APIs when tests are intentionally built.
+
 ## 1. Product boundary
 
 There are two separate products:
