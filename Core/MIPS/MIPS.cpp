@@ -15,6 +15,7 @@
 // Official git repository and contact information can be found at
 // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
 
+#include <algorithm>
 #include <cfenv>
 #include <cmath>
 #include <cstdio>
@@ -59,6 +60,7 @@ struct PendingAOTLoadRequest {
 	MIPSComp::AOT::ModuleIdentity identity;
 };
 std::mutex g_aotLoadRequestMutex;
+std::mutex g_aotCaptureInventoryMutex;
 PendingAOTLoadRequest g_pendingAOTLoadRequest;
 bool g_hasPendingAOTLoadRequest = false;
 
@@ -123,13 +125,18 @@ static void LoadAOTCaptureInventory(const std::string &gameID,
 
 static void SaveAOTCaptureInventory(const std::string &gameID,
 	const std::vector<std::pair<u32, u32>> &ranges) {
-	if (!IsSafeAOTCaptureGameID(gameID) || ranges.empty()) return;
+	if (!IsSafeAOTCaptureGameID(gameID)) return;
+	std::lock_guard<std::mutex> guard(g_aotCaptureInventoryMutex);
+	const Path path = GetAOTCaptureInventoryPath(gameID);
+	if (ranges.empty()) {
+		if (File::Exists(path)) File::Delete(path, true);
+		return;
+	}
 	const Path directory = GetAOTCaptureInventoryDirectory(gameID);
 	if (!File::CreateFullPath(directory)) {
 		WARN_LOG(Log::JIT, "Could not create AOT capture directory for %s", gameID.c_str());
 		return;
 	}
-	const Path path = directory / "captured-blocks.txt";
 	std::string contents = std::string(AOT_CAPTURE_FILE_HEADER) + "\n";
 	char line[64];
 	for (const auto &range : ranges) {
@@ -613,13 +620,23 @@ void MIPSState::RecordAOTCompiledBlock(u32 guestAddress) {
 		block.addr > 0xFFFFFFFFu - block.sizeInBytes) {
 		return;
 	}
+	std::lock_guard<std::mutex> guard(g_aotCaptureInventoryMutex);
 	if (aotCapturedBlockAddresses_.insert(block.addr).second) {
 		aotCapturedBlockRanges_.push_back({ block.addr, block.sizeInBytes });
+	} else {
+		// A recompiled block may have grown or shrunk after code invalidation.
+		for (auto &captured : aotCapturedBlockRanges_) {
+			if (captured.first == block.addr) {
+				captured.second = block.sizeInBytes;
+				break;
+			}
+		}
 	}
 }
 
 void MIPSState::GetAOTCapturedBlockRanges(std::vector<std::pair<u32, u32>> *ranges) const {
 	if (!ranges) return;
+	std::lock_guard<std::mutex> guard(g_aotCaptureInventoryMutex);
 	*ranges = aotCapturedBlockRanges_;
 }
 
@@ -708,6 +725,21 @@ void MIPSState::UnloadAOTModule() {
 }
 
 void MIPSState::InvalidateAOTModuleRange(u32 address, u32 length) {
+	if (g_Config.bAOTProgressiveCapture && !aotCaptureGameID_.empty() && length != 0) {
+		const u64 invalidStart = address;
+		const u64 invalidEnd = invalidStart + length;
+		std::lock_guard<std::mutex> guard(g_aotCaptureInventoryMutex);
+		aotCapturedBlockRanges_.erase(std::remove_if(aotCapturedBlockRanges_.begin(), aotCapturedBlockRanges_.end(),
+			[invalidStart, invalidEnd, this](const std::pair<u32, u32> &captured) {
+				const u64 capturedStart = captured.first;
+				const u64 capturedEnd = capturedStart + captured.second;
+				if (capturedStart < invalidEnd && invalidStart < capturedEnd) {
+					aotCapturedBlockAddresses_.erase(captured.first);
+					return true;
+				}
+				return false;
+			}), aotCapturedBlockRanges_.end());
+	}
 	if (!aotModule_ || !MIPSComp::AOT::NativeModuleOverlapsCodeRange(aotModule_->Descriptor(), address, length)) {
 		return;
 	}
