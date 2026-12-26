@@ -5,9 +5,69 @@
 #include <utility>
 
 #include "Core/ELF/ElfReader.h"
+#include "Core/ELF/PBPReader.h"
+#include "Core/ELF/PrxDecrypter.h"
+#include "Core/Loaders.h"
 #include "Core/MIPS/AOT/AOTELFReader.h"
 
 namespace MIPSComp::AOT {
+
+bool ReadPSPExecutableELF(FileLoader *fileLoader, std::vector<u8> *elfBytes, std::string *error) {
+	if (!elfBytes) return SetELFImageError(error, "PSP executable ELF output pointer is null.");
+	elfBytes->clear();
+	if (!fileLoader || !fileLoader->Exists()) {
+		return SetELFImageError(error, "PSP executable input file is unavailable.");
+	}
+	const s64 signedFileSize = fileLoader->FileSize();
+	if (signedFileSize <= 0 || signedFileSize > 256ll * 1024 * 1024) {
+		return SetELFImageError(error, "PSP executable input file is empty or exceeds the 256 MiB limit.");
+	}
+
+	PBPReader pbp(fileLoader);
+	if (pbp.IsELF()) {
+		elfBytes->resize(static_cast<std::size_t>(signedFileSize));
+		if (fileLoader->ReadAt(0, elfBytes->size(), elfBytes->data()) != elfBytes->size()) {
+			elfBytes->clear();
+			return SetELFImageError(error, "Raw ELF input could not be read completely.");
+		}
+	} else if (pbp.IsValid()) {
+		const std::size_t expectedSize = pbp.GetSubFileSize(PBP_EXECUTABLE_PSP);
+		if (expectedSize == 0 || expectedSize > 256u * 1024u * 1024u) {
+			return SetELFImageError(error, "PBP does not contain a valid PSP executable subfile.");
+		}
+		if (!pbp.GetSubFile(PBP_EXECUTABLE_PSP, elfBytes) || elfBytes->size() != expectedSize) {
+			elfBytes->clear();
+			return SetELFImageError(error, "PBP executable subfile is truncated or unreadable.");
+		}
+
+		const bool isELF = elfBytes->size() >= 4 &&
+			(*elfBytes)[0] == 0x7F && (*elfBytes)[1] == 'E' &&
+			(*elfBytes)[2] == 'L' && (*elfBytes)[3] == 'F';
+		if (!isELF) {
+			std::vector<u8> decrypted(elfBytes->size());
+			const int decryptedSize = pspDecryptPRX(elfBytes->data(), decrypted.data(),
+				static_cast<u32>(elfBytes->size()));
+			if (decryptedSize <= 0 || static_cast<std::size_t>(decryptedSize) > decrypted.size()) {
+				elfBytes->clear();
+				return SetELFImageError(error, "PBP EBOOT PRX could not be decrypted with the available PPSSPP keys.");
+			}
+			decrypted.resize(static_cast<std::size_t>(decryptedSize));
+			*elfBytes = std::move(decrypted);
+		}
+	} else {
+		return SetELFImageError(error, "Input is neither a raw ELF nor a recognized PBP container.");
+	}
+
+	if (elfBytes->size() < sizeof(Elf32_Ehdr) ||
+		(*elfBytes)[0] != 0x7F || (*elfBytes)[1] != 'E' ||
+		(*elfBytes)[2] != 'L' || (*elfBytes)[3] != 'F') {
+		elfBytes->clear();
+		return SetELFImageError(error, "Input did not produce a decrypted ELF executable.");
+	}
+	if (error) error->clear();
+	return true;
+}
+
 
 static bool SetELFImageError(std::string *error, const char *message) {
 	if (error) *error = message;
