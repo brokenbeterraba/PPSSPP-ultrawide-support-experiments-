@@ -7,6 +7,8 @@ list(APPEND CoreExtra
 	MIPS/AOT/AOTModule.h
 	MIPS/AOT/AOTAnalysis.cpp
 	MIPS/AOT/AOTAnalysis.h
+	MIPS/AOT/AOTTranslator.cpp
+	MIPS/AOT/AOTNativeSource.cpp
 	MIPS/AOT/AOTNativeModule.cpp
 	MIPS/AOT/AOTNativeModule.h
 )
