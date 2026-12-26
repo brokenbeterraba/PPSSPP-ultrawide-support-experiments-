@@ -77,8 +77,12 @@ static bool IsSafeAOTCaptureGameID(const std::string &gameID) {
 	return true;
 }
 
+static Path GetAOTCaptureInventoryDirectory(const std::string &gameID) {
+	return GetSysDirectory(DIRECTORY_CACHE) / "AOT" / gameID;
+}
+
 static Path GetAOTCaptureInventoryPath(const std::string &gameID) {
-	return GetSysDirectory(DIRECTORY_CACHE) / "AOT" / gameID / "captured-blocks.txt";
+	return GetAOTCaptureInventoryDirectory(gameID) / "captured-blocks.txt";
 }
 
 static void LoadAOTCaptureInventory(const std::string &gameID,
@@ -120,11 +124,12 @@ static void LoadAOTCaptureInventory(const std::string &gameID,
 static void SaveAOTCaptureInventory(const std::string &gameID,
 	const std::vector<std::pair<u32, u32>> &ranges) {
 	if (!IsSafeAOTCaptureGameID(gameID) || ranges.empty()) return;
-	const Path path = GetAOTCaptureInventoryPath(gameID);
-	if (!File::CreateFullPath(path)) {
+	const Path directory = GetAOTCaptureInventoryDirectory(gameID);
+	if (!File::CreateFullPath(directory)) {
 		WARN_LOG(Log::JIT, "Could not create AOT capture directory for %s", gameID.c_str());
 		return;
 	}
+	const Path path = directory / "captured-blocks.txt";
 	std::string contents = std::string(AOT_CAPTURE_FILE_HEADER) + "\n";
 	char line[64];
 	for (const auto &range : ranges) {
