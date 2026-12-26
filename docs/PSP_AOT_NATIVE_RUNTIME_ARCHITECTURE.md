@@ -125,6 +125,10 @@ An AOT store must never leave stale native code executable. It must participate 
 
 The prototype's current explicit rejection of guest memory instructions is conservative. Do not remove that restriction until these semantics and lifetime rules are implemented and differentially tested.
 
+## 4A. Build-system separation
+
+The normal `Core` static library contains only the runtime module identity, native loader and source-range verifier. The Allegrex analyzer, translator, ELF/PBP reader, and C++ source generator are placed in a separate `PPSSPPAOTOffline` static target marked `EXCLUDE_FROM_ALL`. Normal PPSSPP application builds therefore do not compile or link the offline compiler. The target is pulled in only by explicit developer builds, including the AOT unit-test target.
+
 ## 5. Gameplay cost policy
 
 | Operation | Allowed during gameplay? | Policy |
