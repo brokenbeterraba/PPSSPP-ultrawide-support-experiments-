@@ -65,12 +65,13 @@ bool ComputeExecutableHashForRanges(const std::vector<CodeRange> &ranges, std::s
 bool ComputeExecutableHash(const FunctionInventory &inventory, std::string *hash, std::string *error = nullptr);
 bool ComputeExecutableHash(const std::vector<NativeBlockRecord> &blocks, std::string *hash, std::string *error = nullptr);
 
-// Translates the conservative integer subset into dispatcher-visible native blocks. Guest
-// memory instructions, unsupported control flow, and unsafe delay slots remain on the JIT path.
+// Explicit developer/offline translation step. This must never be called by the gameplay
+// dispatcher; guest memory instructions, unsupported control flow, and unsafe delay slots
+// remain on the ordinary PPSSPP CPU path.
 bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vector<NativeBlockRecord> *blocks, std::string *error = nullptr);
 
-// Emits an editable C++ shared-module source file with actual native entry functions and the
-// PPSSPP AOT ABI descriptor. It must be compiled for the same host architecture as PPSSPP.
+// Emits C++ source for an offline host-toolchain build of a native shared module. The
+// generated source is not compiled or interpreted by PPSSPP during gameplay.
 std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockRecord> &blocks, const ModuleIdentity &identity);
 
 
