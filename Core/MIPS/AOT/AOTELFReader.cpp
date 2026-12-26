@@ -23,55 +23,50 @@ bool ReadPSPExecutableELF(FileLoader *fileLoader, std::vector<u8> *elfBytes, std
 		return SetELFImageError(error, "PSP executable input file is empty or exceeds the 256 MiB limit.");
 	}
 
-	PBPReader pbp(fileLoader);
-	if (pbp.IsELF()) {
-		elfBytes->resize(static_cast<std::size_t>(signedFileSize));
-		if (fileLoader->ReadAt(0, elfBytes->size(), elfBytes->data()) != elfBytes->size()) {
-			elfBytes->clear();
-			return SetELFImageError(error, "Raw ELF input could not be read completely.");
-		}
-	} else if (pbp.IsValid()) {
+	u8 fileMagic[4] = {};
+	if (fileLoader->ReadAt(0, sizeof(fileMagic), fileMagic) != sizeof(fileMagic)) {
+		return SetELFImageError(error, "PSP executable input header could not be read.");
+	}
+	std::vector<u8> payload;
+	if (fileMagic[0] == 0 && fileMagic[1] == 'P' && fileMagic[2] == 'B' && fileMagic[3] == 'P') {
+		PBPReader pbp(fileLoader);
+		if (!pbp.IsValid()) return SetELFImageError(error, "PBP container header is invalid.");
 		const std::size_t expectedSize = pbp.GetSubFileSize(PBP_EXECUTABLE_PSP);
 		if (expectedSize == 0 || expectedSize > 256u * 1024u * 1024u) {
 			return SetELFImageError(error, "PBP does not contain a valid PSP executable subfile.");
 		}
-		if (!pbp.GetSubFile(PBP_EXECUTABLE_PSP, elfBytes) || elfBytes->size() != expectedSize) {
-			elfBytes->clear();
+		if (!pbp.GetSubFile(PBP_EXECUTABLE_PSP, &payload) || payload.size() != expectedSize) {
 			return SetELFImageError(error, "PBP executable subfile is truncated or unreadable.");
 		}
-
-		const bool isELF = elfBytes->size() >= 4 &&
-			(*elfBytes)[0] == 0x7F && (*elfBytes)[1] == 'E' &&
-			(*elfBytes)[2] == 'L' && (*elfBytes)[3] == 'F';
-		if (!isELF) {
-			std::vector<u8> decrypted(elfBytes->size());
-			const int decryptedSize = pspDecryptPRX(elfBytes->data(), decrypted.data(),
-				static_cast<u32>(elfBytes->size()));
-			if (decryptedSize <= 0 || static_cast<std::size_t>(decryptedSize) > decrypted.size()) {
-				elfBytes->clear();
-				return SetELFImageError(error, "PBP EBOOT PRX could not be decrypted with the available PPSSPP keys.");
-			}
-			decrypted.resize(static_cast<std::size_t>(decryptedSize));
-			*elfBytes = std::move(decrypted);
-		}
 	} else {
-		return SetELFImageError(error, "Input is neither a raw ELF nor a recognized PBP container.");
+		payload.resize(static_cast<std::size_t>(signedFileSize));
+		if (fileLoader->ReadAt(0, payload.size(), payload.data()) != payload.size()) {
+			return SetELFImageError(error, "Raw executable input could not be read completely.");
+		}
 	}
 
-	if (elfBytes->size() < sizeof(Elf32_Ehdr) ||
-		(*elfBytes)[0] != 0x7F || (*elfBytes)[1] != 'E' ||
-		(*elfBytes)[2] != 'L' || (*elfBytes)[3] != 'F') {
-		elfBytes->clear();
+	const bool isELF = payload.size() >= 4 &&
+		payload[0] == 0x7F && payload[1] == 'E' && payload[2] == 'L' && payload[3] == 'F';
+	if (!isELF) {
+		if (payload.size() > 0xFFFFFFFFu) {
+			return SetELFImageError(error, "PRX input is too large for the PPSSPP decryptor.");
+		}
+		std::vector<u8> decrypted(payload.size());
+		const int decryptedSize = pspDecryptPRX(payload.data(), decrypted.data(), static_cast<u32>(payload.size()));
+		if (decryptedSize <= 0 || static_cast<std::size_t>(decryptedSize) > decrypted.size()) {
+			return SetELFImageError(error, "PRX could not be decrypted with the available PPSSPP keys; some files require additional per-game or console keys.");
+		}
+		decrypted.resize(static_cast<std::size_t>(decryptedSize));
+		payload = std::move(decrypted);
+	}
+
+	if (payload.size() < sizeof(Elf32_Ehdr) ||
+		payload[0] != 0x7F || payload[1] != 'E' || payload[2] != 'L' || payload[3] != 'F') {
 		return SetELFImageError(error, "Input did not produce a decrypted ELF executable.");
 	}
+	*elfBytes = std::move(payload);
 	if (error) error->clear();
 	return true;
-}
-
-
-static bool SetELFImageError(std::string *error, const char *message) {
-	if (error) *error = message;
-	return false;
 }
 
 bool ExtractELFCodeImage(const void *data, std::size_t size, std::vector<CodeImageSegment> *image,
