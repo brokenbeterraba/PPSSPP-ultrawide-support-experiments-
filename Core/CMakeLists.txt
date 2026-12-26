@@ -835,6 +835,14 @@ target_compile_definitions(PPSSPPAOTOffline PRIVATE $<TARGET_PROPERTY:Core,COMPI
 target_compile_options(PPSSPPAOTOffline PRIVATE $<TARGET_PROPERTY:Core,COMPILE_OPTIONS>)
 target_compile_features(PPSSPPAOTOffline PUBLIC cxx_std_17)
 
+# Standalone host utility. It is not a dependency of PPSSPP and is built only on request.
+add_executable(PPSSPPAOTBuilder EXCLUDE_FROM_ALL ${CMAKE_SOURCE_DIR}/tools/aot-builder/main.cpp)
+target_link_libraries(PPSSPPAOTBuilder PRIVATE PPSSPPAOTOffline)
+target_include_directories(PPSSPPAOTBuilder PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/Core ${CMAKE_SOURCE_DIR}/Common ${CMAKE_BINARY_DIR})
+target_compile_definitions(PPSSPPAOTBuilder PRIVATE $<TARGET_PROPERTY:Core,COMPILE_DEFINITIONS>)
+target_compile_options(PPSSPPAOTBuilder PRIVATE $<TARGET_PROPERTY:Core,COMPILE_OPTIONS>)
+target_compile_features(PPSSPPAOTBuilder PRIVATE cxx_std_17)
+
 # Generate git-version at build time.
 add_custom_target(GitVersion DEPENDS something_that_never_exists)
 
