@@ -372,7 +372,12 @@ cmake -S "$SCRIPT_DIR" -B "$BUILD_DIR" \
   -DANDROID_ABI="$ABI" \
   -DANDROID_PLATFORM="$PLATFORM" \
   -DANDROID_STL=c++_shared
-cmake --build "$BUILD_DIR" --config Release --parallel
+BUILD_JOBS="${AOT_BUILD_JOBS:-1}"
+if ! [[ "$BUILD_JOBS" =~ ^[1-9][0-9]*$ ]]; then
+  echo "AOT_BUILD_JOBS must be a positive integer." >&2
+  exit 1
+fi
+cmake --build "$BUILD_DIR" --config Release --parallel "$BUILD_JOBS"
 
 echo "Built native AOT module: $BUILD_DIR/ppsspp_aot_module.so"
 )AOTSCRIPT";
@@ -595,7 +600,7 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 			screenManager()->push(new MessagePopupScreen(dev->T("AOT export"), error, GetI18NCategory(I18NCat::DIALOG)->T("OK"), ""));
 			return;
 		}
-		std::string message = "Generated " + std::to_string(nativeBlockCount) + " editable native AOT blocks.\nProject files saved under PSP/SYSTEM/DUMP/AOT/<GameID>.";
+		std::string message = "Generated " + std::to_string(nativeBlockCount) + " editable native AOT blocks. It uses one compiler job by default to reduce memory pressure; set `AOT_BUILD_JOBS=2` only on a machine with sufficient RAM.\nProject files saved under PSP/SYSTEM/DUMP/AOT/<GameID>.";
 		if (g_Config.bAOTProgressiveCapture) {
 			message += "\nNative translation used the exact guest block ranges recorded by this game's JIT capture inventory; analyzed functions are included as project metadata.";
 		}
