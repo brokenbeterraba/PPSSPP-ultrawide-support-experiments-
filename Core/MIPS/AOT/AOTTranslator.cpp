@@ -2,17 +2,12 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <iomanip>
 #include <sstream>
 #include <utility>
 
-#include "Common/Crypto/sha256.h"
-#include "Common/Data/Format/JSONWriter.h"
 #include "Core/MemMap.h"
-#include "Core/MIPS/AOT/AOTAnalysis.h"
-#include "Core/MIPS/MIPSAnalyst.h"
+#include "Core/MIPS/AOT/AOTTranslator.h"
 #include "Core/MIPS/MIPSTables.h"
-#include "Core/MIPS/MIPSCodeUtils.h"
 
 namespace MIPSComp::AOT {
 
@@ -509,16 +504,52 @@ static bool EmitBranchAndDelaySlot(u32 branchOp, u32 delayOp, size_t index, std:
 }
 
 
-bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vector<NativeBlockRecord> *blocks, std::string *error) {
+
+static bool HasCodeImageInstruction(const std::vector<CodeImageSegment> &image, u32 address) {
+	if ((address & 3) != 0 || image.empty()) return false;
+	const auto it = std::upper_bound(image.begin(), image.end(), address,
+		[](u32 value, const CodeImageSegment &segment) { return value < segment.guestAddress; });
+	if (it == image.begin()) return false;
+	const CodeImageSegment &segment = *(it - 1);
+	const u64 byteOffset = static_cast<u64>(address) - segment.guestAddress;
+	return (byteOffset & 3) == 0 && byteOffset / 4 < segment.instructions.size();
+}
+
+static u32 ReadCodeImageInstruction(const std::vector<CodeImageSegment> &image, u32 address) {
+	const auto it = std::upper_bound(image.begin(), image.end(), address,
+		[](u32 value, const CodeImageSegment &segment) { return value < segment.guestAddress; });
+	if (it == image.begin()) return 0;
+	const CodeImageSegment &segment = *(it - 1);
+	const u64 byteOffset = static_cast<u64>(address) - segment.guestAddress;
+	if ((byteOffset & 3) != 0 || byteOffset / 4 >= segment.instructions.size()) return 0;
+	return segment.instructions[static_cast<size_t>(byteOffset / 4)];
+}
+
+bool TranslateCodeImage(const FunctionInventory &inventory, const std::vector<CodeImageSegment> &image, std::vector<NativeBlockRecord> *blocks, std::string *error) {
 	if (!blocks) {
 		return SetError(error, "The native block output pointer is null.");
 	}
 	blocks->clear();
-	if (!Memory::IsActive()) {
-		return SetError(error, "PSP memory is not initialized.");
-	}
 	if (inventory.functions.empty()) {
 		return SetError(error, "No analyzed PSP functions are available for translation.");
+	}
+
+	// Image segments must be sorted, aligned, bounded, and non-overlapping. Requiring
+	// this once keeps instruction lookup deterministic and avoids per-instruction maps.
+	uint64_t previousImageEnd = 0;
+	bool firstImageSegment = true;
+	for (const CodeImageSegment &segment : image) {
+		if (segment.instructions.empty() || (segment.guestAddress & 3) != 0 ||
+			segment.instructions.size() > 0x3FFFFFFFu ||
+			segment.guestAddress > 0xFFFFFFFFu - static_cast<u32>(segment.instructions.size() * 4)) {
+			return SetError(error, "An executable image segment has invalid address or size metadata.");
+		}
+		const uint64_t imageEnd = static_cast<uint64_t>(segment.guestAddress) + segment.instructions.size() * 4u;
+		if (!firstImageSegment && segment.guestAddress < previousImageEnd) {
+			return SetError(error, "Executable image segments must be sorted and non-overlapping.");
+		}
+		firstImageSegment = false;
+		previousImageEnd = imageEnd;
 	}
 
 	// Keep translation bounded, but don't stop after an arbitrary 64-instruction prefix.
@@ -543,10 +574,10 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 		const u32 translationEnd = function.guestAddress + static_cast<u32>(std::min<size_t>(function.size, MAX_FUNCTION_INSTRUCTIONS * 4));
 		std::vector<u32> directBranchTargets;
 		for (u32 scan = function.guestAddress; scan < translationEnd; scan += 4) {
-			if (!Memory::IsValid4AlignedAddress(scan)) {
+			if (!HasCodeImageInstruction(image, scan)) {
 				break;
 			}
-			const u32 op = Memory::ReadUnchecked_Instruction(scan).encoding;
+			const u32 op = ReadCodeImageInstruction(image, scan);
 			if (IsSupportedBranchInstruction(op)) {
 				const u32 primary = op >> 26;
 				const u32 immediate = op & 0xFFFFu;
@@ -589,11 +620,10 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 			totalTranslatedInstructions < MAX_TOTAL_NATIVE_INSTRUCTIONS &&
 			blocks->size() < MAX_NATIVE_ENTRIES && !entryLimitReached;
 			address += 4) {
-			if (!Memory::IsValid4AlignedAddress(address)) {
+			if (!HasCodeImageInstruction(image, address)) {
 				break;
 			}
-			const Memory::Opcode opcodeObject = Memory::ReadUnchecked_Instruction(address);
-			const u32 opcode = opcodeObject.encoding;
+						const u32 opcode = ReadCodeImageInstruction(image, address);
 			const bool memoryInstruction = IsGuestMemoryInstruction(opcode);
 			if (!block.instructions.empty() && std::binary_search(directBranchTargets.begin(), directBranchTargets.end(), address)) {
 				flushBlock();
@@ -603,17 +633,17 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 				if (!block.instructions.empty()) {
 					flushBlock();
 				}
-				if (translationEnd - function.guestAddress < 8 || address > translationEnd - 8 || !Memory::IsValid4AlignedAddress(address + 4)) {
+				if (translationEnd - function.guestAddress < 8 || address > translationEnd - 8 || !HasCodeImageInstruction(image, address + 4)) {
 					break;
 				}
-				const u32 delayOp = Memory::ReadUnchecked_Instruction(address + 4).encoding;
+				const u32 delayOp = ReadCodeImageInstruction(image, address + 4);
 				std::ostringstream delayCheck;
 				if (IsGuestMemoryInstruction(delayOp) || IsSupportedBranchInstruction(delayOp) ||
 					!EmitSimpleAluInstruction(delayOp, 1, delayCheck)) {
 					break;
 				}
-				const int branchCycles = MIPSGetInstructionCycleEstimate(opcodeObject);
-				const int delayCycles = MIPSGetInstructionCycleEstimate(Memory::ReadUnchecked_Instruction(address + 4));
+				const int branchCycles = MIPSGetInstructionCycleEstimate(MIPSOpcode(opcode));
+				const int delayCycles = MIPSGetInstructionCycleEstimate(MIPSOpcode(delayOp));
 				if (branchCycles <= 0 || delayCycles <= 0 || blocks->size() >= MAX_NATIVE_ENTRIES) {
 					break;
 				}
@@ -645,7 +675,7 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 			if (!EmitSimpleAluInstruction(opcode, 0, ignored)) {
 				break;
 			}
-			const int instructionCycles = MIPSGetInstructionCycleEstimate(opcodeObject);
+			const int instructionCycles = MIPSGetInstructionCycleEstimate(MIPSOpcode(opcode));
 			if (instructionCycles <= 0) {
 				break;
 			}
@@ -685,6 +715,62 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 	}
 	if (error) error->clear();
 	return true;
+}
+
+
+bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vector<NativeBlockRecord> *blocks, std::string *error) {
+	if (!blocks) {
+		return SetError(error, "The native block output pointer is null.");
+	}
+	blocks->clear();
+	if (!Memory::IsActive()) {
+		return SetError(error, "PSP memory is not initialized.");
+	}
+
+	// Compatibility adapter for callers still operating inside PPSSPP. The offline builder
+	// should call TranslateCodeImage() directly with executable segments from its file reader.
+	std::vector<CodeRange> ranges;
+	ranges.reserve(inventory.functions.size());
+	for (const FunctionRecord &function : inventory.functions) {
+		if (function.size == 0 || (function.guestAddress & 3) != 0 || (function.size & 3) != 0 ||
+			function.guestAddress > 0xFFFFFFFFu - function.size) {
+			continue;
+		}
+		ranges.push_back({ function.guestAddress, function.size });
+	}
+	std::sort(ranges.begin(), ranges.end(), [](const CodeRange &a, const CodeRange &b) {
+		return a.guestAddress < b.guestAddress;
+	});
+
+	std::vector<CodeImageSegment> image;
+	for (const CodeRange &range : ranges) {
+		const u64 rangeEnd = static_cast<u64>(range.guestAddress) + range.guestSize;
+		if (!image.empty()) {
+			CodeImageSegment &last = image.back();
+			const u64 lastEnd = static_cast<u64>(last.guestAddress) + last.instructions.size() * 4u;
+			if (range.guestAddress <= lastEnd) {
+				const u64 mergedEnd = std::max(lastEnd, rangeEnd);
+				for (u64 address = lastEnd; address < mergedEnd; address += 4) {
+					if (!Memory::IsValid4AlignedAddress(static_cast<u32>(address))) {
+						return SetError(error, "An analyzed code range contains unmapped PSP instruction memory.");
+					}
+					last.instructions.push_back(Memory::ReadUnchecked_Instruction(static_cast<u32>(address)).encoding);
+				}
+				continue;
+			}
+		}
+		CodeImageSegment segment;
+		segment.guestAddress = range.guestAddress;
+		segment.instructions.reserve(range.guestSize / 4);
+		for (u64 address = range.guestAddress; address < rangeEnd; address += 4) {
+			if (!Memory::IsValid4AlignedAddress(static_cast<u32>(address))) {
+				return SetError(error, "An analyzed code range contains unmapped PSP instruction memory.");
+			}
+			segment.instructions.push_back(Memory::ReadUnchecked_Instruction(static_cast<u32>(address)).encoding);
+		}
+		image.push_back(std::move(segment));
+	}
+	return TranslateCodeImage(inventory, image, blocks, error);
 }
 
 
