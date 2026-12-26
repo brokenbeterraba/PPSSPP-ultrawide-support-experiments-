@@ -80,6 +80,10 @@ public:
 private:
 	void *libraryHandle_ = nullptr;
 	const NativeModuleDescriptorV1 *descriptor_ = nullptr;
+	// The dispatcher commonly revisits the same AOT entry in loops. Cache the last
+	// lookup to avoid a binary search on every iteration. Cleared before module unload.
+	mutable uint32_t lastLookupAddress_ = 0xFFFFFFFFu;
+	mutable const NativeFunctionEntryV1 *lastLookupEntry_ = nullptr;
 };
 
 }  // namespace MIPSComp::AOT
