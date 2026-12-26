@@ -9,6 +9,7 @@
 
 #include "Common/CommonTypes.h"
 #include "Core/MIPS/AOT/AOTModule.h"
+#include "Core/MIPS/AOT/AOTRuntimeHash.h"
 
 namespace MIPSComp::AOT {
 
@@ -31,10 +32,6 @@ struct FunctionInventory {
 
 // A native Allegrex block is a supported straight-line integer sequence or a supported branch
 // paired with its safe delay slot. Guest memory instructions are deliberately left to the JIT.
-struct CodeRange {
-	u32 guestAddress = 0;
-	u32 guestSize = 0;
-};
 
 struct NativeBlockRecord {
 	u32 guestAddress = 0;
