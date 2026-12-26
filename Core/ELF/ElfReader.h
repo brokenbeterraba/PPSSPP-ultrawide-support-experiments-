@@ -84,9 +84,9 @@ public:
 			static_cast<u64>(sizeof(Elf32_Phdr)) * header->e_phnum;
 		const u64 sectionHeaderEnd = static_cast<u64>(header->e_shoff) +
 			static_cast<u64>(sizeof(Elf32_Shdr)) * header->e_shnum;
-		if (programHeaderEnd <= size_)
+		if (programHeaderEnd <= size_ && (header->e_phoff & 3) == 0)
 			segments = (const Elf32_Phdr *)(base + header->e_phoff);
-		if (sectionHeaderEnd <= size_)
+		if (sectionHeaderEnd <= size_ && (header->e_shoff & 3) == 0)
 			sections = (const Elf32_Shdr *)(base + header->e_shoff);
 	}
 
@@ -158,7 +158,10 @@ public:
 		}
 		const u64 programHeaderEnd = static_cast<u64>(header->e_phoff) +
 			static_cast<u64>(sizeof(Elf32_Phdr)) * header->e_phnum;
-		if (programHeaderEnd > size_) return fail("ELF program-header table extends past the input.");
+		if (header->e_phoff < sizeof(Elf32_Ehdr) || (header->e_phoff & 3) != 0 ||
+			programHeaderEnd > size_ || !segments) {
+			return fail("ELF program-header table is misaligned or extends past the input.");
+		}
 		if (header->e_phnum == 0) return fail("ELF contains no program headers.");
 
 		constexpr u64 MAX_LOADABLE_MEMORY_BYTES = 256u * 1024u * 1024u;
