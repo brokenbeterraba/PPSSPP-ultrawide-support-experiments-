@@ -84,11 +84,12 @@ std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockReco
 		previousEntryEnd = static_cast<uint64_t>(block.guestAddress) + block.guestSize;
 		out << "static NativeEntryResult AotBlock_" << std::hex << std::uppercase << block.guestAddress
 			<< "(void *opaque, const NativeRuntimeAPIv1 *runtime) {" << '\n';
-		out << "\tif (!opaque || !runtime || runtime->structSize < sizeof(NativeRuntimeAPIv1)) return NativeEntryResult::Fallback;" << '\n';
+		out << "\tif (!opaque) return NativeEntryResult::Fallback;" << '\n';
 		out << "\tauto *mips = static_cast<MIPSState *>(opaque);" << '\n';
 		out << "\tif (mips->pc != 0x" << block.guestAddress << "u || mips->inDelaySlot) return NativeEntryResult::Fallback;" << '\n';
 		const bool branchBlock = block.instructions.size() == 2 && Internal::IsSupportedBranchInstruction(block.instructions[0]);
 		if (branchBlock) {
+			out << "\tif (!runtime || runtime->structSize < sizeof(NativeRuntimeAPIv1)) return NativeEntryResult::Fallback;" << '\n';
 			if (!Internal::EmitBranchAndDelaySlot(block.instructions[0], block.instructions[1], 0, out)) {
 				return {};
 			}
