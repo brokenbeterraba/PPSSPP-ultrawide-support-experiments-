@@ -287,6 +287,8 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 	// COP1 transfers operate on the raw 32-bit FPR/control-register representation.
 	// Floating arithmetic and comparisons remain on PPSSPP's normal JIT path.
 	if (primary == 17) {
+		// Move/control-transfer encodings reserve the low eleven bits.
+		if (sa != 0 || funct != 0) return false;
 		switch (rs) {
 		case 0:  // MFC1.
 			if (rt != 0) out << "\tmips->r[" << rt << "] = mips->fi[" << rd << "];\n";
