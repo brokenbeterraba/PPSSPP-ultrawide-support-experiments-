@@ -122,6 +122,11 @@ bool TestAOTInventorySource() {
 		EXPECT_TRUE(imageBlocks[0].instructions == block.instructions);
 		EXPECT_TRUE(imageBlocks[0].downcountAmount == block.downcountAmount);
 	}
+	CodeImageSegment overlappingSegment;
+	overlappingSegment.guestAddress = block.guestAddress + 4;
+	overlappingSegment.instructions = { 0x24020001u };
+	EXPECT_FALSE(TranslateCodeImage(imageInventory, { imageSegment, overlappingSegment }, &imageBlocks, &imageError));
+	EXPECT_TRUE(imageBlocks.empty());  // Invalid image input must not publish partial native blocks.
 
 	const u32 memoryFunctionAddresses[] = {
 		0x08805000u, 0x08805010u, 0x08805020u, 0x08805030u,
