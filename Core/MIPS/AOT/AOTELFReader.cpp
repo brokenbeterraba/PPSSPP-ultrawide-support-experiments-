@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <utility>
 
 #include "Core/ELF/ElfReader.h"
 #include "Core/MIPS/AOT/AOTELFReader.h"
