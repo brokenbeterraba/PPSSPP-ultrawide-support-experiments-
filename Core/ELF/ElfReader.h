@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -186,7 +187,7 @@ public:
 			for (size_t i = 0; i < symbolCount; ++i) {
 				const Elf32_Sym &symbol = symbols[i];
 				if (ELF32_ST_TYPE(symbol.st_info) != STT_FUNC || symbol.st_size == 0 ||
-					symbol.st_shndx == SHN_UNDEF || symbol.st_shndx >= GetNumSections() ||
+					symbol.st_shndx == SHN_UNDEF || symbol.st_shndx >= SHN_LORESERVE || symbol.st_shndx >= GetNumSections() ||
 					symbol.st_name >= stringSection.sh_size) {
 					continue;
 				}
