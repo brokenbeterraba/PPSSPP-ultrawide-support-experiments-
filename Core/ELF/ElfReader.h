@@ -169,6 +169,7 @@ public:
 			if (symbolSection.sh_type != SHT_SYMTAB && symbolSection.sh_type != SHT_DYNSYM) continue;
 			if (symbolSection.sh_entsize != sizeof(Elf32_Sym) ||
 				symbolSection.sh_size % sizeof(Elf32_Sym) != 0 ||
+				(symbolSection.sh_offset & 3) != 0 ||
 				symbolSection.sh_link >= header->e_shnum) {
 				out->clear();
 				return fail("ELF symbol-table entry size or string-table link is invalid.");
@@ -194,7 +195,9 @@ public:
 				const Elf32_Shdr &functionSection = sections[symbol.st_shndx];
 				if ((functionSection.sh_flags & (SHF_ALLOC | SHF_EXECINSTR)) != (SHF_ALLOC | SHF_EXECINSTR)) continue;
 				const u64 functionEnd = static_cast<u64>(symbol.st_value) + symbol.st_size;
-				if (functionEnd > 0x100000000ULL) continue;
+				const u64 sectionEnd = static_cast<u64>(functionSection.sh_addr) + functionSection.sh_size;
+				if (functionEnd > 0x100000000ULL || symbol.st_value < functionSection.sh_addr ||
+					functionEnd > sectionEnd) continue;
 
 				const char *name = strings + symbol.st_name;
 				const size_t remaining = stringSection.sh_size - symbol.st_name;
@@ -212,7 +215,7 @@ public:
 		if (out->empty()) return fail("ELF has no usable function symbols in allocated executable sections.");
 		std::sort(out->begin(), out->end(), [](const ElfFunctionSymbolView &a, const ElfFunctionSymbolView &b) {
 			if (a.address != b.address) return a.address < b.address;
-			if (a.size != b.size) return a.size < b.size;
+			if (a.size != b.size) return a.size > b.size;
 			return std::strcmp(a.name, b.name) < 0;
 		});
 		if (error) error->clear();
