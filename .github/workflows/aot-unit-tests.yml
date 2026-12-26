@@ -49,6 +49,9 @@ jobs:
       - name: Run AOT inventory unit test
         run: build/PPSSPPUnitTest AOTInventorySource
 
+      - name: Run semantic AOT JSON export unit test
+        run: build/PPSSPPUnitTest AOTSemanticProjectJSON
+
       - name: Run AOT native module descriptor unit test
         run: build/PPSSPPUnitTest AOTNativeModuleDescriptor
 

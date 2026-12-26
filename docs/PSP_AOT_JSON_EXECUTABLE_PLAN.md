@@ -14,9 +14,9 @@ The deliverable remains PPSSPP. Do not create a second emulator, replace the PPS
    - Re-analyze modified executables. A change in code hash invalidates only affected analysis and generated functions.
 
 2. **PSPRecomp integration**
-   - Evaluate and integrate the reusable analysis/decoder/emitter pieces from [jessicanataliagta/PSPRecomp](https://github.com/jessicanataliagta/PSPRecomp) behind a PPSSPP adapter.
+   - Use [sp00nznet/psprecomp](https://github.com/sp00nznet/psprecomp) as the reference static Allegrex/MIPS analyzer and C emitter. Reuse only individually verified compatible analysis/decoder/emitter pieces behind a PPSSPP adapter; do not import its standalone runtime or mix it with unrelated PSP recompilation projects.
    - Reuse its ELF/PRX, Allegrex analysis and code-generation capabilities where compatible; do not import its standalone game host as a second PSP runtime.
-   - Keep PPSSPP authoritative for guest memory, MIPS state, HLE/kernel services, scheduling, timing, interrupts, I/O, audio, input, save states and the GE/GPU pipeline.
+   - Keep PPSSPP authoritative for guest memory, MIPS state, HLE/kernel services, scheduling, timing, interrupts, I/O, audio, input, save states and the GE/GPU pipeline. Recompiled game functions call these existing PPSSPP systems when required; do not attempt to recompile the PSP operating environment or replace the renderer.
    - Audit file-level licenses and profile dependencies before vendoring any source. The framework is MIT, but profile dependencies may have separate notices/terms.
    - Avoid forcing PSPRecomp's C++20 requirements into PPSSPP's C++17 core. Prefer a separately built developer-side analysis/codegen tool or a narrow, explicitly compatible adapter.
 
@@ -40,6 +40,10 @@ The deliverable remains PPSSPP. Do not create a second emulator, replace the PPS
    - Unsupported instructions, unsafe memory operations, VFPU gaps, exceptions, HLE boundaries, self-modifying code and unrecognized dynamic code remain on the ordinary PPSSPP JIT/interpreter path.
    - Preserve dispatcher boundaries, guest register state, delay slots, downcount/timing, breakpoints, watchpoints, interrupts and save-state behavior.
    - A failed validation or native entry must safely fall back to PPSSPP; never run a stale or partially validated artifact.
+
+## Current semantic export artifact
+
+The developer export writes `game-analysis.json` beside the existing `project.json` build manifest. It records the loaded function inventory, guest addresses, per-function source hashes, raw Allegrex instruction-word previews, and native AOT/fallback coverage. The current analyzer does not yet parse complete ELF/PRX module metadata, data sections, imports/exports, call graphs, or variable data flow; these are explicitly marked `not_analyzed`. Unknown names and variable meanings are never fabricated. The instruction preview is bounded, with the full instruction count and a completeness flag recorded for each function.
 
 ## JSON project contract (illustrative schema, not discovered game facts)
 
@@ -185,6 +189,6 @@ Represent types as unknown until proven. A variable record should include addres
 - No feature is described as complete until unit tests, host builds and real-game runtime validation pass.
 
 
-## PSPRecomp project-name collision
+## PSPRecomp reference selection
 
-Several independent repositories use the names PSPRecomp/psprecomp and are not interchangeable. The previous research note evaluated `sp00nznet/psprecomp` (a C11 toolkit that emits C), while this plan also identifies `jessicanataliagta/PSPRecomp` (a C++20 framework with ELF/PRX analysis, generated C++ and per-game profiles). No source from either project has been vendored yet. Before implementation, compare their decoder coverage, relocation/PRX handling, generated-code semantics, runtime coupling, build requirements and file-level licenses; then select one backend or reuse only independently compatible components. Do not combine their APIs or assume they share code.
+Several repositories use similar PSP recompilation names and their APIs/runtimes are not interchangeable. This plan selects `sp00nznet/psprecomp` as the reference static Allegrex/MIPS analyzer and C emitter. The PPSSPP integration keeps PPSSPP as the owner of the PSP runtime, including kernel/HLE, memory, scheduling, timing, audio, input and the GE/GPU pipeline. No source is copied solely because a repository has a similar name: evaluate file-level licensing and compatibility before reusing a component. The separate C++20 `jessicanataliagta/PSPRecomp` project is not the selected backend.

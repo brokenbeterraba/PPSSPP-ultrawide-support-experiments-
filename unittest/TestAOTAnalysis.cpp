@@ -14,6 +14,7 @@
 #include <dlfcn.h>
 #endif
 
+#include "Common/Data/Format/JSONReader.h"
 #include "Core/Config.h"
 #include "Core/MIPS/MIPS.h"
 #include "Core/MIPS/Interpreter.h"
@@ -390,6 +391,69 @@ bool TestAOTInventorySource() {
 	return true;
 }
 
+
+
+bool TestAOTSemanticProjectJSON() {
+	using namespace MIPSComp::AOT;
+	if (Memory::IsActive()) Memory::Shutdown();
+	Memory::g_MemorySize = Memory::RAM_NORMAL_SIZE;
+	if (!Memory::Init(Memory::MemMapSetupFlags::Default)) {
+		EXPECT_TRUE(false);
+		return false;
+	}
+	const u32 start = 0x08807000u;
+	const u32 words[] = { 0x24020001u, 0x24430002u, 0x8D4B0000u };
+	for (size_t i = 0; i < ARRAY_SIZE(words); ++i)
+		Memory::WriteUnchecked_U32(words[i], start + static_cast<u32>(i * 4));
+
+	FunctionInventory inventory;
+	inventory.rangeStart = start;
+	inventory.rangeEnd = start + sizeof(words);
+	FunctionRecord function;
+	function.guestAddress = start;
+	function.size = sizeof(words);
+	function.name = "sub_08807000";
+	function.hasSymbol = false;
+	inventory.functions.push_back(function);
+
+	NativeBlockRecord nativeBlock;
+	nativeBlock.guestAddress = start;
+	nativeBlock.guestSize = 8;
+	nativeBlock.downcountAmount = 2;
+	nativeBlock.instructions = { words[0], words[1] };
+
+	ModuleIdentity identity;
+	identity.abiVersion = ModuleIdentity::CURRENT_ABI_VERSION;
+	identity.architecture = GetHostArchitecture();
+	identity.gameID = "ULUS12345";
+	identity.translatorVersion = CURRENT_TRANSLATOR_VERSION;
+	identity.projectRevision = "editable-aot-project-v1:test";
+
+	std::string error;
+	const std::string output = GenerateSemanticProjectJSON(inventory, { nativeBlock }, identity, &error);
+	EXPECT_FALSE(output.empty());
+	EXPECT_TRUE(error.empty());
+	json::JsonReader reader(output.c_str(), output.size());
+	EXPECT_TRUE(reader.ok());
+	if (reader.ok()) {
+		json::JsonGet root = reader.root();
+		std::string format;
+		EXPECT_TRUE(root.getString("format", &format));
+		EXPECT_TRUE(format == "ppsspp-aot-project");
+		EXPECT_TRUE(root.getInt("schema_version", 0) == 1);
+		EXPECT_TRUE(root.hasChild("modules", JSON_ARRAY));
+		EXPECT_TRUE(root.hasChild("functions", JSON_ARRAY));
+		EXPECT_TRUE(root.hasChild("data_objects", JSON_ARRAY));
+	}
+	EXPECT_TRUE(output.find("\"symbol\": null") != std::string::npos);
+	EXPECT_TRUE(output.find("\"instruction_count\": 3") != std::string::npos);
+	EXPECT_TRUE(output.find("\"instruction_preview_complete\": true") != std::string::npos);
+	EXPECT_TRUE(output.find("\"status\": \"partial\"") != std::string::npos);
+	EXPECT_TRUE(output.find("\"imports_exports_status\": \"not_analyzed\"") != std::string::npos);
+	EXPECT_TRUE(output.find("0x08807008") != std::string::npos);
+	Memory::Shutdown();
+	return true;
+}
 
 static MIPSComp::AOT::NativeEntryResult TestAOTNativeEntry(void *, const MIPSComp::AOT::NativeRuntimeAPIv1 *) {
 	return MIPSComp::AOT::NativeEntryResult::Fallback;

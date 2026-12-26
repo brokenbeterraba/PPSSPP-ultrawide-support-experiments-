@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "Common/Crypto/sha256.h"
+#include "Common/Data/Format/JSONWriter.h"
 #include "Core/MemMap.h"
 #include "Core/MIPS/AOT/AOTAnalysis.h"
 #include "Core/MIPS/MIPSAnalyst.h"
@@ -92,6 +93,7 @@ bool AnalyzeCodeRange(u32 startAddress, u32 size, FunctionInventory *inventory, 
 		record.size = function.size;
 		record.ppssppHash = function.hash;
 		record.hasHash = function.hasHash;
+		record.hasSymbol = function.name[0] != 0;
 		record.usesVFPU = function.usesVFPU;
 		record.isStraightLeaf = function.isStraightLeaf;
 		if (function.name[0]) {
@@ -998,6 +1000,225 @@ std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockReco
 	out << "\treturn &kNativeModule;" << '\n';
 	out << "}" << '\n';
 	return out.str();
+}
+
+
+static std::string FormatGuestAddress(u32 address) {
+	std::ostringstream out;
+	out << "0x" << std::hex << std::nouppercase << std::setfill('0') << std::setw(8) << address;
+	return out.str();
+}
+
+std::string GenerateSemanticProjectJSON(const FunctionInventory &inventory, const std::vector<NativeBlockRecord> &nativeBlocks, const ModuleIdentity &identity, std::string *error) {
+	if (inventory.functions.empty()) {
+		SetError(error, "The semantic JSON export requires at least one analyzed PSP function.");
+		return {};
+	}
+	if (identity.translatorVersion.empty() || identity.projectRevision.empty()) {
+		SetError(error, "The semantic JSON export requires translator and PPSSPP revision identities.");
+		return {};
+	}
+	if (!Memory::IsActive()) {
+		SetError(error, "PSP memory is not initialized.");
+		return {};
+	}
+
+	std::vector<const NativeBlockRecord *> sortedBlocks;
+	sortedBlocks.reserve(nativeBlocks.size());
+	for (const NativeBlockRecord &block : nativeBlocks) {
+		if (block.guestSize < 4 || (block.guestAddress & 3) != 0 || (block.guestSize & 3) != 0 ||
+			block.guestAddress > 0xFFFFFFFFu - block.guestSize ||
+			block.instructions.size() * 4 != block.guestSize || block.downcountAmount <= 0) {
+			SetError(error, "The semantic JSON export received an invalid translated native block.");
+			return {};
+		}
+		sortedBlocks.push_back(&block);
+	}
+	std::sort(sortedBlocks.begin(), sortedBlocks.end(), [](const NativeBlockRecord *a, const NativeBlockRecord *b) {
+		return a->guestAddress < b->guestAddress;
+	});
+	uint64_t previousBlockEnd = 0;
+	for (size_t i = 0; i < sortedBlocks.size(); ++i) {
+		const NativeBlockRecord &block = *sortedBlocks[i];
+		if (i > 0 && static_cast<uint64_t>(block.guestAddress) < previousBlockEnd) {
+			SetError(error, "The semantic JSON export received overlapping native block ranges.");
+			return {};
+		}
+		previousBlockEnd = static_cast<uint64_t>(block.guestAddress) + block.guestSize;
+	}
+
+	struct HashedFunction {
+		const FunctionRecord *function;
+		std::string hash;
+	};
+	std::vector<HashedFunction> hashedFunctions;
+	hashedFunctions.reserve(inventory.functions.size());
+	sha256_context sourceContext{};
+	sha256_starts(&sourceContext);
+	for (const FunctionRecord &function : inventory.functions) {
+		if (function.size < 4 || (function.guestAddress & 3) != 0 ||
+			(function.size & 3) != 0 || function.guestAddress > 0xFFFFFFFFu - function.size) {
+			SetError(error, "The semantic JSON export found a function with invalid address or size metadata.");
+			return {};
+		}
+		std::string functionHash;
+		std::string hashError;
+		if (!ComputeExecutableHashForRanges({ { function.guestAddress, function.size } }, &functionHash, &hashError)) {
+			if (error) *error = "Could not fingerprint function " + FormatGuestAddress(function.guestAddress) + ": " + hashError;
+			return {};
+		}
+		const u8 metadata[8] = {
+			(u8)function.guestAddress, (u8)(function.guestAddress >> 8),
+			(u8)(function.guestAddress >> 16), (u8)(function.guestAddress >> 24),
+			(u8)function.size, (u8)(function.size >> 8),
+			(u8)(function.size >> 16), (u8)(function.size >> 24),
+		};
+		sha256_update(&sourceContext, metadata, sizeof(metadata));
+		sha256_update(&sourceContext, reinterpret_cast<const u8 *>(functionHash.data()), functionHash.size());
+		hashedFunctions.push_back({ &function, std::move(functionHash) });
+	}
+	u8 digest[32];
+	sha256_finish(&sourceContext, digest);
+	std::ostringstream digestStream;
+	digestStream << std::hex << std::nouppercase << std::setfill('0');
+	for (u8 byte : digest) digestStream << std::setw(2) << static_cast<unsigned int>(byte);
+	const std::string analyzedCodeHash = "sha256:" + digestStream.str();
+
+	json::JsonWriter writer(json::JsonWriter::PRETTY);
+	writer.begin();
+	writer.writeString("format", "ppsspp-aot-project");
+	writer.writeInt("schema_version", 1);
+	{
+		json::JsonWriter::DictScope game(writer, "game");
+		writer.writeString("game_id", identity.gameID.empty() ? "unknown" : identity.gameID);
+		writer.writeNull("title");
+		writer.writeString("region", "unknown");
+		writer.writeString("source_hash", analyzedCodeHash);
+		writer.writeString("ppsspp_revision", identity.projectRevision);
+		writer.writeString("translator_version", identity.translatorVersion);
+	}
+	{
+		json::JsonWriter::ArrayScope modules(writer, "modules");
+		json::JsonWriter::DictScope module(writer);
+		writer.writeString("module_id", "loaded-range");
+		writer.writeString("name", "Loaded PSP function inventory");
+		writer.writeString("format", "unknown");
+		writer.writeString("load_base", FormatGuestAddress(inventory.functions.front().guestAddress));
+		writer.writeString("analysis_scope", "loaded-function-inventory");
+		writer.writeString("imports_exports_status", "not_analyzed");
+		writer.writeString("data_analysis_status", "not_analyzed");
+		{
+			json::JsonWriter::ArrayScope ranges(writer, "code_ranges");
+			for (const HashedFunction &entry : hashedFunctions) {
+				json::JsonWriter::DictScope range(writer);
+				writer.writeString("start", FormatGuestAddress(entry.function->guestAddress));
+				writer.writeUint("size", entry.function->size);
+			}
+		}
+		writer.pushArray("data_ranges"); writer.pop();
+		writer.pushArray("imports"); writer.pop();
+		writer.pushArray("exports"); writer.pop();
+		{
+			json::JsonWriter::ArrayScope functionIDs(writer, "functions");
+			for (const HashedFunction &entry : hashedFunctions)
+				writer.writeString("loaded-range:" + FormatGuestAddress(entry.function->guestAddress));
+		}
+	}
+	{
+		json::JsonWriter::ArrayScope functions(writer, "functions");
+		constexpr size_t MAX_JSON_INSTRUCTION_WORDS = 65536;
+		size_t remainingPreviewWords = MAX_JSON_INSTRUCTION_WORDS;
+		for (const HashedFunction &entry : hashedFunctions) {
+			const FunctionRecord &function = *entry.function;
+			const u32 instructionCount = function.size / 4;
+			const size_t previewCount = std::min<size_t>(instructionCount, remainingPreviewWords);
+			const u64 functionStart = function.guestAddress;
+			const u64 functionEnd = functionStart + function.size;
+			u64 translatedBytes = 0;
+			for (const NativeBlockRecord *block : sortedBlocks) {
+				const u64 blockStart = block->guestAddress;
+				const u64 blockEnd = blockStart + block->guestSize;
+				const u64 overlapStart = std::max(functionStart, blockStart);
+				const u64 overlapEnd = std::min(functionEnd, blockEnd);
+				if (overlapStart < overlapEnd) translatedBytes += overlapEnd - overlapStart;
+			}
+			translatedBytes = std::min<u64>(translatedBytes, function.size);
+
+			json::JsonWriter::DictScope functionObject(writer);
+			writer.writeString("id", "loaded-range:" + FormatGuestAddress(function.guestAddress));
+			writer.writeString("address", FormatGuestAddress(function.guestAddress));
+			writer.writeUint("size", function.size);
+			writer.writeString("source_hash", "sha256:" + entry.hash);
+			if (function.hasSymbol && !function.name.empty()) writer.writeString("symbol", function.name);
+			else writer.writeNull("symbol");
+			writer.writeString("display_name", function.name.empty() ? "sub_" + FormatGuestAddress(function.guestAddress) : function.name);
+			writer.writeString("instruction_data_status", "raw_allegrex_word_preview");
+			writer.writeUint("instruction_count", instructionCount);
+			writer.writeBool("instruction_preview_complete", previewCount == instructionCount);
+			writer.writeString("call_graph_status", "not_analyzed");
+			writer.writeString("dataflow_status", "not_analyzed");
+			{
+				json::JsonWriter::DictScope classification(writer, "classification");
+				writer.writeString("domain", "unknown");
+				writer.writeString("status", "unidentified");
+				writer.writeFloat("confidence", 0.0);
+				writer.pushArray("evidence"); writer.pop();
+			}
+			writer.pushArray("register_effects"); writer.pop();
+			writer.pushArray("memory_effects"); writer.pop();
+			writer.pushArray("calls"); writer.pop();
+			{
+				json::JsonWriter::ArrayScope instructions(writer, "instructions");
+				for (size_t i = 0; i < previewCount; ++i) {
+					const u32 address = function.guestAddress + static_cast<u32>(i * 4);
+					if (!Memory::IsValid4AlignedAddress(address)) {
+						if (error) *error = "Function " + FormatGuestAddress(function.guestAddress) + " contains an unmapped instruction while exporting JSON.";
+						return {};
+					}
+					const u32 word = Memory::ReadUnchecked_Instruction(address).encoding;
+					json::JsonWriter::DictScope instruction(writer);
+					writer.writeString("address", FormatGuestAddress(address));
+					writer.writeString("word", FormatGuestAddress(word));
+				}
+			}
+			writer.writeNull("typed_ir");
+			writer.writeNull("generated_source");
+			writer.writeNull("editable_source");
+			{
+				json::JsonWriter::DictScope translation(writer, "translation");
+				if (translatedBytes == function.size) {
+					writer.writeString("status", "translated");
+					writer.writeNull("fallback_reason");
+				} else if (translatedBytes > 0) {
+					writer.writeString("status", "partial");
+					writer.writeString("fallback_reason", "Unsupported instructions and PSP-specific behavior remain on the PPSSPP JIT/interpreter path.");
+				} else {
+					writer.writeString("status", "fallback");
+					writer.writeString("fallback_reason", "No safe native entry covers this function; PPSSPP continues to execute it through the normal CPU backend.");
+				}
+				{
+					json::JsonWriter::ArrayScope targets(writer, "host_targets");
+					if (translatedBytes > 0 && identity.architecture != HostArchitecture::Unknown)
+						writer.writeString(HostArchitectureName(identity.architecture));
+				}
+			}
+			remainingPreviewWords -= previewCount;
+		}
+	}
+	writer.pushArray("data_objects"); writer.pop();
+	writer.pushArray("user_annotations"); writer.pop();
+	{
+		json::JsonWriter::DictScope build(writer, "build");
+		writer.writeString("status", "not_built");
+		if (identity.architecture != HostArchitecture::Unknown)
+			writer.writeString("host_architecture", HostArchitectureName(identity.architecture));
+		else
+			writer.writeNull("host_architecture");
+		writer.writeNull("native_module");
+	}
+	writer.end();
+	if (error) error->clear();
+	return writer.str();
 }
 
 }  // namespace MIPSComp::AOT

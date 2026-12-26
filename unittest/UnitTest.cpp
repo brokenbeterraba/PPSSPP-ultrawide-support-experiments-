@@ -4467,6 +4467,7 @@ bool TestLoongArch64Emitter();
 bool TestShaderGenerators();
 bool TestIRPassSimplify();
 bool TestAOTInventorySource();
+bool TestAOTSemanticProjectJSON();
 bool TestAOTNativeModuleDescriptor();
 bool TestAOTModuleRequestRequiresNativeJit();
 bool TestAOTGeneratedNativeModuleExecution();
@@ -5335,6 +5336,7 @@ TestItem availableTests[] = {
 	TEST_ITEM(TextDecoders),
 	TEST_ITEM(IRPassSimplify),
 	TEST_ITEM(AOTInventorySource),
+	TEST_ITEM(AOTSemanticProjectJSON),
 	TEST_ITEM(AOTNativeModuleDescriptor),
 	TEST_ITEM(AOTModuleRequestRequiresNativeJit),
 	TEST_ITEM(AOTGeneratedNativeModuleExecution),

@@ -17,6 +17,7 @@ struct FunctionRecord {
 	u32 size = 0;
 	u64 ppssppHash = 0;
 	bool hasHash = false;
+	bool hasSymbol = false;
 	bool usesVFPU = false;
 	bool isStraightLeaf = false;
 	std::string name;
@@ -50,6 +51,10 @@ bool AnalyzeCodeRange(u32 startAddress, u32 size, FunctionInventory *inventory, 
 // Creates an editable C++ inventory source file for an AOT project. The resulting
 // file records guest function boundaries and provenance, not host-native instructions.
 std::string GenerateEditableInventorySource(const FunctionInventory &inventory, const ModuleIdentity &identity);
+
+// Exports loaded PSP function facts and conservative AOT coverage as a versioned JSON project.
+// Unknown symbols, data objects, calls and imports/exports remain explicitly unidentified.
+std::string GenerateSemanticProjectJSON(const FunctionInventory &inventory, const std::vector<NativeBlockRecord> &nativeBlocks, const ModuleIdentity &identity, std::string *error = nullptr);
 
 // Computes the Allegrex J/JAL target using the high address bits of PC+4.
 u32 ComputeDirectJumpTarget(u32 branchPC, u32 instruction);

@@ -126,6 +126,24 @@
             "items": {
               "type": "string"
             }
+          },
+          "analysis_scope": {
+            "type": "string",
+            "description": "Scope of the module records actually inspected by the analyzer."
+          },
+          "imports_exports_status": {
+            "enum": [
+              "not_analyzed",
+              "partial",
+              "analyzed"
+            ]
+          },
+          "data_analysis_status": {
+            "enum": [
+              "not_analyzed",
+              "partial",
+              "analyzed"
+            ]
           }
         }
       }
@@ -255,6 +273,30 @@
                 ]
               }
             }
+          },
+          "instruction_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "instruction_preview_complete": {
+            "type": "boolean"
+          },
+          "instruction_data_status": {
+            "type": "string"
+          },
+          "call_graph_status": {
+            "enum": [
+              "not_analyzed",
+              "partial",
+              "analyzed"
+            ]
+          },
+          "dataflow_status": {
+            "enum": [
+              "not_analyzed",
+              "partial",
+              "analyzed"
+            ]
           }
         }
       }
