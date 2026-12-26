@@ -160,5 +160,8 @@ The runtime branch remains a reference for its IR source-emission approach, but 
 
 - Added native BC1F and BC1T branch blocks with validated direct targets and safe integer delay slots. Branch-likely BC1FL/BC1TL and malformed/reserved-field encodings deliberately fall back to the normal PPSSPP JIT.
 - Added synthetic execution equivalence coverage for BC1F with both condition outcomes, including delay-slot execution and branch continuation PC.
-- Updated translator identity to `allegrex-straightline-v16`. Earlier v15 native modules are rejected and must be regenerated.
+- Updated translator identity to `allegrex-straightline-v17`. Earlier v15 native modules are rejected and must be regenerated.
 - This does not add floating-point arithmetic or VFPU translation; those remain on the existing PPSSPP execution path.
+
+
+- COP1 transfer emitters now reject any encoding with nonzero reserved low bits. The native translator identity was bumped to `allegrex-straightline-v17`; v16 and earlier modules are no longer accepted.
