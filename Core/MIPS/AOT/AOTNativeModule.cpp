@@ -161,6 +161,9 @@ LoadedNativeModule::~LoadedNativeModule() {
 }
 
 void LoadedNativeModule::Unload() {
+	// The cached entry points into the shared library; clear it before dlclose/FreeLibrary.
+	lastLookupAddress_ = 0xFFFFFFFFu;
+	lastLookupEntry_ = nullptr;
 	descriptor_ = nullptr;
 	if (!libraryHandle_) {
 		return;
@@ -248,13 +251,18 @@ const NativeFunctionEntryV1 *LoadedNativeModule::FindFunction(uint32_t guestAddr
 	if (!IsLoaded()) {
 		return nullptr;
 	}
+	if (guestAddress == lastLookupAddress_) {
+		return lastLookupEntry_;
+	}
 	const NativeFunctionEntryV1 *begin = descriptor_->entries;
 	const NativeFunctionEntryV1 *end = begin + descriptor_->entryCount;
 	const NativeFunctionEntryV1 *found = std::lower_bound(begin, end, guestAddress,
 		[](const NativeFunctionEntryV1 &entry, uint32_t address) {
 			return entry.guestAddress < address;
 		});
-	return found != end && found->guestAddress == guestAddress ? found : nullptr;
+	lastLookupAddress_ = guestAddress;
+	lastLookupEntry_ = found != end && found->guestAddress == guestAddress ? found : nullptr;
+	return lastLookupEntry_;
 }
 
 }  // namespace MIPSComp::AOT
