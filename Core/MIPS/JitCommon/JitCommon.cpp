@@ -103,6 +103,9 @@ namespace MIPSComp {
 		}
 
 		mips->jit->Compile(mips->pc);
+		// Capture only the guest address range reported by the completed JIT block.
+		// The recorder stores no host code pointers and performs no file I/O on this hot path.
+		mips->RecordAOTCompiledBlock(mips->pc);
 	}
 
 	void DoDummyJitState(PointerWrap &p, const MIPSState *mips) {
