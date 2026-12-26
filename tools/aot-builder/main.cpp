@@ -98,7 +98,7 @@ int main(int argc, char **argv) {
 	std::cout << "Generated offline AOT C++ source: " << argv[5] << '\n'
 		<< "Game ID: " << identity.gameID << '\n'
 		<< "Target: " << HostArchitectureName(identity.architecture) << '\n'
-		<< "Translated functions: " << inventory.functions.size() << '\n'
+		<< "Analyzed functions: " << inventory.functions.size() << '\n'
 		<< "Executable entry hash: " << executableHash << '\n'
 		<< "Source bytes: " << moduleSource.size() << '\n'
 		<< "Next step: compile this source for the selected target with the matching PPSSPP ABI/toolchain.\n";
