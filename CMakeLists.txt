@@ -1463,7 +1463,7 @@ if(UNITTEST)
 			Windows/CaptureDevice.h
 		)
 	endif()
-	target_link_libraries(PPSSPPUnitTest ${COCOA_LIBRARY} ${QUARTZ_CORE_LIBRARY} ${IOKIT_LIBRARY} ${CMAKE_THREAD_LIBS_INIT} Common Core PPSSPPAOTOffline)
+	target_link_libraries(PPSSPPUnitTest ${COCOA_LIBRARY} ${QUARTZ_CORE_LIBRARY} ${IOKIT_LIBRARY} ${CMAKE_THREAD_LIBS_INIT} Common PPSSPPAOTOffline)
 	if(SDL_LIB_TARGET)
 		target_link_libraries(PPSSPPUnitTest ${SDL_LIB_TARGET})
 	endif()
