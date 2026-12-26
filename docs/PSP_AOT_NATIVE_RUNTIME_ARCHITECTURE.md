@@ -104,6 +104,8 @@ No translator, code optimizer, source emitter, or compiler is linked into this r
 
 The current code already has a native shared-module descriptor, identity checks, source-range hashing, and a JIT fallback. The current entry model still dispatches one native block at a time; native-region execution is a future optimization.
 
+The translator now has a caller-owned `CodeImageSegment` input API. It can translate and fingerprint supplied executable words without reading the live PSP memory map. The old live-memory entry point remains as a separate PPSSPP compatibility adapter; it is not the intended input path for the future host-side builder. The offline image fingerprint uses the same canonical source-range SHA-256 format as the runtime verifier.
+
 ## 4. Memory access strategy
 
 Memory operations are essential for useful game coverage. They are also where incorrect shortcuts can break games.
@@ -163,7 +165,9 @@ A native module is executable code inside the PPSSPP process. Only modules built
 |---|---|---|
 | `AOTModule.*` | Host architecture, ABI and translator identity | Existing |
 | `AOTAnalysis.*` | Static executable inventory, source-range fingerprints and semantic project metadata | Existing |
-| `AOTTranslator.cpp` | Conservative Allegrex integer-subset translation into native-block records | Existing prototype; offline/developer use only |
+| `AOTTranslator.h/.cpp` | Caller-owned executable image input, bounded Allegrex translation and offline source-range fingerprinting | Existing prototype; no live memory dependency |
+| `AOTTranslatorInternal.h` | Shared build-time instruction-emission helpers | Existing internal interface |
+| `AOTPPSSPPAdapter.cpp` | Compatibility adapter that copies code from PPSSPP's currently loaded PSP memory | Existing; not used by the future standalone builder |
 | `AOTNativeSource.cpp` | Emit editable C++ source for a host-native shared module | Existing prototype; build-time only |
 | `AOTNativeModule.*` | Validate and load the host-native module descriptor | Existing |
 | `AOTRegion.*` | Build validated multi-block native regions and internal branches | Planned |
@@ -188,7 +192,12 @@ Already present:
 Completed in this branch during the offline-first cleanup:
 - Removed progressive AOT capture configuration and runtime inventory.
 - Removed capture recording from the JIT dispatcher.
-- Added a one-time fast exit before the pending-module mutex: once automatic lookup has run and no UI request is pending, the dispatcher does not acquire that mutex again.
+- The dispatcher skips all AOT handling when the per-game AOT setting is disabled.
+- Added an atomic fast exit before the pending-module mutex once automatic lookup has run and no UI request is pending.
+- Split analysis, image-driven translation, PPSSPP live-memory compatibility, and generated native-source emission into separate compilation units.
+- Added an offline image translation API that accepts caller-owned Allegrex instruction segments and does not read the live PSP memory map.
+- Added offline source-range SHA-256 generation using the same byte layout as the runtime's live-memory verifier.
+- Added unit-test cases for image-driven translation, offline/live hash equivalence, and overlapping image rejection. These tests have been authored but not executed.
 
 Not implemented yet:
 - A standalone host-side offline builder that reads game executable files directly.
