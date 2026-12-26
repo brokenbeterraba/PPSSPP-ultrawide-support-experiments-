@@ -78,8 +78,16 @@ public:
 		if (size < sizeof(Elf32_Ehdr))
 			return;
 		header = (const Elf32_Ehdr*)ptr;
-		segments = (const Elf32_Phdr *)(base + header->e_phoff);
-		sections = (const Elf32_Shdr *)(base + header->e_shoff);
+		// Avoid forming out-of-bounds table pointers from untrusted ELF offsets. LoadInto() and
+		// GetLoadableSegments() report the truncation after checking these same bounds.
+		const u64 programHeaderEnd = static_cast<u64>(header->e_phoff) +
+			static_cast<u64>(sizeof(Elf32_Phdr)) * header->e_phnum;
+		const u64 sectionHeaderEnd = static_cast<u64>(header->e_shoff) +
+			static_cast<u64>(sizeof(Elf32_Shdr)) * header->e_shnum;
+		if (programHeaderEnd <= size_)
+			segments = (const Elf32_Phdr *)(base + header->e_phoff);
+		if (sectionHeaderEnd <= size_)
+			sections = (const Elf32_Shdr *)(base + header->e_shoff);
 	}
 
 	~ElfReader() {
