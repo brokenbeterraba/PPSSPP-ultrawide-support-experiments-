@@ -95,4 +95,76 @@ bool ExtractELFCodeImage(const void *data, std::size_t size, std::vector<CodeIma
 	return true;
 }
 
+
+bool ExtractELFFunctionInventory(const void *data, std::size_t size,
+	const std::vector<CodeImageSegment> &image, FunctionInventory *inventory, std::string *error) {
+	if (!inventory) return SetELFImageError(error, "ELF function inventory output pointer is null.");
+	*inventory = FunctionInventory{};
+	if (!data || size < sizeof(Elf32_Ehdr)) {
+		return SetELFImageError(error, "ELF input is empty or truncated.");
+	}
+	if (image.empty()) return SetELFImageError(error, "No executable code image was supplied for symbol validation.");
+
+	ElfReader reader(data, size);
+	if (reader.GetType() != ET_EXEC) {
+		return SetELFImageError(error, "Function extraction currently supports fixed-address ET_EXEC ELF files only.");
+	}
+	std::vector<ElfFunctionSymbolView> symbols;
+	if (!reader.GetFunctionSymbols(&symbols, error)) return false;
+
+	std::vector<FunctionRecord> functions;
+	functions.reserve(symbols.size());
+	for (const ElfFunctionSymbolView &symbol : symbols) {
+		if (symbol.size < 4 || (symbol.address & 3) != 0 || (symbol.size & 3) != 0 ||
+			symbol.address > 0xFFFFFFFFu - symbol.size) {
+			continue;
+		}
+		const u64 functionEnd = static_cast<u64>(symbol.address) + symbol.size;
+		const auto segment = std::upper_bound(image.begin(), image.end(), symbol.address,
+			[](u32 address, const CodeImageSegment &candidate) { return address < candidate.guestAddress; });
+		if (segment == image.begin()) continue;
+		const CodeImageSegment &code = *(segment - 1);
+		const u64 codeEnd = static_cast<u64>(code.guestAddress) + code.instructions.size() * 4u;
+		if (symbol.address < code.guestAddress || functionEnd > codeEnd) continue;
+
+		FunctionRecord function;
+		function.guestAddress = symbol.address;
+		function.size = symbol.size;
+		function.hasSymbol = true;
+		function.name = symbol.name ? symbol.name : "";
+		functions.push_back(std::move(function));
+	}
+	if (functions.empty()) {
+		return SetELFImageError(error, "No complete, aligned function symbols were found inside executable file-backed segments.");
+	}
+
+	std::sort(functions.begin(), functions.end(), [](const FunctionRecord &a, const FunctionRecord &b) {
+		if (a.guestAddress != b.guestAddress) return a.guestAddress < b.guestAddress;
+		if (a.size != b.size) return a.size < b.size;
+		return a.name < b.name;
+	});
+	std::vector<FunctionRecord> nonOverlapping;
+	nonOverlapping.reserve(functions.size());
+	for (FunctionRecord &function : functions) {
+		if (!nonOverlapping.empty()) {
+			const FunctionRecord &previous = nonOverlapping.back();
+			const u64 previousEnd = static_cast<u64>(previous.guestAddress) + previous.size;
+			if (function.guestAddress < previousEnd) continue;
+		}
+		nonOverlapping.push_back(std::move(function));
+	}
+	if (nonOverlapping.empty()) {
+		return SetELFImageError(error, "ELF function symbols overlap and no safe inventory remains.");
+	}
+	inventory->rangeStart = nonOverlapping.front().guestAddress;
+	inventory->rangeEnd = nonOverlapping.front().guestAddress + nonOverlapping.front().size;
+	for (const FunctionRecord &function : nonOverlapping) {
+		inventory->rangeStart = std::min(inventory->rangeStart, function.guestAddress);
+		inventory->rangeEnd = std::max(inventory->rangeEnd, function.guestAddress + function.size);
+	}
+	inventory->functions = std::move(nonOverlapping);
+	if (error) error->clear();
+	return true;
+}
+
 }  // namespace MIPSComp::AOT
