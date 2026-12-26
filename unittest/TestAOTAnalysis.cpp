@@ -11,6 +11,7 @@
 #include <dlfcn.h>
 #endif
 
+#include "Core/Config.h"
 #include "Core/MIPS/MIPS.h"
 #include "Core/MIPS/Interpreter.h"
 #include "Core/MIPS/MIPSTables.h"
@@ -487,6 +488,8 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	const u32 splitInstructions[] = { 0x24050007u, 0x8D460000u, 0x24A70001u };
 	const u32 branchFunctionAddress = 0x08805300u;
 	const u32 branchInstructions[] = { 0x10220002u, 0x24030009u, 0x24040001u, 0x24050002u, 0x24060003u };
+	const u32 longFunctionAddress = 0x08807000u;
+	const std::vector<u32> longFunctionInstructions(96, 0x24A50001u);
 	std::vector<CodeRange> executableRanges;
 	executableRanges.push_back({ codeAddress, static_cast<u32>(sizeof(code)) });
 	for (size_t i = 0; i < ARRAY_SIZE(memoryInstructions); ++i) {
@@ -501,6 +504,10 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	for (size_t i = 0; i < ARRAY_SIZE(branchInstructions); ++i) {
 		Memory::WriteUnchecked_U32(branchInstructions[i], branchFunctionAddress + static_cast<u32>(i * 4));
 	}
+	for (size_t i = 0; i < longFunctionInstructions.size(); ++i) {
+		Memory::WriteUnchecked_U32(longFunctionInstructions[i], longFunctionAddress + static_cast<u32>(i * 4));
+	}
+	executableRanges.push_back({ longFunctionAddress, static_cast<u32>(longFunctionInstructions.size() * sizeof(u32)) });
 	executableRanges.push_back({ branchFunctionAddress, 8 });
 	executableRanges.push_back({ branchFunctionAddress + 8, 4 });
 	executableRanges.push_back({ branchFunctionAddress + 12, 8 });
@@ -514,6 +521,8 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	}
 	expected.executableHash = currentExecutableHash;
 
+	const bool oldAOTEnabled = g_Config.bEnableAOTRecompiler;
+	g_Config.bEnableAOTRecompiler = true;
 	const CPUCore oldCPUCore = PSP_CoreParameter().cpuCore;
 	MIPSState *oldCurrentMIPS = currentMIPS;
 	const CoreState oldCoreState = coreState;
@@ -842,6 +851,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	currentMIPS = oldCurrentMIPS;
 	PSP_CoreParameter().cpuCore = oldCPUCore;
 	coreState = oldCoreState;
+	g_Config.bEnableAOTRecompiler = oldAOTEnabled;
 	Memory::Shutdown();
 	return success;
 #else
