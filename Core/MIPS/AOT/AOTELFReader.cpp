@@ -12,6 +12,8 @@
 
 namespace MIPSComp::AOT {
 
+static bool SetELFImageError(std::string *error, const char *message);
+
 bool ReadPSPExecutableELF(FileLoader *fileLoader, std::vector<u8> *elfBytes, std::string *error) {
 	if (!elfBytes) return SetELFImageError(error, "PSP executable ELF output pointer is null.");
 	elfBytes->clear();
