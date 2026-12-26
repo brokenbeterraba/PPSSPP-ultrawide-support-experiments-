@@ -43,3 +43,10 @@ A naive fix that calls InvalidateICacheRangeImmediate() from the callback is not
 ## Status
 
 No source behavior was changed by this audit document. This document records confirmed hazards and release gates so they are not mistaken for completed work. No build was started.
+
+## Follow-up runtime hardening (2026-12-26)
+
+- Bumped the native translator identity from v18 to v19 after removing memory instructions from the supported subset. This prevents previously generated v18 modules (which may contain unsafe native loads/stores) from being accepted as current modules.
+- Updated the translation unit test to expect memory instructions to be excluded from native entries and to verify that only the safe integer prefix before a memory operation is emitted.
+- Updated the native-module integration test's expected executable ranges: memory instructions are now exercised through the ordinary JIT/interpreter fallback, not required to exist as AOT entries. The test explicitly checks that memory addresses have no AOT entry.
+- These changes are source/test updates only. The test suite and Android runtime have not been executed because compilation remains paused by the user's instruction.
