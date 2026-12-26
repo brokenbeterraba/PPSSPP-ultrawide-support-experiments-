@@ -23,7 +23,6 @@
 #include <cstring>
 #include <string>
 #include <type_traits>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -364,10 +363,6 @@ public:
 	bool aotAutoLoadAttempted_ = false;
 	// Block-shadow value installed at each AOT entry so the native dispatcher routes it through JitAt().
 	u32 aotBlockShadowHookValue_ = 0;
-	// Progressive AOT capture stores guest block locations, never raw host JIT pointers or code.
-	std::string aotCaptureGameID_;
-	std::vector<std::pair<u32, u32>> aotCapturedBlockRanges_;
-	std::unordered_set<u32> aotCapturedBlockAddresses_;
 };
 
 // Access control ('private') break standard layout. Let's not allow it, to avoid excessive
