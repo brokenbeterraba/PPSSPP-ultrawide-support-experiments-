@@ -151,3 +151,6 @@ The runtime branch remains a reference for its IR source-emission approach, but 
 - Extended the synthetic integration test to compare GPRs, raw FPR registers, FCR31/condition state, LWC1/SWC1 memory behavior, and the previously covered integer/memory/branch operations against the interpreter.
 - Bumped module translator identity to `allegrex-straightline-v15`; modules generated under v14 or older are rejected rather than being loaded under the new semantics.
 - CI validation is required before considering these translator changes sound; no real-game compatibility or performance claims are made.
+
+
+- Progressive export now feeds the captured guest block ranges themselves into the translator, rather than merely using them to select an entire analyzed function and then translating from that function's entry. The analyzed function map remains in the editable inventory report, while the native entry table is generated from the recorded JIT block ranges. This avoids compiling unvisited prefixes only because they share a containing function.
