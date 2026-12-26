@@ -104,7 +104,7 @@ No translator, code optimizer, source emitter, or compiler is linked into this r
 
 The current code already has a native shared-module descriptor, identity checks, source-range hashing, and a JIT fallback. The current entry model still dispatches one native block at a time; native-region execution is a future optimization.
 
-The translator now has a caller-owned `CodeImageSegment` input API. It can translate and fingerprint supplied executable words without reading the live PSP memory map. The old live-memory entry point remains as a separate PPSSPP compatibility adapter; it is not the intended input path for the future host-side builder. The offline image fingerprint uses the same canonical source-range SHA-256 format as the runtime verifier.
+The translator now has a caller-owned `CodeImageSegment` input API. It can translate and fingerprint supplied executable words without reading the live PSP memory map. The old live-memory entry point remains as a separate PPSSPP compatibility adapter; it is not the intended input path for the future host-side builder. The offline image fingerprint uses the same canonical source-range SHA-256 format as the runtime verifier. The initial ELF reader also produces a function inventory from validated `STT_FUNC` symbols in allocated executable sections. It rejects stripped executables with no usable function symbols instead of guessing function ranges.
 
 ## 4. Memory access strategy
 
