@@ -1,13 +1,14 @@
 # AOT source layout and implementation boundaries
 
-This file documents the intended responsibilities under `Core/MIPS/AOT/`. It deliberately does not create empty source files before their contracts can be implemented.
+This file documents the responsibilities under `Core/MIPS/AOT/`. Components are created when they have real code and a defined caller; empty placeholders are intentionally avoided.
 
 | Component | Responsibility | Current state |
 |---|---|---|
 | `AOTModule.h/.cpp` | ABI version, host architecture, module identity and compatibility checks | Implemented prototype |
-| `AOTAnalysis.h/.cpp` | Static function inventory, code-range fingerprinting, conservative coverage analysis and semantic project metadata | Implemented, but too many responsibilities are combined |
+| `AOTAnalysis.h/.cpp` | Static function inventory, executable range validation, source fingerprints and semantic project metadata | Implemented prototype |
+| `AOTTranslator.cpp` | Conservative Allegrex integer-subset translation into native-block records | Implemented prototype; developer/offline path only |
+| `AOTNativeSource.cpp` | Generate editable C++ source that can be compiled into a native shared module | Implemented prototype; build-time only |
 | `AOTNativeModule.h/.cpp` | Native module ABI, descriptor validation, dynamic loading and entry lookup | Implemented prototype |
-| `AOTTranslator.h/.cpp` | Offline Allegrex instruction decoding and native lowering | Planned |
 | `AOTRegion.h/.cpp` | Build validated multi-block control-flow regions and direct internal branches | Planned |
 | `AOTArtifact.h/.cpp` | Package manifest, bounds-safe parser, host module selection and integrity metadata | Planned |
 | `AOTVerifier.h/.cpp` | One-time source/game identity and artifact verification | Planned; current checks are distributed |
@@ -22,6 +23,16 @@ This file documents the intended responsibilities under `Core/MIPS/AOT/`. It del
 **Runtime-only:** check opt-in, validate package and source identity once, load the host module, dispatch a native region, return to the normal PPSSPP core when necessary, and retire the module safely.
 
 The runtime must never call the translator or native compiler.
+
+## Current prototype boundaries
+
+The source split is now:
+- `AOTAnalysis.cpp`: inventory, executable hashes and semantic project JSON.
+- `AOTTranslator.cpp`: conservative instruction subset and control-flow/delay-slot translation.
+- `AOTNativeSource.cpp`: generation of C++ module source and native ABI descriptor.
+- `AOTNativeModule.cpp`: runtime validation and dynamic loading.
+
+The current translator still operates on an executable image available through PPSSPP's memory subsystem and supports only a limited subset. The separate host-side builder that reads ISO/CSO/ELF/PRX files directly has not been implemented yet. Do not describe this prototype as full-game or device-independent offline recompilation.
 
 ## Translation policy
 
