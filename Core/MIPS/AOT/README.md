@@ -4,6 +4,7 @@ This file documents the responsibilities under `Core/MIPS/AOT/`. Components are 
 
 | Component | Responsibility | Current state |
 |---|---|---|
+| `AOTBuildPipeline.h/.cpp` | Connect ELF extraction, symbol inventory, translation, module hash and generated native source | Implemented initial ET_EXEC pipeline |
 | `AOTModule.h/.cpp` | ABI version, host architecture, module identity and compatibility checks | Implemented prototype |
 | `AOTAnalysis.h/.cpp` | Static function inventory, executable range validation, source fingerprints and semantic project metadata | Implemented prototype |
 | `AOTTranslator.h/.cpp` | Caller-owned executable image translation and offline source-range hashing | Implemented prototype; no live memory dependency |
@@ -38,6 +39,8 @@ The source split is now:
 - `AOTNativeModule.cpp`: runtime validation and dynamic loading.
 
 The core translation and image-hash APIs no longer require a running game or live PSP memory. An initial raw ELF32 MIPS reader now extracts file-backed executable PT_LOAD segments from an already decrypted, fixed-address ET_EXEC image; it validates segment bounds, alignment, overlap, and the original file entry point without writing emulator RAM. It can also create a conservative function inventory from bounded STT_FUNC symbol records whose section and full code range are validated against that image.
+
+The initial `BuildELFNativeModuleSource()` entry point connects the file-backed ELF and translation steps and produces editable C++ module source plus the exact entry-range hash expected by the runtime descriptor. It does not invoke a native compiler or package a signed binary.
 
 Still missing: ISO/CSO/PBP container extraction, encrypted EBOOT/PRX decryption, relocatable PRX load-base handling and relocations, stripped-binary function discovery, a standalone host-side build/link/package tool, and broad Allegrex/FPU/VFPU coverage. Guest memory operations remain rejected. Do not describe this prototype as full-game recompilation.
 
