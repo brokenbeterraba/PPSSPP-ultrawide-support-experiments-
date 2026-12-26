@@ -27,6 +27,8 @@
 
 #include "Core/MIPS/AOT/AOTAnalysis.h"
 #include "Core/MIPS/AOT/AOTTranslator.h"
+#include "Core/MIPS/AOT/AOTELFReader.h"
+#include "Core/ELF/PSPElfTypes.h"
 #include "Core/MIPS/AOT/AOTNativeModule.h"
 #include "unittest/UnitTest.h"
 
@@ -91,6 +93,47 @@ bool TestAOTInventorySource() {
 	};
 	block.guestSize = static_cast<u32>(block.instructions.size() * 4);
 	EXPECT_FALSE(Memory::IsActive());
+	// A decrypted ET_EXEC ELF can be converted to a caller-owned code image without
+	// initializing or writing the emulated PSP memory map.
+	std::vector<u8> elfBytes(sizeof(Elf32_Ehdr) + sizeof(Elf32_Phdr) + 8, 0);
+	auto *elfHeader = reinterpret_cast<Elf32_Ehdr *>(elfBytes.data());
+	elfHeader->e_ident[EI_MAG0] = ELFMAG0;
+	elfHeader->e_ident[EI_MAG1] = ELFMAG1;
+	elfHeader->e_ident[EI_MAG2] = ELFMAG2;
+	elfHeader->e_ident[EI_MAG3] = ELFMAG3;
+	elfHeader->e_ident[EI_CLASS] = ELFCLASS32;
+	elfHeader->e_ident[EI_DATA] = ELFDATA2LSB;
+	elfHeader->e_type = ET_EXEC;
+	elfHeader->e_machine = EM_MIPS;
+	elfHeader->e_version = EV_CURRENT;
+	elfHeader->e_entry = 0x08806000u;
+	elfHeader->e_phoff = sizeof(Elf32_Ehdr);
+	elfHeader->e_ehsize = sizeof(Elf32_Ehdr);
+	elfHeader->e_phentsize = sizeof(Elf32_Phdr);
+	elfHeader->e_phnum = 1;
+	auto *elfProgram = reinterpret_cast<Elf32_Phdr *>(elfBytes.data() + sizeof(Elf32_Ehdr));
+	elfProgram->p_type = PT_LOAD;
+	elfProgram->p_offset = sizeof(Elf32_Ehdr) + sizeof(Elf32_Phdr);
+	elfProgram->p_vaddr = 0x08806000u;
+	elfProgram->p_filesz = 8;
+	elfProgram->p_memsz = 8;
+	elfProgram->p_flags = PF_R | PF_X;
+	elfProgram->p_align = 4;
+	const u8 sampleCode[] = { 0x01, 0x00, 0x02, 0x24, 0x02, 0x00, 0x63, 0x24 };
+	memcpy(elfBytes.data() + elfProgram->p_offset, sampleCode, sizeof(sampleCode));
+	std::vector<CodeImageSegment> elfImage;
+	ELFImageInfo elfInfo;
+	std::string elfError;
+	const bool elfReady = ExtractELFCodeImage(elfBytes.data(), elfBytes.size(), &elfImage, &elfInfo, &elfError);
+	EXPECT_TRUE(elfReady);
+	EXPECT_TRUE(elfImage.size() == 1);
+	EXPECT_TRUE(elfInfo.entryPoint == 0x08806000u);
+	if (elfReady && elfImage.size() == 1) {
+		EXPECT_TRUE(elfImage[0].guestAddress == 0x08806000u);
+		EXPECT_TRUE(elfImage[0].instructions.size() == 2);
+		EXPECT_TRUE(elfImage[0].instructions[0] == 0x24020001u);
+		EXPECT_TRUE(elfImage[0].instructions[1] == 0x24630002u);
+	}
 	if (Memory::IsActive()) return false;
 	Memory::g_MemorySize = Memory::RAM_NORMAL_SIZE;
 	const bool memoryReady = Memory::Init(Memory::MemMapSetupFlags::Default);
