@@ -284,6 +284,39 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 	}
 
 
+	// COP1 transfers operate on the raw 32-bit FPR/control-register representation.
+	// Floating arithmetic and comparisons remain on PPSSPP's normal JIT path.
+	if (primary == 17) {
+		switch (rs) {
+		case 0:  // MFC1.
+			if (rt != 0) out << "\tmips->r[" << rt << "] = mips->fi[" << rd << "];\\n";
+			return true;
+		case 2:  // CFC1.
+			if (rt == 0) return true;
+			if (rd == 0) {
+				out << "\tmips->r[" << rt << "] = MIPSState::FCR0_VALUE;\\n";
+				return true;
+			}
+			if (rd == 31) {
+				out << "\tmips->fcr31 = (mips->fcr31 & ~(1u << 23)) | ((mips->fpcond & 1u) << 23);\\n";
+				out << "\tmips->r[" << rt << "] = mips->fcr31;\\n";
+				return true;
+			}
+			return false;
+		case 4:  // MTC1.
+			out << "\tmips->fi[" << rd << "] = mips->r[" << rt << "];\\n";
+			return true;
+		case 6:  // CTC1, supported only for FCR31.
+			if (rd != 31) return false;
+			out << "\tmips->fcr31 = mips->r[" << rt << "] & 0x0181FFFFu;\\n";
+			out << "\tmips->fpcond = (mips->fcr31 >> 23) & 1u;\\n";
+			out << "\tif (mips->jit) mips->jit->UpdateFCR31();\\n";
+			return true;
+		default:
+			return false;
+		}
+	}
+
 	if (primary == 0) {
 		switch (funct) {
 		case 0:  // SLL, including NOP.
@@ -960,6 +993,7 @@ std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockReco
 	out << "#include <cstdint>" << '\n';
 	out << "#include <cstddef>" << '\n';
 	out << "#include \"Core/MIPS/MIPS.h\"" << '\n';
+	out << "#include \"Core/MIPS/JitCommon/JitCommon.h\"" << '\n';
 	out << "#include \"Core/MIPS/AOT/AOTNativeModule.h\"" << '\n' << '\n';
 	out << "using namespace MIPSComp::AOT;" << '\n' << '\n';
 	out << "static inline std::uint32_t AotArithmeticShiftRight(std::uint32_t value, std::uint32_t shift) {" << '\n';
