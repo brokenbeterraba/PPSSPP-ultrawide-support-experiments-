@@ -160,11 +160,11 @@ The runtime branch remains a reference for its IR source-emission approach, but 
 
 - Added native BC1F and BC1T branch blocks with validated direct targets and safe integer delay slots. Branch-likely BC1FL/BC1TL and malformed/reserved-field encodings deliberately fall back to the normal PPSSPP JIT.
 - Added synthetic execution equivalence coverage for BC1F with both condition outcomes, including delay-slot execution and branch continuation PC.
-- Updated translator identity to `allegrex-straightline-v17`. Earlier v15 native modules are rejected and must be regenerated.
+- Updated translator identity to `allegrex-straightline-v18`. Earlier v15 native modules are rejected and must be regenerated.
 - This does not add floating-point arithmetic or VFPU translation; those remain on the existing PPSSPP execution path.
 
 
-- COP1 transfer emitters now reject any encoding with nonzero reserved low bits. The native translator identity was bumped to `allegrex-straightline-v17`; v16 and earlier modules are no longer accepted.
+- COP1 transfer emitters now reject any encoding with nonzero reserved low bits. The native translator identity was bumped to `allegrex-straightline-v18`; v16 and earlier modules are no longer accepted.
 
 
 ## MIPSState layout regression fix (2026-12-25)
@@ -177,3 +177,12 @@ The runtime branch remains a reference for its IR source-emission approach, but 
 
 - The generated `build-android-aot.sh` now defaults to one compiler job (`AOT_BUILD_JOBS=1`) instead of allowing CMake to use every detected CPU core.
 - This reduces peak RAM use but does not guarantee that an Android phone with 4 GB RAM can compile the complete PPSSPP project. The exported AOT module itself is much smaller than a full PPSSPP APK build.
+
+
+## Branch continuation-state correction (2026-12-26)
+
+- Corrected generated branch blocks to always write the architectural `nextPC` for taken and not-taken paths before executing the delay slot, then resume from that value.
+- This fixes a state mismatch on not-taken BEQ/BC1F-style branches where the old emitter updated `nextPC` only for taken branches.
+- Added the missing BC1F instruction fixture to the generated-module execution test's independent memory reconstruction, and made the test compare delay-slot state explicitly.
+- Bumped the translator identity to `allegrex-straightline-v18` so older generated modules are rejected and rebuilt.
+- CI is still required to validate compilation and execution; this source change is not considered verified until the full workflow passes.

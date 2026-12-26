@@ -6,6 +6,7 @@
 
 #include <cstdio>
 #include <algorithm>
+#include <cstring>
 #include <string>
 #if PPSSPP_PLATFORM(LINUX) || PPSSPP_PLATFORM(ANDROID) || PPSSPP_PLATFORM(MAC)
 #include <dlfcn.h>
@@ -523,6 +524,13 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	const u32 splitInstructions[] = { 0x24050007u, 0x8D460000u, 0x24A70001u };
 	const u32 branchFunctionAddress = 0x08805300u;
 	const u32 branchInstructions[] = { 0x10220002u, 0x24030009u, 0x24040001u, 0x24050002u, 0x24060003u };
+	const u32 fpBranchFunctionAddress = 0x08805400u;
+	const u32 fpBranchInstructions[] = {
+		0x45000002u,  // BC1F +2 (target at +12).
+		0x24030009u,  // Delay slot: ADDIU r3, r0, 9.
+		0x24040001u,  // Fallthrough.
+		0x24050002u,  // Branch target.
+	};
 	const u32 longFunctionAddress = 0x08807000u;
 	const std::vector<u32> longFunctionInstructions(96, 0x24A50001u);
 	std::vector<CodeRange> executableRanges;
@@ -538,6 +546,9 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	}
 	for (size_t i = 0; i < ARRAY_SIZE(branchInstructions); ++i) {
 		Memory::WriteUnchecked_U32(branchInstructions[i], branchFunctionAddress + static_cast<u32>(i * 4));
+	}
+	for (size_t i = 0; i < ARRAY_SIZE(fpBranchInstructions); ++i) {
+		Memory::WriteUnchecked_U32(fpBranchInstructions[i], fpBranchFunctionAddress + static_cast<u32>(i * 4));
 	}
 	for (size_t i = 0; i < ARRAY_SIZE(fpBranchInstructions); ++i) {
 		Memory::WriteUnchecked_U32(fpBranchInstructions[i], fpBranchFunctionAddress + static_cast<u32>(i * 4));
@@ -735,7 +746,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				mips.fi[14] = 0xDEADC0DEu;
 				MIPSState interpretedMemory;
 				interpretedMemory.InitRegisters();
-				memcpy(interpretedMemory.fi, mips.fi, sizeof(mips.fi));
+				std::memcpy(interpretedMemory.fi, mips.fi, sizeof(mips.fi));
 				interpretedMemory.space = mips.space;
 				for (size_t i = 0; i < ARRAY_SIZE(memoryInstructions); ++i) {
 					mips.pc = memoryFunctionAddresses[i];
@@ -857,7 +868,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 					interpretedBranch.InitRegisters();
 					// Compare only the effects of this branch sequence: begin both CPUs with
 					// identical untouched registers left by the preceding translator test.
-					memcpy(interpretedBranch.r, mips.r, sizeof(mips.r));
+					std::memcpy(interpretedBranch.r, mips.r, sizeof(mips.r));
 					interpretedBranch.pc = branchFunctionAddress;
 					interpretedBranch.downcount = 100;
 					interpretedBranch.space = mips.space;
@@ -924,7 +935,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 						interpretedFPBranch.pc = fpBranchFunctionAddress;
 						interpretedFPBranch.downcount = 100;
 						interpretedFPBranch.fpcond = conditionTrue ? 1u : 0u;
-						memcpy(interpretedFPBranch.r, mips.r, sizeof(mips.r));
+						std::memcpy(interpretedFPBranch.r, mips.r, sizeof(mips.r));
 						MIPSComp::JitAt(&mips);
 						const Memory::Opcode branchOpcode = Memory::ReadUnchecked_Instruction(fpBranchFunctionAddress);
 						const Memory::Opcode delayOpcode = Memory::ReadUnchecked_Instruction(fpBranchFunctionAddress + 4);
@@ -938,6 +949,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 					}
 					EXPECT_TRUE(mips.pc == interpretedFPBranch.pc);
 					EXPECT_TRUE(mips.nextPC == interpretedFPBranch.nextPC);
+					EXPECT_TRUE(mips.inDelaySlot == interpretedFPBranch.inDelaySlot);
 					EXPECT_TRUE(mips.downcount == interpretedFPBranch.downcount);
 					EXPECT_TRUE(mips.r[3] == 9u);
 					EXPECT_TRUE(mips.pc == (conditionTrue ? fpBranchFunctionAddress + 8 : fpBranchFunctionAddress + 12));
