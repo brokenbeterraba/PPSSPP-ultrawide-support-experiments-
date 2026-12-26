@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <limits>
 #include <mutex>
+#include <unordered_map>
 #include <utility>
 
 #include "ppsspp_config.h"
@@ -61,6 +62,12 @@ struct PendingAOTLoadRequest {
 };
 std::mutex g_aotLoadRequestMutex;
 std::mutex g_aotCaptureInventoryMutex;
+struct AOTCaptureState {
+	std::string gameID;
+	std::vector<std::pair<u32, u32>> ranges;
+	std::unordered_set<u32> addresses;
+};
+std::unordered_map<const MIPSState *, AOTCaptureState> g_aotCaptureStates;
 PendingAOTLoadRequest g_pendingAOTLoadRequest;
 bool g_hasPendingAOTLoadRequest = false;
 
@@ -151,12 +158,14 @@ static void SaveAOTCaptureInventory(const std::string &gameID,
 static void EnsureAOTCaptureInventory(MIPSState *mips) {
 	if (!mips || !g_Config.IsGameSpecific()) return;
 	const std::string gameID = g_Config.GetGameID();
-	if (!IsSafeAOTCaptureGameID(gameID) || mips->aotCaptureGameID_ == gameID) return;
+	if (!IsSafeAOTCaptureGameID(gameID)) return;
 	std::lock_guard<std::mutex> guard(g_aotCaptureInventoryMutex);
-	mips->aotCaptureGameID_ = gameID;
-	mips->aotCapturedBlockRanges_.clear();
-	mips->aotCapturedBlockAddresses_.clear();
-	LoadAOTCaptureInventory(gameID, &mips->aotCapturedBlockRanges_, &mips->aotCapturedBlockAddresses_);
+	AOTCaptureState &state = g_aotCaptureStates[mips];
+	if (state.gameID == gameID) return;
+	state.gameID = gameID;
+	state.ranges.clear();
+	state.addresses.clear();
+	LoadAOTCaptureInventory(gameID, &state.ranges, &state.addresses);
 }
 }
 
@@ -436,8 +445,19 @@ void MIPSState::Shutdown() {
 			g_pendingAOTLoadRequest.owner = nullptr;
 		}
 	}
-	if (!IsMediaEngine() && !aotCaptureGameID_.empty()) {
-		SaveAOTCaptureInventory(aotCaptureGameID_, aotCapturedBlockRanges_);
+	if (!IsMediaEngine()) {
+		std::string gameID;
+		std::vector<std::pair<u32, u32>> ranges;
+		{
+			std::lock_guard<std::mutex> guard(g_aotCaptureInventoryMutex);
+			auto it = g_aotCaptureStates.find(this);
+			if (it != g_aotCaptureStates.end()) {
+				gameID = it->second.gameID;
+				ranges = it->second.ranges;
+				g_aotCaptureStates.erase(it);
+			}
+		}
+		if (!gameID.empty()) SaveAOTCaptureInventory(gameID, ranges);
 	}
 	UnloadAOTModule();
 	MIPSComp::JitInterface *oldjit = jit;
@@ -609,8 +629,6 @@ void MIPSState::RecordAOTCompiledBlock(u32 guestAddress) {
 		return;
 	}
 	EnsureAOTCaptureInventory(this);
-	if (aotCaptureGameID_.empty() || aotCapturedBlockRanges_.size() >= MAX_AOT_CAPTURED_BLOCKS) return;
-
 	JitBlockCacheDebugInterface *debug = jit->GetBlockCacheDebugInterface();
 	if (!debug) return;
 	const int blockNumber = debug->GetBlockNumberFromStartAddress(guestAddress);
@@ -622,11 +640,13 @@ void MIPSState::RecordAOTCompiledBlock(u32 guestAddress) {
 		return;
 	}
 	std::lock_guard<std::mutex> guard(g_aotCaptureInventoryMutex);
-	if (aotCapturedBlockAddresses_.insert(block.addr).second) {
-		aotCapturedBlockRanges_.push_back({ block.addr, block.sizeInBytes });
+	auto it = g_aotCaptureStates.find(this);
+	if (it == g_aotCaptureStates.end() || it->second.ranges.size() >= MAX_AOT_CAPTURED_BLOCKS) return;
+	AOTCaptureState &state = it->second;
+	if (state.addresses.insert(block.addr).second) {
+		state.ranges.push_back({ block.addr, block.sizeInBytes });
 	} else {
-		// A recompiled block may have grown or shrunk after code invalidation.
-		for (auto &captured : aotCapturedBlockRanges_) {
+		for (auto &captured : state.ranges) {
 			if (captured.first == block.addr) {
 				captured.second = block.sizeInBytes;
 				break;
@@ -638,7 +658,12 @@ void MIPSState::RecordAOTCompiledBlock(u32 guestAddress) {
 void MIPSState::GetAOTCapturedBlockRanges(std::vector<std::pair<u32, u32>> *ranges) const {
 	if (!ranges) return;
 	std::lock_guard<std::mutex> guard(g_aotCaptureInventoryMutex);
-	*ranges = aotCapturedBlockRanges_;
+	auto it = g_aotCaptureStates.find(this);
+	if (it != g_aotCaptureStates.end()) {
+		*ranges = it->second.ranges;
+	} else {
+		ranges->clear();
+	}
 }
 
 void MIPSState::ProcessPendingAOTModuleLoad() {
@@ -726,20 +751,24 @@ void MIPSState::UnloadAOTModule() {
 }
 
 void MIPSState::InvalidateAOTModuleRange(u32 address, u32 length) {
-	if (g_Config.bAOTProgressiveCapture && !aotCaptureGameID_.empty() && length != 0) {
+	if (g_Config.bAOTProgressiveCapture && length != 0) {
 		const u64 invalidStart = address;
 		const u64 invalidEnd = invalidStart + length;
 		std::lock_guard<std::mutex> guard(g_aotCaptureInventoryMutex);
-		aotCapturedBlockRanges_.erase(std::remove_if(aotCapturedBlockRanges_.begin(), aotCapturedBlockRanges_.end(),
-			[invalidStart, invalidEnd, this](const std::pair<u32, u32> &captured) {
-				const u64 capturedStart = captured.first;
-				const u64 capturedEnd = capturedStart + captured.second;
-				if (capturedStart < invalidEnd && invalidStart < capturedEnd) {
-					aotCapturedBlockAddresses_.erase(captured.first);
-					return true;
-				}
-				return false;
-			}), aotCapturedBlockRanges_.end());
+		auto it = g_aotCaptureStates.find(this);
+		if (it != g_aotCaptureStates.end()) {
+			AOTCaptureState &state = it->second;
+			state.ranges.erase(std::remove_if(state.ranges.begin(), state.ranges.end(),
+				[invalidStart, invalidEnd, &state](const std::pair<u32, u32> &captured) {
+					const u64 capturedStart = captured.first;
+					const u64 capturedEnd = capturedStart + captured.second;
+					if (capturedStart < invalidEnd && invalidStart < capturedEnd) {
+						state.addresses.erase(captured.first);
+						return true;
+					}
+					return false;
+				}), state.ranges.end());
+		}
 	}
 	if (!aotModule_ || !MIPSComp::AOT::NativeModuleOverlapsCodeRange(aotModule_->Descriptor(), address, length)) {
 		return;
