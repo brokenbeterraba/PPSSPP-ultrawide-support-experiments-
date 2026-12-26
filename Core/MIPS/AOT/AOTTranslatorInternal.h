@@ -16,6 +16,6 @@ namespace MIPSComp::AOT::Internal {
 bool IsGuestMemoryInstruction(u32 op);
 bool EmitSimpleAluInstruction(u32 op, std::size_t index, std::ostringstream &out);
 bool IsSupportedBranchInstruction(u32 op);
-bool EmitBranchAndDelaySlot(u32 branchOp, u32 delayOp, size_t index, std::ostringstream &out);
+bool EmitBranchAndDelaySlot(u32 branchOp, u32 delayOp, std::size_t index, std::ostringstream &out);
 
 }  // namespace MIPSComp::AOT::Internal
