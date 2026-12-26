@@ -539,6 +539,9 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	for (size_t i = 0; i < ARRAY_SIZE(branchInstructions); ++i) {
 		Memory::WriteUnchecked_U32(branchInstructions[i], branchFunctionAddress + static_cast<u32>(i * 4));
 	}
+	for (size_t i = 0; i < ARRAY_SIZE(fpBranchInstructions); ++i) {
+		Memory::WriteUnchecked_U32(fpBranchInstructions[i], fpBranchFunctionAddress + static_cast<u32>(i * 4));
+	}
 	for (size_t i = 0; i < longFunctionInstructions.size(); ++i) {
 		Memory::WriteUnchecked_U32(longFunctionInstructions[i], longFunctionAddress + static_cast<u32>(i * 4));
 	}
