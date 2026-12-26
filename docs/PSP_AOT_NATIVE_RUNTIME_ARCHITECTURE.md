@@ -200,7 +200,7 @@ Completed in this branch during the offline-first cleanup:
 - Added unit-test cases for image-driven translation, offline/live hash equivalence, and overlapping image rejection. These tests have been authored but not executed.
 
 Not implemented yet:
-- A standalone host-side offline builder that reads game executable files directly.
+- A standalone host-side offline builder that reads game executable files directly. An initial raw, already decrypted ELF32 MIPS ET_EXEC segment extractor exists, but it does not yet handle ISO/CSO/PBP, encrypted EBOOT/PRX, or relocatable PRX.
 - A packaged artifact/manifest with multiple host variants.
 - Complete Allegrex, FPU and VFPU native coverage.
 - Native regions with direct internal branches.
