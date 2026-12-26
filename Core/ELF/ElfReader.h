@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <cstring>
 #include <string>
 #include <vector>
 #include "Common/CommonTypes.h"
@@ -65,6 +66,12 @@ struct ElfLoadableSegmentView {
 	u32 flags = 0;
 	u32 alignment = 0;
 	const u8 *data = nullptr;  // View into the caller-owned ELF buffer.
+};
+
+struct ElfFunctionSymbolView {
+	u32 address = 0;
+	u32 size = 0;
+	const char *name = nullptr;  // Null-terminated view into the caller-owned ELF buffer.
 };
 
 class ElfReader {
@@ -135,6 +142,80 @@ public:
 		if (segments[segment].p_offset >= size_)
 			return nullptr;
 		return GetPtr(segments[segment].p_offset);
+	}
+
+	// Reads bounded STT_FUNC records from ELF symbol tables without loading symbols into
+	// PPSSPP's global debug symbol map. Returned names point into the caller-owned ELF buffer.
+	bool GetFunctionSymbols(std::vector<ElfFunctionSymbolView> *out, std::string *error = nullptr) const {
+		auto fail = [error](const char *message) {
+			if (error) *error = message;
+			return false;
+		};
+		if (!out) return fail("ELF function-symbol output pointer is null.");
+		out->clear();
+		if (!header || !sections || GetNumSections() == 0 ||
+			header->e_shentsize != sizeof(Elf32_Shdr) ||
+			header->e_shoff < sizeof(Elf32_Ehdr) || (header->e_shoff & 3) != 0) {
+			return fail("ELF section-header table is absent, misaligned, or unsupported.");
+		}
+		const u64 sectionTableEnd = static_cast<u64>(header->e_shoff) +
+			static_cast<u64>(sizeof(Elf32_Shdr)) * header->e_shnum;
+		if (sectionTableEnd > size_) return fail("ELF section-header table extends past the input.");
+
+		constexpr size_t MAX_ELF_FUNCTION_SYMBOLS = 262144;
+		for (int sectionIndex = 0; sectionIndex < GetNumSections(); ++sectionIndex) {
+			const Elf32_Shdr &symbolSection = sections[sectionIndex];
+			if (symbolSection.sh_type != SHT_SYMTAB && symbolSection.sh_type != SHT_DYNSYM) continue;
+			if (symbolSection.sh_entsize != sizeof(Elf32_Sym) ||
+				symbolSection.sh_size % sizeof(Elf32_Sym) != 0 ||
+				symbolSection.sh_link >= header->e_shnum) {
+				out->clear();
+				return fail("ELF symbol-table entry size or string-table link is invalid.");
+			}
+			const Elf32_Shdr &stringSection = sections[symbolSection.sh_link];
+			if (stringSection.sh_type != SHT_STRTAB ||
+				static_cast<u64>(symbolSection.sh_offset) + symbolSection.sh_size > size_ ||
+				static_cast<u64>(stringSection.sh_offset) + stringSection.sh_size > size_) {
+				out->clear();
+				return fail("ELF symbol or string table extends past the input.");
+			}
+			if (symbolSection.sh_size == 0 || stringSection.sh_size == 0) continue;
+			const auto *symbols = reinterpret_cast<const Elf32_Sym *>(base + symbolSection.sh_offset);
+			const char *strings = base + stringSection.sh_offset;
+			const size_t symbolCount = symbolSection.sh_size / sizeof(Elf32_Sym);
+			for (size_t i = 0; i < symbolCount; ++i) {
+				const Elf32_Sym &symbol = symbols[i];
+				if (ELF32_ST_TYPE(symbol.st_info) != STT_FUNC || symbol.st_size == 0 ||
+					symbol.st_shndx == SHN_UNDEF || symbol.st_shndx >= GetNumSections() ||
+					symbol.st_name >= stringSection.sh_size) {
+					continue;
+				}
+				const Elf32_Shdr &functionSection = sections[symbol.st_shndx];
+				if ((functionSection.sh_flags & (SHF_ALLOC | SHF_EXECINSTR)) != (SHF_ALLOC | SHF_EXECINSTR)) continue;
+				const u64 functionEnd = static_cast<u64>(symbol.st_value) + symbol.st_size;
+				if (functionEnd > 0x100000000ULL) continue;
+
+				const char *name = strings + symbol.st_name;
+				const size_t remaining = stringSection.sh_size - symbol.st_name;
+				size_t nameLength = 0;
+				while (nameLength < remaining && name[nameLength] != '\0') ++nameLength;
+				if (nameLength == 0 || nameLength == remaining) continue;
+
+				if (out->size() >= MAX_ELF_FUNCTION_SYMBOLS) {
+					out->clear();
+					return fail("ELF contains too many function symbols.");
+				}
+				out->push_back({ static_cast<u32>(symbol.st_value), static_cast<u32>(symbol.st_size), name });
+			}
+		}
+		if (out->empty()) return fail("ELF has no usable function symbols in allocated executable sections.");
+		std::sort(out->begin(), out->end(), [](const ElfFunctionSymbolView &a, const ElfFunctionSymbolView &b) {
+			if (a.address != b.address) return a.address < b.address;
+			if (a.size != b.size) return a.size < b.size;
+			return std::strcmp(a.name, b.name) < 0;
+		});
+		if (error) error->clear();
+		return true;
 	}
 
 	// Extracts validated PT_LOAD metadata without allocating PSP memory or applying relocations.
