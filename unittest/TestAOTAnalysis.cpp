@@ -26,6 +26,7 @@
 #include "Core/MemMap.h"
 
 #include "Core/MIPS/AOT/AOTAnalysis.h"
+#include "Core/MIPS/AOT/AOTTranslator.h"
 #include "Core/MIPS/AOT/AOTNativeModule.h"
 #include "unittest/UnitTest.h"
 
@@ -100,6 +101,28 @@ bool TestAOTInventorySource() {
 		Memory::WriteUnchecked_U32(block.instructions[i], address);
 		block.downcountAmount += MIPSGetInstructionCycleEstimate(Memory::ReadUnchecked_Instruction(address));
 	}
+	// Exercise the file/image-facing translator API using only caller-owned executable
+	// words. This path must not read the live PSP memory map.
+	FunctionInventory imageInventory;
+	FunctionRecord imageFunction;
+	imageFunction.guestAddress = block.guestAddress;
+	imageFunction.size = block.guestSize;
+	imageInventory.functions.push_back(imageFunction);
+	CodeImageSegment imageSegment;
+	imageSegment.guestAddress = block.guestAddress;
+	imageSegment.instructions = block.instructions;
+	std::vector<NativeBlockRecord> imageBlocks;
+	std::string imageError;
+	const bool imageReady = TranslateCodeImage(imageInventory, { imageSegment }, &imageBlocks, &imageError);
+	EXPECT_TRUE(imageReady);
+	EXPECT_TRUE(imageBlocks.size() == 1);
+	if (imageReady && imageBlocks.size() == 1) {
+		EXPECT_TRUE(imageBlocks[0].guestAddress == block.guestAddress);
+		EXPECT_TRUE(imageBlocks[0].guestSize == block.guestSize);
+		EXPECT_TRUE(imageBlocks[0].instructions == block.instructions);
+		EXPECT_TRUE(imageBlocks[0].downcountAmount == block.downcountAmount);
+	}
+
 	const u32 memoryFunctionAddresses[] = {
 		0x08805000u, 0x08805010u, 0x08805020u, 0x08805030u,
 		0x08805040u, 0x08805050u, 0x08805060u, 0x08805070u,
