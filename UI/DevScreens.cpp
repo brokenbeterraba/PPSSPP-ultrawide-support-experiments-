@@ -225,6 +225,7 @@ static bool ExportEditableAOTProject(const Path &gamePath, std::vector<ShareZipE
 		record.size = function.size;
 		record.ppssppHash = function.hash;
 		record.hasHash = function.hasHash;
+		record.hasSymbol = function.foundInSymbolMap;
 		record.usesVFPU = function.usesVFPU;
 		record.isStraightLeaf = function.isStraightLeaf;
 		record.name = function.name[0] ? function.name : "sub_" + StringFromFormat("%08x", function.start);
