@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <algorithm>
 #include <cstring>
+#include <sstream>
 #include <string>
 #include <vector>
 #if PPSSPP_PLATFORM(LINUX) || PPSSPP_PLATFORM(ANDROID) || PPSSPP_PLATFORM(MAC)
@@ -766,7 +767,9 @@ bool TestAOTGeneratedNativeModuleExecution() {
 					EXPECT_TRUE(std::memcmp(beforeFpr, mips.fi, sizeof(beforeFpr)) == 0);
 				}
 
-				// A real function is split into ALU, memory, and ALU entries around its LW.
+				// A real function has a native integer prefix and JIT fallback after its LW.
+				const u32 dataAddress = 0x08806000u;
+				Memory::WriteUnchecked_U32(0x2D3CA1B2u, dataAddress);
 				mips.r[10] = dataAddress;
 				mips.r[5] = 0;
 				mips.r[6] = 0;
