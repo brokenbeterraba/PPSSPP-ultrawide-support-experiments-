@@ -162,9 +162,10 @@ A native module is executable code inside the PPSSPP process. Only modules built
 | File or component | Responsibility | State |
 |---|---|---|
 | `AOTModule.*` | Host architecture, ABI and translator identity | Existing |
-| `AOTAnalysis.*` | Static executable inventory, boundaries and source fingerprints | Existing, currently mixed with prototype translation |
+| `AOTAnalysis.*` | Static executable inventory, source-range fingerprints and semantic project metadata | Existing |
+| `AOTTranslator.cpp` | Conservative Allegrex integer-subset translation into native-block records | Existing prototype; offline/developer use only |
+| `AOTNativeSource.cpp` | Emit editable C++ source for a host-native shared module | Existing prototype; build-time only |
 | `AOTNativeModule.*` | Validate and load the host-native module descriptor | Existing |
-| `AOTTranslator.*` | Offline Allegrex decode and native lowering | Planned |
 | `AOTRegion.*` | Build validated multi-block native regions and internal branches | Planned |
 | `AOTArtifact.*` | Package manifest, host variants, checksums and versioning | Planned |
 | `AOTVerifier.*` | Verify game identity and source code once at load | Planned; current checks are distributed |
