@@ -620,7 +620,7 @@ static bool IsSupportedBranchInstruction(u32 op) {
 	case 7:  // BGTZ.
 		return rt == 0;
 	case 17:  // BC1F/BC1T (branch-likely forms deliberately fall back).
-		return rs == 8 && (rt == 0 || rt == 1);
+		return rs == 8 && (rt == 0 || rt == 1) && rd == 0 && sa == 0;
 	case 0:
 		if (funct == 8) return rt == 0 && rd == 0 && sa == 0;  // JR.
 		if (funct == 9) return rt == 0 && sa == 0;              // JALR.
@@ -688,7 +688,7 @@ static bool EmitBranchAndDelaySlot(u32 branchOp, u32 delayOp, size_t index, std:
 			[&]() { std::ostringstream v; v << std::hex << std::uppercase << imm; return v.str(); }() + "u)) * 4)";
 		break;
 	case 17:
-		if (rs != 8 || (rt != 0 && rt != 1)) return false;
+		if (rs != 8 || (rt != 0 && rt != 1) || rd != 0 || ((branchOp >> 6) & 31) != 0) return false;
 		condition = rt == 0 ? "!mips->fpcond" : "mips->fpcond";
 		target = "branchPC" + std::to_string(index) + " + 4u + static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(0x" +
 			[&]() { std::ostringstream v; v << std::hex << std::uppercase << imm; return v.str(); }() + "u)) * 4)";
@@ -855,8 +855,7 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 				const u32 immediate = op & 0xFFFFu;
 				u32 target = 0;
 				bool hasDirectTarget = false;
-				if (primary == 1 || (primary >= 4 && primary <= 7) ||
-					(primary == 17 && ((op >> 21) & 31) == 8 && ((op >> 16) & 31) <= 1)) {
+				if (primary == 1 || (primary >= 4 && primary <= 7) || primary == 17) {
 					target = scan + 4u + static_cast<u32>(static_cast<std::int32_t>(static_cast<std::int16_t>(immediate)) * 4);
 					hasDirectTarget = true;
 				} else if (primary == 2 || primary == 3) {
