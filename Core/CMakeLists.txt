@@ -815,7 +815,7 @@ setup_target_project(Core Core)
 
 # Developer-only offline compiler. EXCLUDE_FROM_ALL keeps the translator, static analyzer,
 # ELF/PRX reader, and native source generator out of normal PPSSPP builds and binaries.
-# A future host-side CLI and offline tests can link this library explicitly.
+# The standalone host CLI and offline tests link this library only when explicitly requested.
 add_library(PPSSPPAOTOffline STATIC EXCLUDE_FROM_ALL
 	MIPS/AOT/AOTAnalysis.cpp
 	MIPS/AOT/AOTAnalysis.h
