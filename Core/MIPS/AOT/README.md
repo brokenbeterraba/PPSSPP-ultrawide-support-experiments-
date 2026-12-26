@@ -4,11 +4,11 @@ This file documents the responsibilities under `Core/MIPS/AOT/`. Components are 
 
 | Component | Responsibility | Current state |
 |---|---|---|
-| `AOTBuildPipeline.h/.cpp` | Connect ELF extraction, symbol inventory, translation, module hash and generated native source | Implemented initial ET_EXEC pipeline |
+| `AOTBuildPipeline.h/.cpp` | Connect raw ELF/PRX or PBP EBOOT input, symbol inventory, translation, hash and generated native source | Implemented initial ET_EXEC pipeline |
 | `AOTModule.h/.cpp` | ABI version, host architecture, module identity and compatibility checks | Implemented prototype |
 | `AOTAnalysis.h/.cpp` | Static function inventory, executable range validation, source fingerprints and semantic project metadata | Implemented prototype |
 | `AOTTranslator.h/.cpp` | Caller-owned executable image translation and offline source-range hashing | Implemented prototype; no live memory dependency |
-| `AOTELFReader.h/.cpp` | Extract decrypted ELF32 MIPS ET_EXEC executable PT_LOAD segments and symbol-backed functions without loading PSP RAM | Initial implementation; ET_EXEC with usable STT_FUNC symbols only |
+| `AOTELFReader.h/.cpp` | Read raw ELF/PRX or PBP EBOOT, attempt PPSSPP PRX decryption, then extract ET_EXEC segments and function symbols | Initial implementation; fixed-address ET_EXEC with usable STT_FUNC symbols only |
 | `AOTTranslatorInternal.h` | Shared code-generation helpers used by offline translation and source emission | Implemented internal interface |
 | `AOTPPSSPPAdapter.cpp` | Compatibility adapter for copying code from PPSSPP's live PSP memory | Implemented; standalone builder must not depend on it |
 | `AOTNativeSource.cpp` | Generate editable C++ source that can be compiled into a native shared module | Implemented prototype; build-time only |
@@ -42,7 +42,7 @@ The core translation and image-hash APIs no longer require a running game or liv
 
 The initial `BuildELFNativeModuleSource()` entry point connects the file-backed ELF and translation steps and produces editable C++ module source plus the exact entry-range hash expected by the runtime descriptor. It does not invoke a native compiler or package a signed binary.
 
-Still missing: ISO/CSO/PBP container extraction, encrypted EBOOT/PRX decryption, relocatable PRX load-base handling and relocations, stripped-binary function discovery, a standalone host-side build/link/package tool, and broad Allegrex/FPU/VFPU coverage. Guest memory operations remain rejected. Do not describe this prototype as full-game recompilation.
+Still missing: ISO/CSO extraction, encrypted EBOOT/PRX cases requiring additional per-game or console keys, relocatable PRX load-base handling and relocations, stripped-binary function discovery, a standalone host-side native-link/package tool, and broad Allegrex/FPU/VFPU coverage. Guest memory operations remain rejected. Do not describe this prototype as full-game recompilation.
 
 ## Translation policy
 
