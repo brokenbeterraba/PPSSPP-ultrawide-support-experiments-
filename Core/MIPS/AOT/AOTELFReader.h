@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -19,7 +20,7 @@ struct ELFImageInfo {
 
 // Extracts executable PT_LOAD segments from an already decrypted PSP ELF32 file.
 // This is file-backed only: it does not initialize or write PPSSPP's emulated memory.
-bool ExtractELFCodeImage(const void *data, size_t size, std::vector<CodeImageSegment> *image,
+bool ExtractELFCodeImage(const void *data, std::size_t size, std::vector<CodeImageSegment> *image,
 	ELFImageInfo *info, std::string *error = nullptr);
 
 }  // namespace MIPSComp::AOT
