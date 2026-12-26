@@ -127,6 +127,9 @@ bool TestAOTInventorySource() {
 		0x24050002u,  // Fallthrough: ADDIU r5, r0, 2.
 		0x24060003u,  // Branch target: ADDIU r6, r0, 3.
 	};
+	// Ensure the translator no longer silently stops at the old 64-instruction limit.
+	const u32 longFunctionAddress = 0x08807000u;
+	const std::vector<u32> longFunctionInstructions(96, 0x24A50001u);  // ADDIU r5, r5, 1.
 	FunctionInventory translationInventory;
 	FunctionRecord translationFunction;
 	translationFunction.guestAddress = block.guestAddress;
@@ -144,6 +147,9 @@ bool TestAOTInventorySource() {
 	}
 	for (size_t i = 0; i < ARRAY_SIZE(branchInstructions); ++i) {
 		Memory::WriteUnchecked_U32(branchInstructions[i], branchFunctionAddress + static_cast<u32>(i * 4));
+	}
+	for (size_t i = 0; i < longFunctionInstructions.size(); ++i) {
+		Memory::WriteUnchecked_U32(longFunctionInstructions[i], longFunctionAddress + static_cast<u32>(i * 4));
 	}
 	const u32 invalidExtAddress = 0x08805200u;
 	const u32 invalidInsAddress = 0x08805210u;
@@ -165,12 +171,16 @@ bool TestAOTInventorySource() {
 	invalidInsFunction.guestAddress = invalidInsAddress;
 	invalidInsFunction.size = 4;
 	translationInventory.functions.push_back(invalidInsFunction);
+	FunctionRecord longFunction;
+	longFunction.guestAddress = longFunctionAddress;
+	longFunction.size = static_cast<u32>(longFunctionInstructions.size() * sizeof(u32));
+	translationInventory.functions.push_back(longFunction);
 	std::vector<NativeBlockRecord> translatedBlocks;
 	std::string translationError;
 	const bool translationReady = TranslateStraightLinePrefixes(translationInventory, &translatedBlocks, &translationError);
 	EXPECT_TRUE(translationReady);
-	EXPECT_TRUE(translatedBlocks.size() == 1 + ARRAY_SIZE(memoryInstructions) + 6);
-	if (!translationReady || translatedBlocks.size() != 1 + ARRAY_SIZE(memoryInstructions) + 6) {
+	EXPECT_TRUE(translatedBlocks.size() == 1 + ARRAY_SIZE(memoryInstructions) + 7);
+	if (!translationReady || translatedBlocks.size() != 1 + ARRAY_SIZE(memoryInstructions) + 7) {
 		Memory::Shutdown();
 		return false;
 	}
@@ -202,6 +212,14 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(translatedBlocks[19].instructions == std::vector<u32>({ branchInstructions[3], branchInstructions[4] }));
 	EXPECT_TRUE(std::none_of(translatedBlocks.begin(), translatedBlocks.end(), [&](const NativeBlockRecord &entry) { return entry.guestAddress == invalidExtAddress; }));
 	EXPECT_TRUE(std::none_of(translatedBlocks.begin(), translatedBlocks.end(), [&](const NativeBlockRecord &entry) { return entry.guestAddress == invalidInsAddress; }));
+	const auto longFunctionBlock = std::find_if(translatedBlocks.begin(), translatedBlocks.end(), [&](const NativeBlockRecord &entry) {
+		return entry.guestAddress == longFunctionAddress;
+	});
+	EXPECT_TRUE(longFunctionBlock != translatedBlocks.end());
+	if (longFunctionBlock != translatedBlocks.end()) {
+		EXPECT_TRUE(longFunctionBlock->instructions.size() == longFunctionInstructions.size());
+		EXPECT_TRUE(longFunctionBlock->guestSize == longFunctionInstructions.size() * sizeof(u32));
+	}
 	nativeBlocks = translatedBlocks;
 	std::string executableHash;
 	std::string hashError;
