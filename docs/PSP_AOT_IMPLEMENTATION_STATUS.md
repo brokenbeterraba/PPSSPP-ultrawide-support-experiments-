@@ -132,3 +132,12 @@ The runtime branch remains a reference for its IR source-emission approach, but 
 
 
 - Translator identity bumped to `allegrex-straightline-v14` alongside the expanded per-function translation window. This prevents older generated modules from being treated as artifacts from the new translator generation.
+
+
+## Progressive JIT block inventory (2026-12-26)
+
+- The per-game progressive capture setting now records the guest address and byte length of each newly compiled native-JIT block through the JIT block-cache debug interface.
+- Recording is bounded to 65,536 unique block starts per game and validates alignment, nonzero range size, overflow, and maximum block size. No host code pointers or native instruction bytes are saved.
+- The inventory is stored as a small versioned text file under the per-game cache path `CACHE/AOT/<GameID>/captured-blocks.txt`. It is loaded when progressive capture is enabled and saved when the main PSP CPU shuts down. File writes do not occur on the JIT compilation hot path.
+- The editable-project exporter uses the captured block ranges to select only analyzed functions that overlap code actually compiled during play. With progressive capture off, the exporter retains its previous all-analyzed-functions behavior.
+- This closes the guest-code discovery/selection loop, but it does not make module compilation automatic: exporting the editable project and compiling the generated shared library remain explicit developer actions. The translator still emits only its supported subset and leaves unsupported functions/blocks to the ordinary JIT.
