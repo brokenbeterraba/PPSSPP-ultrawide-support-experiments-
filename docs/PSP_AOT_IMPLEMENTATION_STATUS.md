@@ -87,7 +87,7 @@ The existing precompiled-module loader and limited translator are foundations on
 - Added CPU-thread automatic discovery of a trusted native module at `APP_CACHE/AOT/<GameID>/ppsspp_aot_module.<so|dll|dylib>` when `EnableAOTRecompiler` is enabled.
 - The module is looked up once per MIPS CPU initialization; a missing or rejected module leaves the ordinary PPSSPP JIT path active.
 - Updated the developer import action to install to the same stable per-game path, replacing an existing module safely and preserving Android's read-only requirement for dynamically loaded code.
-- Corrected the import-side translator identity from v9 to v13 so it matches the current project exporter.
+- Corrected the import-side translator identity from v9 to v13 so it matched the project exporter at that point. The translator identity has since been bumped to v14 for the expanded bounded translation window.
 - This connects installation to future automatic loading; it does not generate the shared library on the Android device or make the current instruction translator complete.
 - No build or runtime test was run for these changes.
 
@@ -129,3 +129,6 @@ The runtime branch remains a reference for its IR source-emission approach, but 
 - Added a regression case containing 96 consecutive supported instructions; it asserts that the complete block is translated, proving that the previous 64-instruction cutoff is gone.
 - This increases coverage but does not make the translator complete. Automatic native module generation from the progressive IR cache, FPU/VFPU translation, and whole-game equivalence are still outstanding.
 - The AOT integration workflow is configured to run on pushes touching AOT source or its tests. The build/test result must be checked before treating this change as validated.
+
+
+- Translator identity bumped to `allegrex-straightline-v14` alongside the expanded per-function translation window. This prevents older generated modules from being treated as artifacts from the new translator generation.
