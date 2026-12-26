@@ -5,7 +5,8 @@ This file documents the responsibilities under `Core/MIPS/AOT/`. Components are 
 | Component | Responsibility | Current state |
 |---|---|---|
 | `AOTBuildPipeline.h/.cpp` | Connect raw ELF/PRX or PBP EBOOT input, symbol inventory, translation, hash and generated native source | Implemented initial ET_EXEC pipeline |
-| `AOTModule.h/.cpp` | ABI version, host architecture, module identity and compatibility checks | Implemented prototype |
+| `AOTModule.h/.cpp` | ABI version, host architecture, module identity and compatibility checks | Runtime; implemented prototype |
+| `AOTRuntimeHash.h/.cpp` | Verify the exact guest code ranges used by an already-built native module | Runtime; lightweight one-time verification |
 | `AOTAnalysis.h/.cpp` | Static function inventory, executable range validation, source fingerprints and semantic project metadata | Implemented prototype |
 | `AOTTranslator.h/.cpp` | Caller-owned executable image translation and offline source-range hashing | Implemented prototype; no live memory dependency |
 | `AOTELFReader.h/.cpp` | Read raw ELF/PRX or PBP EBOOT, attempt PPSSPP PRX decryption, then extract ET_EXEC segments and function symbols | Initial implementation; fixed-address ET_EXEC with usable STT_FUNC symbols only |
@@ -17,16 +18,16 @@ This file documents the responsibilities under `Core/MIPS/AOT/`. Components are 
 | `AOTArtifact.h/.cpp` | Package manifest, bounds-safe parser, host module selection and integrity metadata | Planned |
 | `AOTVerifier.h/.cpp` | One-time source/game identity and artifact verification | Planned; current checks are distributed |
 | `AOTRuntime.h/.cpp` | Runtime entry registry, dispatch, fallback and safe module lifetime | Planned; current code is split between MIPSState and JitAt |
-| `tools/aot-builder/` | Standalone host-side executable reader, translator driver, native linker and package builder | Planned |
+| `tools/aot-builder/main.cpp` | Host CLI that reads raw ELF/PRX/PBP and writes generated native C++ source | Initial source-generation CLI; no native linking/package yet |
 | `unittest/TestAOTAnalysis.cpp` | Static analysis, instruction decode, hashes and generated-module tests | Existing |
 
 ## Build separation
 
 The emulator's `Core` static library contains only the runtime pieces: module identity, the source-range verifier, and the dynamic native-module loader. Allegrex analysis, code translation, ELF/PBP/PRX input, and generated C++ source are compiled only by the separate `PPSSPPAOTOffline` target, marked `EXCLUDE_FROM_ALL`.
 
-A normal PPSSPP application build does not build or link this offline compiler target. The unit-test target links it explicitly so its AOT tests can be built when requested. A future standalone host CLI can also link it explicitly.
+A normal PPSSPP application build does not build or link this offline compiler target. The `PPSSPPAOTBuilder` executable is a second explicit `EXCLUDE_FROM_ALL` target that links the offline library; the AOT unit-test target also links it explicitly.
 
-To build the offline library intentionally, a developer can request the `PPSSPPAOTOffline` CMake target. This target produces a static library only; it is not yet the final command-line executable that emits and links Android/Windows native modules.
+To build the host CLI intentionally, a developer can request the `PPSSPPAOTBuilder` CMake target. It emits a generated `.cpp` file for the selected ABI. It does not yet invoke the NDK/desktop linker, produce a `.so`/`.dll`, or package/sign the result.
 
 ## Runtime vs offline ownership
 
@@ -39,7 +40,8 @@ The runtime must never call the translator or native compiler.
 ## Current prototype boundaries
 
 The source split is now:
-- `AOTAnalysis.cpp`: function inventory, source-range hashes from live memory, and semantic project JSON.
+- `AOTAnalysis.cpp`: offline function inventory, legacy live-memory analysis adapter, and semantic project JSON.
+- `AOTRuntimeHash.cpp`: the only source-range hash implementation linked into the emulator runtime.
 - `AOTTranslator.cpp`: caller-owned image translation and offline source-range fingerprinting.
 - `AOTTranslatorInternal.h`: shared offline instruction/source-emission helpers.
 - `AOTPPSSPPAdapter.cpp`: the only compatibility bridge that copies code from the live PPSSPP memory map.
@@ -48,7 +50,7 @@ The source split is now:
 
 The core translation and image-hash APIs no longer require a running game or live PSP memory. An initial raw ELF32 MIPS reader now extracts file-backed executable PT_LOAD segments from an already decrypted, fixed-address ET_EXEC image; it validates segment bounds, alignment, overlap, and the original file entry point without writing emulator RAM. It can also create a conservative function inventory from bounded STT_FUNC symbol records whose section and full code range are validated against that image.
 
-The initial `BuildELFNativeModuleSource()` entry point connects the file-backed ELF and translation steps and produces editable C++ module source plus the exact entry-range hash expected by the runtime descriptor. It does not invoke a native compiler or package a signed binary.
+The `PPSSPPAOTBuilder` CLI calls `BuildPSPExecutableNativeModuleSource()` and writes editable C++ module source plus the exact entry-range hash expected by the runtime descriptor. It accepts a raw ELF/PRX or PBP EBOOT, a game ID, target architecture, matching PPSSPP Git version and output path. It does not invoke a native compiler or package a signed binary.
 
 Still missing: ISO/CSO extraction, encrypted EBOOT/PRX cases requiring additional per-game or console keys, relocatable PRX load-base handling and relocations, stripped-binary function discovery, a standalone host-side native-link/package tool, and broad Allegrex/FPU/VFPU coverage. Guest memory operations remain rejected. Do not describe this prototype as full-game recompilation.
 
