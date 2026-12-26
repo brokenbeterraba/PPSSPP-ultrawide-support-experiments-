@@ -149,25 +149,17 @@ std::string GenerateEditableInventorySource(const FunctionInventory &inventory, 
 
 // Emits one instruction from the deliberately conservative, straight-line integer subset.
 static bool IsSimpleMemoryInstruction(u32 op) {
-	switch (op >> 26) {
-	case 32:  // LB.
-	case 33:  // LH.
-	case 34:  // LWL.
-	case 35:  // LW.
-	case 36:  // LBU.
-	case 37:  // LHU.
-	case 38:  // LWR.
-	case 40:  // SB.
-	case 41:  // SH.
-	case 42:  // SWL.
-	case 43:  // SW.
-	case 46:  // SWR.
-	case 49:  // LWC1 (raw FPR bit transfer).
-	case 57:  // SWC1 (raw FPR bit transfer).
-		return true;
-	default:
-		return false;
-	}
+	// Memory operations are deliberately excluded from the native AOT subset for now.
+	// The current runtime callbacks use unchecked AddressSpace accesses and do not
+	// participate in the CPU's deferred code-cache invalidation protocol. In particular,
+	// a translated store could modify executable PSP memory while its own AOT module is
+	// running; unloading that module from the callback would be unsafe.
+	//
+	// Keep every load/store (including merge and COP1 transfers) on the ordinary PPSSPP
+	// JIT/interpreter path until memory-region semantics, exceptions, watchpoints, and
+	// deferred self-modifying-code invalidation are implemented and differentially tested.
+	(void)op;
+	return false;
 }
 
 static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &out) {
