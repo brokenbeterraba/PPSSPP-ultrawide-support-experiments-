@@ -670,8 +670,8 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				Memory::WriteUnchecked_U32(0, dataAddress + 12);
 				Memory::WriteUnchecked_U32(0xAABBCCDDu, dataAddress + 16);
 				Memory::WriteUnchecked_U32(0x11223344u, dataAddress + 20);
-		Memory::WriteUnchecked_U32(0x89ABCDEFu, dataAddress + 24);
-		Memory::WriteUnchecked_U32(0, dataAddress + 28);
+				Memory::WriteUnchecked_U32(0x89ABCDEFu, dataAddress + 24);
+				Memory::WriteUnchecked_U32(0, dataAddress + 28);
 				mips.r[10] = dataAddress;
 				mips.r[12] = 0xA1B2C3D4u;
 				mips.r[17] = 0xDEADBEEFu;
@@ -704,6 +704,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 					EXPECT_TRUE(mips.pc == memoryFunctionAddresses[i] + 4);
 					for (int reg = 0; reg < 32; ++reg) {
 						EXPECT_TRUE(mips.r[reg] == interpretedMemory.r[reg]);
+						EXPECT_TRUE(mips.fi[reg] == interpretedMemory.fi[reg]);
 					}
 					EXPECT_TRUE(mips.downcount == interpretedMemory.downcount);
 				}
