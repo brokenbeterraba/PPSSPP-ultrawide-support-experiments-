@@ -10,6 +10,7 @@ list(APPEND CoreExtra
 	MIPS/AOT/AOTTranslator.cpp
 	MIPS/AOT/AOTPPSSPPAdapter.cpp
 	MIPS/AOT/AOTTranslator.h
+	MIPS/AOT/AOTTranslatorInternal.h
 	MIPS/AOT/AOTNativeSource.cpp
 	MIPS/AOT/AOTNativeModule.cpp
 	MIPS/AOT/AOTNativeModule.h
