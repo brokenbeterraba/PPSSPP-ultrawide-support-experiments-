@@ -1,21 +1,13 @@
 set(CoreExtra)
 
-# PSP static recompilation infrastructure. Keep it in Core so generated modules
-# are managed by the same emulator runtime rather than a separate application.
+# Keep only module identity/loading and source-hash verification in the emulator runtime.
+# Allegrex analysis, translation, ELF/PBP extraction, and C++ source generation are built
+# only by the explicit PPSSPPAOTOffline developer target below.
 list(APPEND CoreExtra
 	MIPS/AOT/AOTModule.cpp
 	MIPS/AOT/AOTModule.h
-	MIPS/AOT/AOTAnalysis.cpp
-	MIPS/AOT/AOTBuildPipeline.cpp
-	MIPS/AOT/AOTBuildPipeline.h
-	MIPS/AOT/AOTELFReader.cpp
-	MIPS/AOT/AOTELFReader.h
-	MIPS/AOT/AOTAnalysis.h
-	MIPS/AOT/AOTTranslator.cpp
-	MIPS/AOT/AOTPPSSPPAdapter.cpp
-	MIPS/AOT/AOTTranslator.h
-	MIPS/AOT/AOTTranslatorInternal.h
-	MIPS/AOT/AOTNativeSource.cpp
+	MIPS/AOT/AOTRuntimeHash.cpp
+	MIPS/AOT/AOTRuntimeHash.h
 	MIPS/AOT/AOTNativeModule.cpp
 	MIPS/AOT/AOTNativeModule.h
 )
@@ -820,6 +812,26 @@ if(USE_MINIUPNPC)
 endif()
 
 setup_target_project(Core Core)
+
+# Developer-only offline compiler. EXCLUDE_FROM_ALL keeps the translator, static analyzer,
+# ELF/PRX reader, and native source generator out of normal PPSSPP builds and binaries.
+# A future host-side CLI and offline tests can link this library explicitly.
+add_library(PPSSPPAOTOffline STATIC EXCLUDE_FROM_ALL
+	MIPS/AOT/AOTAnalysis.cpp
+	MIPS/AOT/AOTAnalysis.h
+	MIPS/AOT/AOTBuildPipeline.cpp
+	MIPS/AOT/AOTBuildPipeline.h
+	MIPS/AOT/AOTELFReader.cpp
+	MIPS/AOT/AOTELFReader.h
+	MIPS/AOT/AOTTranslator.cpp
+	MIPS/AOT/AOTPPSSPPAdapter.cpp
+	MIPS/AOT/AOTTranslator.h
+	MIPS/AOT/AOTTranslatorInternal.h
+	MIPS/AOT/AOTNativeSource.cpp
+)
+target_link_libraries(PPSSPPAOTOffline PUBLIC Core)
+target_include_directories(PPSSPPAOTOffline PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/Core ${CMAKE_SOURCE_DIR}/Common ${CMAKE_BINARY_DIR})
+target_compile_features(PPSSPPAOTOffline PUBLIC cxx_std_17)
 
 # Generate git-version at build time.
 add_custom_target(GitVersion DEPENDS something_that_never_exists)
