@@ -154,3 +154,11 @@ The runtime branch remains a reference for its IR source-emission approach, but 
 
 
 - Progressive export now feeds the captured guest block ranges themselves into the translator, rather than merely using them to select an entire analyzed function and then translating from that function's entry. The analyzed function map remains in the editable inventory report, while the native entry table is generated from the recorded JIT block ranges. This avoids compiling unvisited prefixes only because they share a containing function.
+
+
+## Conservative COP1 control-flow support (2026-12-26)
+
+- Added native BC1F and BC1T branch blocks with validated direct targets and safe integer delay slots. Branch-likely BC1FL/BC1TL and malformed/reserved-field encodings deliberately fall back to the normal PPSSPP JIT.
+- Added synthetic execution equivalence coverage for BC1F with both condition outcomes, including delay-slot execution and branch continuation PC.
+- Updated translator identity to `allegrex-straightline-v16`. Earlier v15 native modules are rejected and must be regenerated.
+- This does not add floating-point arithmetic or VFPU translation; those remain on the existing PPSSPP execution path.
