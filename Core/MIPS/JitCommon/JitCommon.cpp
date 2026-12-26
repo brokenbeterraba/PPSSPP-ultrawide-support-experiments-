@@ -66,39 +66,41 @@ namespace MIPSComp {
 			return;
 		}
 
-		// Import requests are handled here on the emulation CPU thread, never on the UI thread.
-		mips->ProcessPendingAOTModuleLoad();
+		// Keep AOT completely out of the default dispatcher path. When enabled, the
+		// one-time module lookup and native entry dispatch happen on the emulation CPU thread.
+		if (g_Config.bEnableAOTRecompiler) {
+			mips->ProcessPendingAOTModuleLoad();
 
-		// AOT entries are basic-block boundaries. They return to this dispatcher after one block,
-		// keeping CoreTiming, interrupts, breakpoints, and block-shadow checks in PPSSPP's control.
-		// Delay slots are never entered through this hook.
-		// Native memory blocks do not reproduce debugger memory-watchpoint callbacks.
-		// Preserve debugger semantics by routing all AOT through the regular JIT while checks exist.
-		if (!mips->inDelaySlot && !Replacement_IsHooked(mips->pc) && !g_breakpoints.HasMemChecks()) {
-			if (const AOT::NativeFunctionEntryV1 *native = mips->FindAOTFunction(mips->pc)) {
-				const u32 originalPC = mips->pc;
-				const int originalDowncount = mips->downcount;
-				const AOT::NativeEntryResult result = native->entry(mips, AOT::GetNativeRuntimeAPIv1());
-				mips->r[0] = 0;
+			// AOT entries are basic-block boundaries. They return to this dispatcher after one block,
+			// keeping CoreTiming, interrupts, breakpoints, and block-shadow checks in PPSSPP's control.
+			// Delay slots are never entered through this hook. Native memory blocks do not reproduce
+			// debugger watchpoints, so AOT stays on the ordinary JIT path while memory checks exist.
+			if (!mips->inDelaySlot && !Replacement_IsHooked(mips->pc) && !g_breakpoints.HasMemChecks()) {
+				if (const AOT::NativeFunctionEntryV1 *native = mips->FindAOTFunction(mips->pc)) {
+					const u32 originalPC = mips->pc;
+					const int originalDowncount = mips->downcount;
+					const AOT::NativeEntryResult result = native->entry(mips, AOT::GetNativeRuntimeAPIv1());
+					mips->r[0] = 0;
 
-				if (result == AOT::NativeEntryResult::CompletedBlock) {
-					if (!mips->space->IsValid4AlignedAddress(mips->pc)) {
-						Core_ExecException(mips->pc, mips->pc, ExecExceptionType::JUMP);
-						return;
+					if (result == AOT::NativeEntryResult::CompletedBlock) {
+						if (!mips->space->IsValid4AlignedAddress(mips->pc)) {
+							Core_ExecException(mips->pc, mips->pc, ExecExceptionType::JUMP);
+							return;
+						}
+						// A valid entry must account for at least one PSP instruction's cycles.
+						// Otherwise an empty/broken module could trap the dispatcher in an endless loop.
+						if (mips->downcount < originalDowncount) {
+							return;
+						}
+					} else if (result == AOT::NativeEntryResult::Exception) {
+						// The module must have routed the exception through the PPSSPP runtime.
+						// If it did not change control flow, let the ordinary JIT handle this PC.
+						if (mips->pc != originalPC || coreState != CORE_RUNNING_CPU) {
+							return;
+						}
 					}
-					// A valid entry must account for at least one PSP instruction's cycles.
-					// Otherwise an empty/broken module could trap the dispatcher in an endless loop.
-					if (mips->downcount < originalDowncount) {
-						return;
-					}
-				} else if (result == AOT::NativeEntryResult::Exception) {
-					// The module must have routed the exception through the PPSSPP runtime.
-					// If it did not change control flow, let the ordinary JIT handle this PC.
-					if (mips->pc != originalPC || coreState != CORE_RUNNING_CPU) {
-						return;
-					}
+					// Fallback deliberately leaves MIPSState unchanged and compiles the current PC below.
 				}
-				// Fallback deliberately leaves MIPSState unchanged and compiles the current PC below.
 			}
 		}
 
