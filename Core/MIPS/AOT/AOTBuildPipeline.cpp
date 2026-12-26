@@ -30,6 +30,9 @@ bool BuildELFNativeModuleSource(const void *elfData, std::size_t elfSize,
 		targetIdentity.translatorVersion.empty() || targetIdentity.projectRevision.empty()) {
 		return SetBuildPipelineError(error, "Offline build identity is incomplete or uses an unsupported AOT ABI.");
 	}
+	if (targetIdentity.translatorVersion != CURRENT_TRANSLATOR_VERSION) {
+		return SetBuildPipelineError(error, "Offline build translator version does not match this source tree.");
+	}
 	for (unsigned char ch : targetIdentity.gameID) {
 		if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
 			(ch >= '0' && ch <= '9') || ch == '_' || ch == '-')) {
