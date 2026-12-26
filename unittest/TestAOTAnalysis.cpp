@@ -935,7 +935,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 					EXPECT_TRUE(mips.nextPC == interpretedFPBranch.nextPC);
 					EXPECT_TRUE(mips.downcount == interpretedFPBranch.downcount);
 					EXPECT_TRUE(mips.r[3] == 9u);
-					EXPECT_TRUE(mips.r[4] == (conditionTrue ? 1u : 0u));
+					EXPECT_TRUE(mips.pc == (conditionTrue ? fpBranchFunctionAddress + 8 : fpBranchFunctionAddress + 12));
 				}
 				}
 
