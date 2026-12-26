@@ -573,6 +573,9 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				mips.r[23] = 0xFFFFFFFFu;
 				mips.r[26] = 0x80000000u;
 				mips.r[27] = 2u;
+				mips.fi[12] = 0x12345678u;
+				mips.fcr31 = 0;
+				mips.fpcond = 1;
 				mips.hi = 0x12345678u;
 				mips.lo = 0x89ABCDEFu;
 
@@ -639,6 +642,11 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.r[4] == 0u);
 				EXPECT_TRUE(mips.r[5] == 0xF8000000u);
 				EXPECT_TRUE(mips.r[6] == 0xFF000000u);
+				for (int i = 0; i < 32; ++i) {
+					EXPECT_TRUE(mips.fi[i] == interpreted.fi[i]);
+				}
+				EXPECT_TRUE(mips.fcr31 == interpreted.fcr31);
+				EXPECT_TRUE(mips.fpcond == interpreted.fpcond);
 				EXPECT_TRUE(mips.hi == interpreted.hi);
 				EXPECT_TRUE(mips.lo == interpreted.lo);
 				EXPECT_TRUE(mips.hi == 0x80000002u);
@@ -710,7 +718,11 @@ bool TestAOTGeneratedNativeModuleExecution() {
 
 					MIPSComp::JitAt(&mips);
 					const Memory::Opcode memoryOpcode = Memory::ReadUnchecked_Instruction(memoryFunctionAddresses[i]);
-					MIPSInt::Int_ITypeMem(&interpretedMemory, MIPSOpcode(memoryOpcode));
+					if (i >= 13) {
+						MIPSInt::Int_FPULS(&interpretedMemory, MIPSOpcode(memoryOpcode));
+					} else {
+						MIPSInt::Int_ITypeMem(&interpretedMemory, MIPSOpcode(memoryOpcode));
+					}
 					interpretedMemory.downcount -= MIPSGetInstructionCycleEstimate(memoryOpcode);
 
 					EXPECT_TRUE(mips.pc == interpretedMemory.pc);
