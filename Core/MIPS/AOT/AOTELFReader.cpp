@@ -63,6 +63,24 @@ bool ExtractELFCodeImage(const void *data, size_t size, std::vector<CodeImageSeg
 	std::sort(extracted.begin(), extracted.end(), [](const CodeImageSegment &a, const CodeImageSegment &b) {
 		return a.guestAddress < b.guestAddress;
 	});
+	uint64_t previousEnd = 0;
+	bool firstSegment = true;
+	bool entryPointFound = false;
+	for (const CodeImageSegment &segment : extracted) {
+		const uint64_t segmentEnd = static_cast<uint64_t>(segment.guestAddress) + segment.instructions.size() * 4u;
+		if (!firstSegment && segment.guestAddress < previousEnd) {
+			return SetELFImageError(error, "Executable ELF PT_LOAD segments overlap.");
+		}
+		firstSegment = false;
+		previousEnd = segmentEnd;
+		if (reader.GetEntryPoint() >= segment.guestAddress && reader.GetEntryPoint() < segmentEnd &&
+			((reader.GetEntryPoint() - segment.guestAddress) & 3) == 0) {
+			entryPointFound = true;
+		}
+	}
+	if (!entryPointFound) {
+		return SetELFImageError(error, "ELF entry point is not inside a file-backed executable segment.");
+	}
 	const bool relocatable = reader.GetType() != ET_EXEC;
 	if (info) {
 		info->entryPoint = reader.GetEntryPoint();
