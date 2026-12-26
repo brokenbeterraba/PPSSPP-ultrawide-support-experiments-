@@ -151,21 +151,25 @@ The current prototype returns after one native block and binary-searches the mod
 
 - `AOTModule.*`: existing module identity and ABI version.
 - `AOTAnalysis.*`: existing function inventory, source hashing and semantic project metadata.
-- `AOTTranslator.cpp`: existing conservative integer-subset translator. It produces native-block records from the currently available executable image; it is not a runtime gameplay translator.
+- `AOTTranslator.h/.cpp`: existing conservative integer-subset translator. `TranslateCodeImage()` consumes caller-owned executable segments without accessing PPSSPP's live PSP memory map. `ComputeExecutableHashForImage()` produces the same canonical SHA-256 format used by runtime verification.
+- `AOTTranslatorInternal.h`: shared offline emission helpers used by both the translator and native-source generator.
+- `AOTPPSSPPAdapter.cpp`: compatibility adapter for existing callers that still need to copy bytes from live PSP memory. The standalone builder must not depend on this adapter.
 - `AOTNativeSource.cpp`: existing generator for editable C++ shared-module source. The generated source is compiled by a host toolchain outside gameplay.
 - `AOTNativeModule.*`: existing native shared-module descriptor validation and loader.
 - `MIPSState::ProcessPendingAOTModuleLoad()`: existing one-time automatic/manual load path.
 - `MIPSComp::JitAt()`: existing native entry dispatch and normal JIT fallback.
 - `unittest/TestAOTAnalysis.cpp`: existing translator and module-source tests.
 
-The previous progressive capture implementation has been removed from this branch. The AOT runtime no longer needs to record JIT block ranges to build its inventory.
+The previous progressive capture implementation has been removed from this branch. The AOT runtime no longer needs to record JIT block ranges to build its inventory. The AOT dispatcher also bypasses its module-load/lookup path entirely when the per-game AOT setting is disabled.
+
+The translator now consumes an in-memory executable image supplied by its caller and has no dependency on PPSSPP's live PSP address space. The remaining missing piece is the standalone file reader and executable-segment analyzer that populate this image from ISO/CSO/ELF/PRX content without starting a game.
 
 ## 7. Work order
 
 1. Finish this architecture boundary and remove runtime capture/polling overhead. (Capture removal and mutex fast-exit are committed in this branch.)
-2. Split current analysis, translation and source emission into testable components without changing generated behavior.
+2. Separate the executable-file reader and static analyzer from PPSSPP's live memory adapter; feed their segments to `TranslateCodeImage()`.
 3. Define the package manifest and parser with strict size/count/bounds checks.
-4. Build a host-side tool that consumes executable files and creates one native module for the selected target.
+4. Build a host-side tool that consumes executable files, calls the image translator/fingerprint APIs, compiles one native module for the selected target, and packages it.
 5. Add region construction and direct internal branch emission.
 6. Reuse proven PPSSPP JIT memory access semantics in the offline emitter.
 7. Add execution-aware module lifetime/invalidation.
