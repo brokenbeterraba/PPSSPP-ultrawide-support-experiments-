@@ -186,3 +186,11 @@ The runtime branch remains a reference for its IR source-emission approach, but 
 - Added the missing BC1F instruction fixture to the generated-module execution test's independent memory reconstruction, and made the test compare delay-slot state explicitly.
 - Bumped the translator identity to `allegrex-straightline-v18` so older generated modules are rejected and rebuilt.
 - CI is still required to validate compilation and execution; this source change is not considered verified until the full workflow passes.
+
+## Safety gate implementation (2026-12-26)
+
+- Disabled native translation of all guest memory instructions in the Allegrex source translator. Loads, stores, merge operations, and COP1 memory transfers now remain on the ordinary PPSSPP JIT/interpreter path.
+- Reason: the current AOT runtime callbacks use unchecked AddressSpace accesses and do not yet participate in the deferred instruction-cache invalidation protocol. A store can modify executable guest memory while its own native module is executing; immediate module unload from that callback could unload code that is still on the host call stack.
+- This is a conservative correctness measure, not a completed memory implementation. Re-enable memory translation only after correct RAM/MMIO/exception/watchpoint semantics and deferred self-modifying-code invalidation are implemented and differentially tested.
+- Compared the source-emitter path from `feature/psp-aot-runtime` with the current Allegrex translator. The runtime branch emitter starts from PPSSPP IR but supports a restricted set of GPR operations and terminal exits; it rejects unsupported IR operations and non-GPR temporaries. The branch also has a distinct older AOTJit wrapper and module ABI. Do not merge/copy its runtime wholesale into the current ABI v2 path. Preserve it as a reference for a deliberate IR-based exporter design.
+- No build or runtime test was run. This change is source-reviewed only; compilation remains pending an authorized PC build.
