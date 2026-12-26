@@ -167,7 +167,8 @@ A native module is executable code inside the PPSSPP process. Only modules built
 
 | File or component | Responsibility | State |
 |---|---|---|
-| `AOTModule.*` | Host architecture, ABI and translator identity | Existing |
+| `AOTModule.*` | Host architecture, ABI and translator identity | Runtime |
+| `AOTRuntimeHash.*` | One-time live guest-code fingerprint validation for a loaded module | Runtime |
 | `AOTBuildPipeline.*` | File-backed ELF to generated native module source orchestration | Existing initial ET_EXEC pipeline |
 | `AOTAnalysis.*` | Static executable inventory, source-range fingerprints and semantic project metadata | Existing |
 | `AOTTranslator.h/.cpp` | Caller-owned executable image input, bounded Allegrex translation and offline source-range fingerprinting | Existing prototype; no live memory dependency |
@@ -179,7 +180,7 @@ A native module is executable code inside the PPSSPP process. Only modules built
 | `AOTArtifact.*` | Package manifest, host variants, checksums and versioning | Planned |
 | `AOTVerifier.*` | Verify game identity and source code once at load | Planned; current checks are distributed |
 | `AOTRuntime.*` | Runtime entry registry, dispatch and safe module lifetime | Planned; current logic is in MIPSState/JitAt |
-| `tools/aot-builder` | Host-side offline builder and platform packaging | Planned |
+| `tools/aot-builder/main.cpp` | Host-side ELF/PRX/PBP to generated C++ source CLI | Initial source-only CLI; native linking/package pending |
 | `unittest/TestAOTAnalysis.cpp` | Decoder, range, identity and source-generation tests | Existing |
 
 Do not add empty C++ files just to make this directory tree appear complete. Create each component when its interface, caller, invariants and tests can be implemented together.
@@ -205,7 +206,7 @@ Completed in this branch during the offline-first cleanup:
 - Added unit-test cases for image-driven translation, offline/live hash equivalence, and overlapping image rejection. These tests have been authored but not executed.
 
 Not implemented yet:
-- A standalone host-side command-line builder and native toolchain driver. The initial `BuildPSPExecutableNativeModuleSource()` API now accepts raw ELF/PRX or PBP EBOOT input, attempts the existing PPSSPP PRX decryptor, and connects supported fixed-address ELF32 MIPS ET_EXEC files through symbol-backed inventory, offline translation, native-entry hashing and generated C++ module source. ISO/CSO extraction, some key-dependent encrypted inputs, relocatable PRX and native shared-library compilation are still missing.
+- The initial `PPSSPPAOTBuilder` host CLI now accepts raw ELF/PRX or PBP EBOOT input, attempts the existing PPSSPP PRX decryptor, and writes C++ module source for supported fixed-address ELF32 MIPS ET_EXEC files with usable function symbols. It does not yet compile a native shared library or create the final package. ISO/CSO extraction, some key-dependent encrypted inputs and relocatable PRX support are still missing.
 - A packaged artifact/manifest with multiple host variants.
 - Complete Allegrex, FPU and VFPU native coverage.
 - Native regions with direct internal branches.
