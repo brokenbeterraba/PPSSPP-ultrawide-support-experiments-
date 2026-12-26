@@ -20,6 +20,14 @@ This file documents the responsibilities under `Core/MIPS/AOT/`. Components are 
 | `tools/aot-builder/` | Standalone host-side executable reader, translator driver, native linker and package builder | Planned |
 | `unittest/TestAOTAnalysis.cpp` | Static analysis, instruction decode, hashes and generated-module tests | Existing |
 
+## Build separation
+
+The emulator's `Core` static library contains only the runtime pieces: module identity, the source-range verifier, and the dynamic native-module loader. Allegrex analysis, code translation, ELF/PBP/PRX input, and generated C++ source are compiled only by the separate `PPSSPPAOTOffline` target, marked `EXCLUDE_FROM_ALL`.
+
+A normal PPSSPP application build does not build or link this offline compiler target. The unit-test target links it explicitly so its AOT tests can be built when requested. A future standalone host CLI can also link it explicitly.
+
+To build the offline library intentionally, a developer can request the `PPSSPPAOTOffline` CMake target. This target produces a static library only; it is not yet the final command-line executable that emits and links Android/Windows native modules.
+
 ## Runtime vs offline ownership
 
 **Offline-only:** executable extraction, static analysis, Allegrex decoding, translation, optimization, region construction, native code emission, native linking and package generation.
