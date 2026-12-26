@@ -162,6 +162,8 @@ static bool IsSimpleMemoryInstruction(u32 op) {
 	case 42:  // SWL.
 	case 43:  // SW.
 	case 46:  // SWR.
+	case 49:  // LWC1 (raw FPR bit transfer).
+	case 57:  // SWC1 (raw FPR bit transfer).
 		return true;
 	default:
 		return false;
@@ -189,10 +191,13 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 	// Invalid, misaligned and MMIO addresses fall back before changing guest state,
 	// allowing PPSSPP's normal memory exception and device paths to handle them.
 	if (IsSimpleMemoryInstruction(op)) {
-		const bool isLoad = primary == 32 || primary == 33 || primary == 34 || primary == 35 || primary == 36 || primary == 37 || primary == 38;
+		const bool isFpuLoad = primary == 49;
+		const bool isFpuStore = primary == 57;
+		const bool isLoad = primary == 32 || primary == 33 || primary == 34 || primary == 35 ||
+			primary == 36 || primary == 37 || primary == 38 || isFpuLoad;
 		const bool isMergeAccess = primary == 34 || primary == 38 || primary == 42 || primary == 46;
 		emitA();
-		if (!isLoad || primary == 34 || primary == 38) {
+		if ((!isLoad && !isFpuStore) || primary == 34 || primary == 38) {
 			emitB();
 		}
 		out << "\tconst std::uint32_t address" << index
@@ -200,34 +205,34 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			<< std::hex << std::uppercase << imm << std::dec << "u)));\n";
 
 		if (isMergeAccess) {
-		out << "\tstd::uint32_t mergeAddressProbe" << index << " = 0;\n";
-		out << "\tif (!runtime->readU8(opaque, address" << index << ", &mergeAddressProbe" << index << ")) return NativeEntryResult::Fallback;\n";
-		out << "\tconst std::uint32_t alignedAddress" << index << " = address" << index << " & 0xFFFFFFFCu;\n";
-		out << "\tstd::uint32_t memoryValue" << index << " = 0;\n";
-		out << "\tif (!runtime->readU32(opaque, alignedAddress" << index << ", &memoryValue" << index << ")) return NativeEntryResult::Fallback;\n";
-		const std::string memoryValue = "memoryValue" + std::to_string(index);
-		const std::string address = "address" + std::to_string(index);
-		const std::string source = "b" + std::to_string(index);
-		const std::string shift = "((" + address + " & 3u) * 8u)";
-		if (primary == 34) {  // LWL.
-			out << "\tmips->r[" << rt << "] = (" << source << " & (0x00FFFFFFu >> " << shift
-				<< ")) | (" << memoryValue << " << (24u - " << shift << "));\n";
-		} else if (primary == 38) {  // LWR.
-			out << "\tmips->r[" << rt << "] = (" << source << " & (0xFFFFFF00u << (24u - " << shift
-				<< "))) | (" << memoryValue << " >> " << shift << ");\n";
-		} else {
-			if (primary == 42) {  // SWL.
-				out << "\tconst std::uint32_t mergedValue" << index << " = (" << source
-					<< " >> (24u - " << shift << ")) | (" << memoryValue << " & (0xFFFFFF00u << " << shift << "));\n";
-			} else {  // SWR.
-				out << "\tconst std::uint32_t mergedValue" << index << " = (" << source
-					<< " << " << shift << ") | (" << memoryValue << " & (0x00FFFFFFu >> (24u - " << shift << ")));\n";
+			out << "\tstd::uint32_t mergeAddressProbe" << index << " = 0;\n";
+			out << "\tif (!runtime->readU8(opaque, address" << index << ", &mergeAddressProbe" << index << ")) return NativeEntryResult::Fallback;\n";
+			out << "\tconst std::uint32_t alignedAddress" << index << " = address" << index << " & 0xFFFFFFFCu;\n";
+			out << "\tstd::uint32_t memoryValue" << index << " = 0;\n";
+			out << "\tif (!runtime->readU32(opaque, alignedAddress" << index << ", &memoryValue" << index << ")) return NativeEntryResult::Fallback;\n";
+			const std::string memoryValue = "memoryValue" + std::to_string(index);
+			const std::string address = "address" + std::to_string(index);
+			const std::string source = "b" + std::to_string(index);
+			const std::string shift = "((" + address + " & 3u) * 8u)";
+			if (primary == 34) {  // LWL.
+				out << "\tmips->r[" << rt << "] = (" << source << " & (0x00FFFFFFu >> " << shift
+					<< ")) | (" << memoryValue << " << (24u - " << shift << "));\n";
+			} else if (primary == 38) {  // LWR.
+				out << "\tmips->r[" << rt << "] = (" << source << " & (0xFFFFFF00u << (24u - " << shift
+					<< "))) | (" << memoryValue << " >> " << shift << ");\n";
+			} else {
+				if (primary == 42) {  // SWL.
+					out << "\tconst std::uint32_t mergedValue" << index << " = (" << source
+						<< " >> (24u - " << shift << ")) | (" << memoryValue << " & (0xFFFFFF00u << " << shift << "));\n";
+				} else {  // SWR.
+					out << "\tconst std::uint32_t mergedValue" << index << " = (" << source
+						<< " << " << shift << ") | (" << memoryValue << " & (0x00FFFFFFu >> (24u - " << shift << ")));\n";
+				}
+				out << "\tif (!runtime->writeU32(opaque, alignedAddress" << index << ", mergedValue" << index
+					<< ")) return NativeEntryResult::Fallback;\n";
 			}
-			out << "\tif (!runtime->writeU32(opaque, alignedAddress" << index << ", mergedValue" << index
-				<< ")) return NativeEntryResult::Fallback;\n";
+			return true;
 		}
-		return true;
-	}
 
 		switch (primary) {
 		case 32:  // LB.
@@ -251,9 +256,14 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			}
 			break;
 		case 35:  // LW.
+		case 49:  // LWC1, raw FPR word.
 			out << "\tstd::uint32_t memoryValue" << index << " = 0;\n";
 			out << "\tif (!runtime->readU32(opaque, address" << index << ", &memoryValue" << index << ")) return NativeEntryResult::Fallback;\n";
-			out << "\tmips->r[" << rt << "] = memoryValue" << index << ";\n";
+			if (isFpuLoad) {
+				out << "\tmips->fi[" << rt << "] = memoryValue" << index << ";\n";
+			} else {
+				out << "\tmips->r[" << rt << "] = memoryValue" << index << ";\n";
+			}
 			break;
 		case 40:  // SB.
 			out << "\tif (!runtime->writeU8(opaque, address" << index << ", b" << index << ")) return NativeEntryResult::Fallback;\n";
@@ -264,9 +274,15 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 		case 43:  // SW.
 			out << "\tif (!runtime->writeU32(opaque, address" << index << ", b" << index << ")) return NativeEntryResult::Fallback;\n";
 			break;
+		case 57:  // SWC1, raw FPR word.
+			out << "\tif (!runtime->writeU32(opaque, address" << index << ", mips->fi[" << rt << "])) return NativeEntryResult::Fallback;\n";
+			break;
+		default:
+			return false;
 		}
 		return true;
 	}
+
 
 	if (primary == 0) {
 		switch (funct) {
