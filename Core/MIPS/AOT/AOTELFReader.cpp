@@ -14,7 +14,7 @@ static bool SetELFImageError(std::string *error, const char *message) {
 	return false;
 }
 
-bool ExtractELFCodeImage(const void *data, size_t size, std::vector<CodeImageSegment> *image,
+bool ExtractELFCodeImage(const void *data, std::size_t size, std::vector<CodeImageSegment> *image,
 	ELFImageInfo *info, std::string *error) {
 	if (!image) return SetELFImageError(error, "ELF code image output pointer is null.");
 	image->clear();
@@ -31,13 +31,16 @@ bool ExtractELFCodeImage(const void *data, size_t size, std::vector<CodeImageSeg
 	}
 
 	std::vector<CodeImageSegment> extracted;
-	size_t totalInstructionWords = 0;
+	std::size_t totalInstructionWords = 0;
 	for (const ElfLoadableSegmentView &segment : loadableSegments) {
 		if ((segment.flags & PF_X) == 0 || segment.fileSize == 0) continue;
 		if ((segment.virtualAddress & 3) != 0 || !segment.data) {
 			return SetELFImageError(error, "Executable ELF segment is not four-byte aligned or has no file data.");
 		}
-		const size_t wordCount = segment.fileSize / 4;
+		if ((segment.fileSize & 3) != 0) {
+			return SetELFImageError(error, "Executable ELF segment size is not a whole number of Allegrex instructions.");
+		}
+		const std::size_t wordCount = segment.fileSize / 4;
 		if (wordCount == 0) continue;
 		if (wordCount > (128u * 1024u * 1024u) / 4 - totalInstructionWords) {
 			return SetELFImageError(error, "Executable ELF image exceeds the supported code-size bound.");
@@ -45,7 +48,7 @@ bool ExtractELFCodeImage(const void *data, size_t size, std::vector<CodeImageSeg
 		CodeImageSegment code;
 		code.guestAddress = segment.virtualAddress;
 		code.instructions.reserve(wordCount);
-		for (size_t i = 0; i < wordCount; ++i) {
+		for (std::size_t i = 0; i < wordCount; ++i) {
 			const u8 *bytes = segment.data + i * 4;
 			const u32 instruction = static_cast<u32>(bytes[0]) |
 				(static_cast<u32>(bytes[1]) << 8) |
@@ -81,7 +84,7 @@ bool ExtractELFCodeImage(const void *data, size_t size, std::vector<CodeImageSeg
 	if (!entryPointFound) {
 		return SetELFImageError(error, "ELF entry point is not inside a file-backed executable segment.");
 	}
-	const bool relocatable = reader.GetType() != ET_EXEC;
+	const bool relocatable = false;  // ET_DYN/PSP PRX is rejected above until relocation support exists.
 	if (info) {
 		info->entryPoint = reader.GetEntryPoint();
 		info->elfFlags = reader.GetFlags();
