@@ -201,7 +201,7 @@ Completed in this branch during the offline-first cleanup:
 - Added unit-test cases for image-driven translation, offline/live hash equivalence, and overlapping image rejection. These tests have been authored but not executed.
 
 Not implemented yet:
-- A standalone host-side command-line builder and native toolchain driver. The initial `BuildELFNativeModuleSource()` API now connects an already decrypted ELF32 MIPS ET_EXEC file through symbol-backed inventory, offline translation, native-entry hashing and generated C++ module source. It does not yet handle ISO/CSO/PBP, encrypted EBOOT/PRX, relocatable PRX or compile the shared library itself.
+- A standalone host-side command-line builder and native toolchain driver. The initial `BuildPSPExecutableNativeModuleSource()` API now accepts raw ELF/PRX or PBP EBOOT input, attempts the existing PPSSPP PRX decryptor, and connects supported fixed-address ELF32 MIPS ET_EXEC files through symbol-backed inventory, offline translation, native-entry hashing and generated C++ module source. ISO/CSO extraction, some key-dependent encrypted inputs, relocatable PRX and native shared-library compilation are still missing.
 - A packaged artifact/manifest with multiple host variants.
 - Complete Allegrex, FPU and VFPU native coverage.
 - Native regions with direct internal branches.
