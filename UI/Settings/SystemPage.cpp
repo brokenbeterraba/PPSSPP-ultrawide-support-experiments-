@@ -277,7 +277,7 @@ void BuildSystemSettings(SettingsPage *page, SystemPageState *state) {
 				(g_Config.iCpuCore == (int)CPUCore::JIT || g_Config.iCpuCore == (int)CPUCore::JIT_IR);
 		})
 		.Hint({I18NCat::SYSTEM, "Progressive AOT capture Tip",
-			"Persists validated portable IR and records the guest code ranges actually compiled by this game's JIT. The address inventory is saved when the game closes and can restrict AOT project export to functions visited during play. This is still a capture/export step, not automatic native compilation; unsupported instructions remain on the normal JIT path."});
+			"Records the guest code ranges actually compiled by this game's native JIT. The separate Persistent JIT cache stores optimized IR; this AOT option stores only guest address ranges for later project export. The address inventory is saved when the game closes and can restrict AOT project export to functions visited during play. This is still a capture/export step, not automatic native compilation; unsupported instructions remain on the normal JIT path."});
 	page->Setting(&g_Config.bEnableAOTRecompiler)
 		.EnabledFunc([] {
 			return g_Config.IsGameSpecific() && System_GetPropertyBool(SYSPROP_CAN_JIT) &&
