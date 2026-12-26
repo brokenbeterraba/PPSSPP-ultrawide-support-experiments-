@@ -134,6 +134,13 @@ bool TestAOTInventorySource() {
 		0x24050002u,  // Fallthrough: ADDIU r5, r0, 2.
 		0x24060003u,  // Branch target: ADDIU r6, r0, 3.
 	};
+	const u32 fpBranchFunctionAddress = 0x08805400u;
+	const u32 fpBranchInstructions[] = {
+		0x45000002u,  // BC1F +2 (target at +12).
+		0x24030009u,  // Delay slot: ADDIU r3, r0, 9.
+		0x24040001u,  // Fallthrough.
+		0x24050002u,  // Branch target.
+	};
 	// Ensure the translator no longer silently stops at the old 64-instruction limit.
 	const u32 longFunctionAddress = 0x08807000u;
 	const std::vector<u32> longFunctionInstructions(96, 0x24A50001u);  // ADDIU r5, r5, 1.
@@ -155,6 +162,9 @@ bool TestAOTInventorySource() {
 	for (size_t i = 0; i < ARRAY_SIZE(branchInstructions); ++i) {
 		Memory::WriteUnchecked_U32(branchInstructions[i], branchFunctionAddress + static_cast<u32>(i * 4));
 	}
+	for (size_t i = 0; i < ARRAY_SIZE(fpBranchInstructions); ++i) {
+		Memory::WriteUnchecked_U32(fpBranchInstructions[i], fpBranchFunctionAddress + static_cast<u32>(i * 4));
+	}
 	for (size_t i = 0; i < longFunctionInstructions.size(); ++i) {
 		Memory::WriteUnchecked_U32(longFunctionInstructions[i], longFunctionAddress + static_cast<u32>(i * 4));
 	}
@@ -170,6 +180,10 @@ bool TestAOTInventorySource() {
 	branchFunction.guestAddress = branchFunctionAddress;
 	branchFunction.size = static_cast<u32>(sizeof(branchInstructions));
 	translationInventory.functions.push_back(branchFunction);
+	FunctionRecord fpBranchFunction;
+	fpBranchFunction.guestAddress = fpBranchFunctionAddress;
+	fpBranchFunction.size = static_cast<u32>(sizeof(fpBranchInstructions));
+	translationInventory.functions.push_back(fpBranchFunction);
 	FunctionRecord invalidExtFunction;
 	invalidExtFunction.guestAddress = invalidExtAddress;
 	invalidExtFunction.size = 4;
@@ -186,7 +200,7 @@ bool TestAOTInventorySource() {
 	std::string translationError;
 	const bool translationReady = TranslateStraightLinePrefixes(translationInventory, &translatedBlocks, &translationError);
 	EXPECT_TRUE(translationReady);
-	EXPECT_TRUE(translatedBlocks.size() == 1 + ARRAY_SIZE(memoryInstructions) + 7);
+	EXPECT_TRUE(translatedBlocks.size() == 1 + ARRAY_SIZE(memoryInstructions) + 10);
 	if (!translationReady || translatedBlocks.size() != 1 + ARRAY_SIZE(memoryInstructions) + 7) {
 		Memory::Shutdown();
 		return false;
@@ -219,6 +233,14 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(translatedBlocks[branchBlockIndex + 2].guestAddress == branchFunctionAddress + 12);
 	EXPECT_TRUE(translatedBlocks[branchBlockIndex + 2].guestSize == 8);
 	EXPECT_TRUE(translatedBlocks[branchBlockIndex + 2].instructions == std::vector<u32>({ branchInstructions[3], branchInstructions[4] }));
+	const size_t fpBranchBlockIndex = branchBlockIndex + 3;
+	EXPECT_TRUE(translatedBlocks[fpBranchBlockIndex].guestAddress == fpBranchFunctionAddress);
+	EXPECT_TRUE(translatedBlocks[fpBranchBlockIndex].guestSize == 8);
+	EXPECT_TRUE(translatedBlocks[fpBranchBlockIndex].instructions == std::vector<u32>({ fpBranchInstructions[0], fpBranchInstructions[1] }));
+	EXPECT_TRUE(translatedBlocks[fpBranchBlockIndex + 1].guestAddress == fpBranchFunctionAddress + 8);
+	EXPECT_TRUE(translatedBlocks[fpBranchBlockIndex + 1].instructions == std::vector<u32>{ fpBranchInstructions[2] });
+	EXPECT_TRUE(translatedBlocks[fpBranchBlockIndex + 2].guestAddress == fpBranchFunctionAddress + 12);
+	EXPECT_TRUE(translatedBlocks[fpBranchBlockIndex + 2].instructions == std::vector<u32>{ fpBranchInstructions[3] });
 	EXPECT_TRUE(std::none_of(translatedBlocks.begin(), translatedBlocks.end(), [&](const NativeBlockRecord &entry) { return entry.guestAddress == invalidExtAddress; }));
 	EXPECT_TRUE(std::none_of(translatedBlocks.begin(), translatedBlocks.end(), [&](const NativeBlockRecord &entry) { return entry.guestAddress == invalidInsAddress; }));
 	const auto longFunctionBlock = std::find_if(translatedBlocks.begin(), translatedBlocks.end(), [&](const NativeBlockRecord &entry) {
@@ -524,6 +546,9 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	executableRanges.push_back({ branchFunctionAddress, 8 });
 	executableRanges.push_back({ branchFunctionAddress + 8, 4 });
 	executableRanges.push_back({ branchFunctionAddress + 12, 8 });
+	executableRanges.push_back({ fpBranchFunctionAddress, 8 });
+	executableRanges.push_back({ fpBranchFunctionAddress + 8, 4 });
+	executableRanges.push_back({ fpBranchFunctionAddress + 12, 4 });
 	std::string currentExecutableHash;
 	std::string hashError;
 	const bool hashReady = ComputeExecutableHashForRanges(executableRanges, &currentExecutableHash, &hashError);
@@ -875,6 +900,45 @@ bool TestAOTGeneratedNativeModuleExecution() {
 					EXPECT_TRUE(mips.r[5] == 2u);
 					EXPECT_TRUE(mips.r[6] == 3u);
 				}
+				// BC1F must honor the guest FPU condition flag and still execute its delay slot.
+				const NativeFunctionEntryV1 *fpBranchEntry = mips.FindAOTFunction(fpBranchFunctionAddress);
+				EXPECT_TRUE(fpBranchEntry != nullptr);
+				if (fpBranchEntry) {
+					for (bool conditionTrue : { false, true }) {
+						mips.pc = fpBranchFunctionAddress;
+						mips.nextPC = 0;
+						mips.downcount = 100;
+						mips.inDelaySlot = false;
+						mips.fpcond = conditionTrue ? 1u : 0u;
+						mips.r[3] = 0;
+						mips.r[4] = 0;
+						mips.r[5] = 0;
+						MIPSState interpretedFPBranch;
+						interpretedFPBranch.InitRegisters();
+						interpretedFPBranch.space = mips.space;
+						interpretedFPBranch.pc = fpBranchFunctionAddress;
+						interpretedFPBranch.downcount = 100;
+						interpretedFPBranch.fpcond = conditionTrue ? 1u : 0u;
+						memcpy(interpretedFPBranch.r, mips.r, sizeof(mips.r));
+						MIPSComp::JitAt(&mips);
+						const Memory::Opcode branchOpcode = Memory::ReadUnchecked_Instruction(fpBranchFunctionAddress);
+						const Memory::Opcode delayOpcode = Memory::ReadUnchecked_Instruction(fpBranchFunctionAddress + 4);
+					MIPSInt::Int_FPUBranch(&interpretedFPBranch, MIPSOpcode(branchOpcode));
+					interpretedFPBranch.downcount -= MIPSGetInstructionCycleEstimate(branchOpcode);
+					MIPSInt::Int_IType(&interpretedFPBranch, MIPSOpcode(delayOpcode));
+					interpretedFPBranch.downcount -= MIPSGetInstructionCycleEstimate(delayOpcode);
+					if (interpretedFPBranch.inDelaySlot) {
+						interpretedFPBranch.pc = interpretedFPBranch.nextPC;
+						interpretedFPBranch.inDelaySlot = false;
+					}
+					EXPECT_TRUE(mips.pc == interpretedFPBranch.pc);
+					EXPECT_TRUE(mips.nextPC == interpretedFPBranch.nextPC);
+					EXPECT_TRUE(mips.downcount == interpretedFPBranch.downcount);
+					EXPECT_TRUE(mips.r[3] == 9u);
+					EXPECT_TRUE(mips.r[4] == (conditionTrue ? 1u : 0u));
+				}
+				}
+
 				// Enter through the actual native JIT dispatcher instead of calling JitAt directly.
 				// The AOT block should consume the remaining budget and return from RunDowncount.
 				mips.pc = codeAddress;
