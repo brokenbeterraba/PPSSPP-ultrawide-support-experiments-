@@ -14,7 +14,7 @@
 #endif
 
 #include "Core/MIPS/AOT/AOTNativeModule.h"
-#include "Core/MIPS/AOT/AOTAnalysis.h"
+#include "Core/MIPS/AOT/AOTRuntimeHash.h"
 #include "Core/MIPS/MIPS.h"
 
 namespace MIPSComp::AOT {
