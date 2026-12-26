@@ -109,6 +109,41 @@ bool ExtractELFFunctionInventory(const void *data, std::size_t size,
 	if (reader.GetType() != ET_EXEC) {
 		return SetELFImageError(error, "Function extraction currently supports fixed-address ET_EXEC ELF files only.");
 	}
+	std::vector<ElfLoadableSegmentView> loadableSegments;
+	if (!reader.GetLoadableSegments(&loadableSegments, error)) return false;
+
+	// Validate the caller-supplied image independently: this API may be used by tools other
+	// than ExtractELFCodeImage(), and must not trust offsets or vector sizes from its caller.
+	uint64_t previousImageEnd = 0;
+	uint64_t totalImageBytes = 0;
+	bool firstImageSegment = true;
+	for (const CodeImageSegment &code : image) {
+		if (code.instructions.empty() || (code.guestAddress & 3) != 0 ||
+			code.instructions.size() > 0x3FFFFFFFu ||
+			code.guestAddress > 0xFFFFFFFFu - static_cast<u32>(code.instructions.size() * 4u)) {
+			return SetELFImageError(error, "Supplied ELF code image has invalid segment metadata.");
+		}
+		const uint64_t codeBytes = static_cast<uint64_t>(code.instructions.size()) * 4u;
+		const uint64_t codeEnd = static_cast<uint64_t>(code.guestAddress) + codeBytes;
+		if (!firstImageSegment && code.guestAddress < previousImageEnd) {
+			return SetELFImageError(error, "Supplied ELF code image segments overlap or are not sorted.");
+		}
+		firstImageSegment = false;
+		previousImageEnd = codeEnd;
+		totalImageBytes += codeBytes;
+		if (totalImageBytes > 128u * 1024u * 1024u) {
+			return SetELFImageError(error, "Supplied ELF code image exceeds the supported size.");
+		}
+		const bool isExecutableLoad = std::any_of(loadableSegments.begin(), loadableSegments.end(),
+			[&](const ElfLoadableSegmentView &segment) {
+				const uint64_t segmentEnd = static_cast<uint64_t>(segment.virtualAddress) + segment.fileSize;
+				return (segment.flags & PF_X) != 0 && code.guestAddress >= segment.virtualAddress && codeEnd <= segmentEnd;
+			});
+		if (!isExecutableLoad) {
+			return SetELFImageError(error, "Supplied code image does not match a file-backed executable ELF segment.");
+		}
+	}
+
 	std::vector<ElfFunctionSymbolView> symbols;
 	if (!reader.GetFunctionSymbols(&symbols, error)) return false;
 
@@ -140,7 +175,7 @@ bool ExtractELFFunctionInventory(const void *data, std::size_t size,
 
 	std::sort(functions.begin(), functions.end(), [](const FunctionRecord &a, const FunctionRecord &b) {
 		if (a.guestAddress != b.guestAddress) return a.guestAddress < b.guestAddress;
-		if (a.size != b.size) return a.size < b.size;
+		if (a.size != b.size) return a.size > b.size;
 		return a.name < b.name;
 	});
 	std::vector<FunctionRecord> nonOverlapping;
