@@ -87,7 +87,7 @@ The existing precompiled-module loader and limited translator are foundations on
 - Added CPU-thread automatic discovery of a trusted native module at `APP_CACHE/AOT/<GameID>/ppsspp_aot_module.<so|dll|dylib>` when `EnableAOTRecompiler` is enabled.
 - The module is looked up once per MIPS CPU initialization; a missing or rejected module leaves the ordinary PPSSPP JIT path active.
 - Updated the developer import action to install to the same stable per-game path, replacing an existing module safely and preserving Android's read-only requirement for dynamically loaded code.
-- Corrected the import-side translator identity from v9 to v13 so it matched the project exporter at that point. The translator identity has since been bumped to v14 for the expanded bounded translation window.
+- Corrected the import-side translator identity from v9 to v13 so it matched the project exporter at that point. The translator identity was subsequently bumped to v14 for the expanded bounded translation window, and is now v15 for corrected RAM emission and safe COP1 transfer support.
 - This connects installation to future automatic loading; it does not generate the shared library on the Android device or make the current instruction translator complete.
 - No build or runtime test was run for these changes.
 
@@ -141,3 +141,13 @@ The runtime branch remains a reference for its IR source-emission approach, but 
 - The inventory is stored as a small versioned text file under the per-game cache path `CACHE/AOT/<GameID>/captured-blocks.txt`. It is loaded when progressive capture is enabled and saved when the main PSP CPU shuts down. File writes do not occur on the JIT compilation hot path.
 - The editable-project exporter uses the captured block ranges to select only analyzed functions that overlap code actually compiled during play. With progressive capture off, the exporter retains its previous all-analyzed-functions behavior.
 - This closes the guest-code discovery/selection loop, but it does not make module compilation automatic: exporting the editable project and compiling the generated shared library remain explicit developer actions. The translator still emits only its supported subset and leaves unsupported functions/blocks to the ordinary JIT.
+
+
+## Corrected native memory emission and COP1 transfers (2026-12-26)
+
+- Fixed a translator control-flow error that previously returned success for regular memory instructions before emitting their actual access. LB/LH/LW/LBU/LHU and SB/SH/SW now emit the intended callback-based access; LWL/LWR/SWL/SWR retain aligned-word merge handling.
+- Added raw word-transfer support for LWC1 and SWC1 through the same validated RAM callbacks. Added MFC1/MTC1 and limited CFC1/CTC1 support (FCR0/FCR31 only). CTC1 updates the live JIT's FCR31 frontend state.
+- Floating-point arithmetic, comparisons, conversions, branch-likely, and VFPU instructions remain unsupported in AOT and continue through the ordinary PPSSPP JIT/interpreter. This avoids substituting approximate host floating-point semantics for PSP behavior.
+- Extended the synthetic integration test to compare GPRs, raw FPR registers, FCR31/condition state, LWC1/SWC1 memory behavior, and the previously covered integer/memory/branch operations against the interpreter.
+- Bumped module translator identity to `allegrex-straightline-v15`; modules generated under v14 or older are rejected rather than being loaded under the new semantics.
+- CI validation is required before considering these translator changes sound; no real-game compatibility or performance claims are made.
