@@ -73,7 +73,7 @@ std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockReco
 	uint64_t previousEntryEnd = 0;
 	for (size_t blockIndex = 0; blockIndex < blocks.size(); ++blockIndex) {
 		const NativeBlockRecord &block = blocks[blockIndex];
-		const bool containsMemory = std::any_of(block.instructions.begin(), block.instructions.end(), IsGuestMemoryInstruction);
+		const bool containsMemory = std::any_of(block.instructions.begin(), block.instructions.end(), Internal::IsGuestMemoryInstruction);
 		if (block.instructions.empty() || containsMemory || block.downcountAmount <= 0 ||
 			block.guestSize != block.instructions.size() * 4 ||
 			block.guestAddress > 0xFFFFFFFFu - block.guestSize ||
