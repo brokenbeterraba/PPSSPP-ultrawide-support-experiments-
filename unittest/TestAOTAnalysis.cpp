@@ -26,6 +26,7 @@
 #include "Core/MemMap.h"
 
 #include "Core/MIPS/AOT/AOTAnalysis.h"
+#include "Core/MIPS/AOT/AOTBuildPipeline.h"
 #include "Core/MIPS/AOT/AOTTranslator.h"
 #include "Core/MIPS/AOT/AOTELFReader.h"
 #include "Core/ELF/PSPElfTypes.h"
@@ -221,6 +222,23 @@ bool TestAOTInventorySource() {
 	const bool memoryReady = Memory::Init(Memory::MemMapSetupFlags::Default);
 	EXPECT_TRUE(memoryReady);
 	if (!memoryReady) return false;
+
+	ModuleIdentity pipelineIdentity;
+	pipelineIdentity.architecture = HostArchitecture::ARM64;
+	pipelineIdentity.gameID = "TEST00001";
+	pipelineIdentity.translatorVersion = CURRENT_TRANSLATOR_VERSION;
+	pipelineIdentity.projectRevision = "offline-pipeline-test";
+	std::string pipelineSource;
+	std::string pipelineHash;
+	FunctionInventory pipelineInventory;
+	std::string pipelineError;
+	const bool pipelineReady = BuildELFNativeModuleSource(symbolELF.data(), symbolELF.size(),
+		pipelineIdentity, &pipelineSource, &pipelineInventory, &pipelineHash, &pipelineError);
+	EXPECT_TRUE(pipelineReady);
+	EXPECT_TRUE(pipelineHash.size() == 64);
+	EXPECT_TRUE(!pipelineSource.empty());
+	EXPECT_TRUE(pipelineSource.find("ppsspp_aot_get_module_v1") != std::string::npos);
+	EXPECT_TRUE(pipelineInventory.functions.size() == 1);
 	for (size_t i = 0; i < block.instructions.size(); ++i) {
 		const u32 address = block.guestAddress + static_cast<u32>(i * 4);
 		Memory::WriteUnchecked_U32(block.instructions[i], address);
