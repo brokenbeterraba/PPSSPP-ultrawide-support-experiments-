@@ -80,6 +80,10 @@ bool TestAOTInventorySource() {
 		0x7DD83A00u, 0x7D397A04u,  // EXT, INS.
 		0x7C08D0A0u, 0x7C08D8E0u, 0x7C08E420u, 0x7C09ED20u, 0x7C0EF620u,  // WSBH, WSBW, SEB, BITREV, SEH.
 		0x00281202u, 0x01281846u,  // ROTR, ROTRV.
+		0x441E6000u,  // MFC1 r30, f12.
+		0x449F6800u,  // MTC1 r31, f13.
+		0x445DF800u,  // CFC1 r29, FCR31.
+		0x44C0F800u,  // CTC1 r0, FCR31.
 	};
 	block.guestSize = static_cast<u32>(block.instructions.size() * 4);
 	EXPECT_FALSE(Memory::IsActive());
@@ -473,6 +477,7 @@ bool TestAOTGeneratedNativeModuleExecution() {
 		0x7DD83A00u, 0x7D397A04u,
 		0x7C08D0A0u, 0x7C08D8E0u, 0x7C08E420u, 0x7C09ED20u, 0x7C0EF620u,
 		0x00281202u, 0x01281846u,
+		0x441E6000u, 0x449F6800u, 0x445DF800u, 0x44C0F800u,
 	};
 	int totalCycles = 0;
 	for (u32 i = 0; i < ARRAY_SIZE(code); ++i) {
@@ -591,6 +596,9 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				interpreted.r[23] = 0xFFFFFFFFu;
 				interpreted.r[26] = 0x80000000u;
 				interpreted.r[27] = 2u;
+				interpreted.fi[12] = 0x12345678u;
+				interpreted.fcr31 = 0;
+				interpreted.fpcond = 1;
 				interpreted.hi = 0x12345678u;
 				interpreted.lo = 0x89ABCDEFu;
 				MIPSInt::Int_IType(&interpreted, MIPSOpcode(code[0]));
@@ -612,8 +620,10 @@ bool TestAOTGeneratedNativeModuleExecution() {
 						MIPSInt::Int_Allegrex2(&interpreted, MIPSOpcode(code[i]));
 					} else if (i >= 42 && i < 45) {
 						MIPSInt::Int_Allegrex(&interpreted, MIPSOpcode(code[i]));
-					} else if (i >= 45) {
+					} else if (i >= 45 && i < 47) {
 						MIPSInt::Int_ShiftType(&interpreted, MIPSOpcode(code[i]));
+					} else if (i >= 47) {
+						MIPSInt::Int_mxc1(&interpreted, MIPSOpcode(code[i]));
 					}
 				}
 
@@ -653,8 +663,11 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.r[26] == 0xFFFFF9FFu);
 				EXPECT_TRUE(mips.r[27] == 0xF9FFFFFFu);
 				EXPECT_TRUE(mips.r[28] == 0xFFFFFFF9u);
-				EXPECT_TRUE(mips.r[29] == 0xC0000000u);
-				EXPECT_TRUE(mips.r[30] == 0xFFFFFFFFu);
+				EXPECT_TRUE(mips.r[29] == 0x00800000u);
+				EXPECT_TRUE(mips.r[30] == 0x12345678u);
+				EXPECT_TRUE(mips.fi[13] == mips.r[31]);
+				EXPECT_TRUE(mips.fcr31 == interpreted.fcr31);
+				EXPECT_TRUE(mips.fpcond == interpreted.fpcond);
 				EXPECT_TRUE(mips.r[2] == 0xF9FFFFFFu);
 				EXPECT_TRUE(mips.r[3] == 0x3FFFFFFFu);
 				EXPECT_TRUE(mips.pc == interpreted.pc);
