@@ -766,10 +766,15 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 		return SetError(error, "No analyzed PSP functions are available for translation.");
 	}
 
-	constexpr size_t MAX_PREFIX_INSTRUCTIONS = 64;
+	// Keep translation bounded, but don't stop after an arbitrary 64-instruction prefix.
+	// Export is an explicit developer action, so a larger bounded scan is preferable to
+	// silently omitting most of a normal game function.
+	constexpr size_t MAX_FUNCTION_INSTRUCTIONS = 1024;
+	constexpr size_t MAX_TOTAL_NATIVE_INSTRUCTIONS = 262144;
 	constexpr size_t MAX_NATIVE_ENTRIES = 65536;
+	size_t totalTranslatedInstructions = 0;
 	for (const FunctionRecord &function : inventory.functions) {
-		if (blocks->size() >= MAX_NATIVE_ENTRIES) {
+		if (blocks->size() >= MAX_NATIVE_ENTRIES || totalTranslatedInstructions >= MAX_TOTAL_NATIVE_INSTRUCTIONS) {
 			break;
 		}
 		if (function.size < 4 || (function.guestAddress & 3) != 0 ||
@@ -780,8 +785,9 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 		NativeBlockRecord block;
 		block.guestAddress = function.guestAddress;
 		const u32 end = function.guestAddress + function.size;
+		const u32 translationEnd = function.guestAddress + static_cast<u32>(std::min<size_t>(function.size, MAX_FUNCTION_INSTRUCTIONS * 4));
 		std::vector<u32> directBranchTargets;
-		for (u32 scan = function.guestAddress; scan < end; scan += 4) {
+		for (u32 scan = function.guestAddress; scan < translationEnd; scan += 4) {
 			if (!Memory::IsValid4AlignedAddress(scan)) {
 				break;
 			}
@@ -824,7 +830,8 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 		};
 
 		for (u32 address = function.guestAddress;
-			address < end && translatedInstructionCount < MAX_PREFIX_INSTRUCTIONS &&
+			address < translationEnd && translatedInstructionCount < MAX_FUNCTION_INSTRUCTIONS &&
+			totalTranslatedInstructions < MAX_TOTAL_NATIVE_INSTRUCTIONS &&
 			blocks->size() < MAX_NATIVE_ENTRIES && !entryLimitReached;
 			address += 4) {
 			if (!Memory::IsValid4AlignedAddress(address)) {
@@ -841,7 +848,7 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 				if (!block.instructions.empty()) {
 					flushBlock();
 				}
-				if (function.size < 8 || address > end - 8 || !Memory::IsValid4AlignedAddress(address + 4)) {
+				if (translationEnd - function.guestAddress < 8 || address > translationEnd - 8 || !Memory::IsValid4AlignedAddress(address + 4)) {
 					break;
 				}
 				const u32 delayOp = Memory::ReadUnchecked_Instruction(address + 4).encoding;
@@ -862,6 +869,7 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 				branchBlock.downcountAmount = branchCycles + delayCycles;
 				blocks->push_back(std::move(branchBlock));
 				translatedInstructionCount += 2;
+				totalTranslatedInstructions += 2;
 				address += 4;
 				continue;
 			}
@@ -889,6 +897,7 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 			block.instructions.push_back(opcode);
 			block.downcountAmount += instructionCycles;
 			++translatedInstructionCount;
+			++totalTranslatedInstructions;
 
 			if (memoryInstruction) {
 				flushBlock();
