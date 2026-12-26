@@ -1,0 +1,483 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ppsspp.org/schemas/ppsspp-aot-project-v1.schema.json",
+  "title": "PPSSPP AOT Semantic Project",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "schema_version",
+    "game",
+    "modules",
+    "functions",
+    "data_objects",
+    "user_annotations",
+    "build"
+  ],
+  "properties": {
+    "format": {
+      "const": "ppsspp-aot-project"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "game": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "game_id",
+        "title",
+        "region",
+        "source_hash",
+        "ppsspp_revision",
+        "translator_version"
+      ],
+      "properties": {
+        "game_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "region": {
+          "type": "string"
+        },
+        "source_hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-fA-F]{64}$"
+        },
+        "ppsspp_revision": {
+          "type": "string"
+        },
+        "translator_version": {
+          "type": "string"
+        }
+      }
+    },
+    "modules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "module_id",
+          "name",
+          "format",
+          "load_base",
+          "code_ranges",
+          "data_ranges",
+          "imports",
+          "exports",
+          "functions"
+        ],
+        "properties": {
+          "module_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "ELF",
+              "PRX",
+              "overlay",
+              "unknown"
+            ]
+          },
+          "load_base": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^0x[0-9a-fA-F]+$"
+          },
+          "code_ranges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/range"
+            }
+          },
+          "data_ranges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/range"
+            }
+          },
+          "imports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/importExport"
+            }
+          },
+          "exports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/importExport"
+            }
+          },
+          "functions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "functions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "address",
+          "size",
+          "source_hash",
+          "symbol",
+          "display_name",
+          "classification",
+          "register_effects",
+          "memory_effects",
+          "calls",
+          "instructions",
+          "typed_ir",
+          "generated_source",
+          "editable_source",
+          "translation"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "address": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]+$"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 4
+          },
+          "source_hash": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-fA-F]{64}$"
+          },
+          "symbol": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "classification": {
+            "$ref": "#/$defs/classification"
+          },
+          "register_effects": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "memory_effects": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "calls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "instructions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "typed_ir": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "generated_source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "editable_source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "translation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "host_targets",
+              "fallback_reason"
+            ],
+            "properties": {
+              "status": {
+                "enum": [
+                  "not_attempted",
+                  "translated",
+                  "partial",
+                  "fallback",
+                  "rejected",
+                  "stale"
+                ]
+              },
+              "host_targets": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "fallback_reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "data_objects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "address",
+          "size",
+          "type",
+          "display_name",
+          "semantic_tag",
+          "status",
+          "confidence",
+          "evidence"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "address": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]+$"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "type": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "semantic_tag": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "unidentified",
+              "candidate",
+              "identified",
+              "user_confirmed",
+              "stale"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/evidence"
+            }
+          }
+        }
+      }
+    },
+    "user_annotations": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "host_architecture",
+        "native_module"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "not_built",
+            "building",
+            "built",
+            "failed",
+            "stale"
+          ]
+        },
+        "host_architecture": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "native_module": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "size"
+      ],
+      "properties": {
+        "start": {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]+$"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "importExport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "address",
+        "library",
+        "nid",
+        "name"
+      ],
+      "properties": {
+        "address": {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]+$"
+        },
+        "library": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nid": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "classification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "domain",
+        "status",
+        "confidence",
+        "evidence"
+      ],
+      "properties": {
+        "domain": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "unidentified",
+            "candidate",
+            "identified",
+            "user_confirmed",
+            "stale"
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "description",
+        "source",
+        "confidence"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    }
+  }
+}
