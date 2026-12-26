@@ -104,6 +104,8 @@ public:
 	ElfType GetType() const { return header ? (ElfType)(u16)(header->e_type) : (ElfType)0; }
 	ElfMachine GetMachine() const { return header ? (ElfMachine)(u16)(header->e_machine) : (ElfMachine)0; }
 	u32 GetEntryPoint() const { return entryPoint; }
+	// Original ELF virtual entry point, before any PPSSPP load-base relocation.
+	u32 GetFileEntryPoint() const { return header ? (u32)header->e_entry : 0; }
 	u32 GetFlags() const { return header ? (u32)(header->e_flags) : 0; }
 
 	int GetNumSegments() const { return header ? (int)(header->e_phnum) : 0; }
