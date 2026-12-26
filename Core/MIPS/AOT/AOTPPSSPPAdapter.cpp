@@ -15,11 +15,11 @@ static bool SetAdapterError(std::string *error, const char *message) {
 
 bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vector<NativeBlockRecord> *blocks, std::string *error) {
 	if (!blocks) {
-		return SetError(error, "The native block output pointer is null.");
+		return SetAdapterError(error, "The native block output pointer is null.");
 	}
 	blocks->clear();
 	if (!Memory::IsActive()) {
-		return SetError(error, "PSP memory is not initialized.");
+		return SetAdapterError(error, "PSP memory is not initialized.");
 	}
 
 	// Compatibility adapter for callers still operating inside PPSSPP. The offline builder
@@ -47,7 +47,7 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 				const u64 mergedEnd = std::max(lastEnd, rangeEnd);
 				for (u64 address = lastEnd; address < mergedEnd; address += 4) {
 					if (!Memory::IsValid4AlignedAddress(static_cast<u32>(address))) {
-						return SetError(error, "An analyzed code range contains unmapped PSP instruction memory.");
+						return SetAdapterError(error, "An analyzed code range contains unmapped PSP instruction memory.");
 					}
 					last.instructions.push_back(Memory::ReadUnchecked_Instruction(static_cast<u32>(address)).encoding);
 				}
@@ -59,7 +59,7 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 		segment.instructions.reserve(range.guestSize / 4);
 		for (u64 address = range.guestAddress; address < rangeEnd; address += 4) {
 			if (!Memory::IsValid4AlignedAddress(static_cast<u32>(address))) {
-				return SetError(error, "An analyzed code range contains unmapped PSP instruction memory.");
+				return SetAdapterError(error, "An analyzed code range contains unmapped PSP instruction memory.");
 			}
 			segment.instructions.push_back(Memory::ReadUnchecked_Instruction(static_cast<u32>(address)).encoding);
 		}
