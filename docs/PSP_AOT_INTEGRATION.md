@@ -135,7 +135,7 @@ Merge accesses validate the original effective address before reading or writing
 
 When the per-game `Progressive AOT capture` option is enabled, PPSSPP records the address/size of each new guest block compiled by the native JIT. The deduplicated inventory is saved at `CACHE/AOT/<GameID>/captured-blocks.txt` when the main CPU shuts down and loaded again for that game. No host JIT pointers are persisted, and capture file writes are kept out of the execution hot path.
 
-The Developer Tools action `Generate editable AOT project` uses this inventory to select analyzed functions that overlap blocks visited during play. This makes project generation coverage-driven instead of exporting every function PPSSPP has ever analyzed. Disable progressive capture to retain the previous all-analyzed-functions export behavior. The exporter still requires a loaded game and an explicit user action; native shared-library compilation remains an external build step.
+The Developer Tools action `Generate editable AOT project` retains overlapping analyzed functions as metadata, but feeds the captured guest block ranges themselves into the native translator. The generated module entry table is therefore based on blocks the native JIT actually compiled, rather than starting from the containing function's entry and translating unvisited prefixes. Disable progressive capture to retain the previous all-analyzed-functions export behavior. The exporter still requires a loaded game and an explicit user action; native shared-library compilation remains an external build step.
 
 
 ### COP1 boundary
