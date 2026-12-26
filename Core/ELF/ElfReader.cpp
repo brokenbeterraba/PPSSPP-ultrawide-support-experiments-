@@ -614,6 +614,12 @@ int ElfReader::LoadInto(u32 loadAddress, bool fromTop) {
 		// Probably not the right error code.
 		return SCE_KERNEL_ERROR_MEMBLOCK_ALLOC_FAILED;
 	}
+	if ((header->e_phoff & 3) != 0 || (header->e_shoff & 3) != 0 ||
+		(GetNumSegments() != 0 && !segments) || (GetNumSections() != 0 && !sections)) {
+		loadError_ = "ELF program or section header table is misaligned or unavailable.";
+		ERROR_LOG(Log::Loader, "%s", loadError_.c_str());
+		return SCE_KERNEL_ERROR_MEMBLOCK_ALLOC_FAILED;
+	}
 
 	// One load address per program header. e_phnum is a u16, and the check above has established
 	// that many headers really are in the file, so this is bounded by the file size. Entries stay
