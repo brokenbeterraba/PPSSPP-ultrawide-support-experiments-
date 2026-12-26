@@ -56,9 +56,6 @@ std::string GenerateSemanticProjectJSON(const FunctionInventory &inventory, cons
 // Computes the Allegrex J/JAL target using the high address bits of PC+4.
 u32 ComputeDirectJumpTarget(u32 branchPC, u32 instruction);
 
-// Fingerprints guest code ranges using canonical PSP little-endian instruction bytes.
-// Module hashes cover exactly the native entries, so they can be revalidated at import time.
-bool ComputeExecutableHashForRanges(const std::vector<CodeRange> &ranges, std::string *hash, std::string *error = nullptr);
 bool ComputeExecutableHash(const FunctionInventory &inventory, std::string *hash, std::string *error = nullptr);
 bool ComputeExecutableHash(const std::vector<NativeBlockRecord> &blocks, std::string *hash, std::string *error = nullptr);
 
