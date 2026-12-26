@@ -150,7 +150,9 @@ The current prototype returns after one native block and binary-searches the mod
 ## 6. Current-code mapping
 
 - `AOTModule.*`: existing module identity and ABI version.
-- `AOTAnalysis.*`: existing inventory, direct integer-subset translator, source hashing and generated C++ module source. The file currently combines responsibilities and should be split when the offline builder is implemented.
+- `AOTAnalysis.*`: existing function inventory, source hashing and semantic project metadata.
+- `AOTTranslator.cpp`: existing conservative integer-subset translator. It produces native-block records from the currently available executable image; it is not a runtime gameplay translator.
+- `AOTNativeSource.cpp`: existing generator for editable C++ shared-module source. The generated source is compiled by a host toolchain outside gameplay.
 - `AOTNativeModule.*`: existing native shared-module descriptor validation and loader.
 - `MIPSState::ProcessPendingAOTModuleLoad()`: existing one-time automatic/manual load path.
 - `MIPSComp::JitAt()`: existing native entry dispatch and normal JIT fallback.
