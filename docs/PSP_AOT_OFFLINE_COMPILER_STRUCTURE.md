@@ -26,7 +26,7 @@ Do not merge these responsibilities into one in-game service.
 
 ### Step 1 — identify source content
 
-Input may be an ISO/CSO or an extracted PSP executable set. The builder must use PPSSPP-compatible loading/decryption rules for executable content. It must not depend on a previous play session or a captured JIT trace.
+The initial implemented input path accepts an already decrypted, fixed-address ELF32 MIPS ET_EXEC file and extracts its file-backed executable PT_LOAD segments without loading them into PSP RAM. The planned complete builder should additionally accept ISO/CSO/PBP containers and PPSSPP-supported decrypted PRX variants. It must use PPSSPP-compatible decryption and relocation rules, and must not depend on a previous play session or a captured JIT trace.
 
 Output:
 - stable game/content ID;
@@ -152,6 +152,7 @@ The current prototype returns after one native block and binary-searches the mod
 - `AOTModule.*`: existing module identity and ABI version.
 - `AOTAnalysis.*`: existing function inventory, source hashing and semantic project metadata.
 - `AOTTranslator.h/.cpp`: existing conservative integer-subset translator. `TranslateCodeImage()` consumes caller-owned executable segments without accessing PPSSPP's live PSP memory map. `ComputeExecutableHashForImage()` produces the same canonical SHA-256 format used by runtime verification.
+- `AOTELFReader.h/.cpp`: initial file-backed reader for already decrypted ELF32 MIPS ET_EXEC inputs. It extracts executable PT_LOAD segments, checks bounds/alignment/overlap and validates the original entry point without calling `ElfReader::LoadInto()`.
 - `AOTTranslatorInternal.h`: shared offline emission helpers used by both the translator and native-source generator.
 - `AOTPPSSPPAdapter.cpp`: compatibility adapter for existing callers that still need to copy bytes from live PSP memory. The standalone builder must not depend on this adapter.
 - `AOTNativeSource.cpp`: existing generator for editable C++ shared-module source. The generated source is compiled by a host toolchain outside gameplay.
@@ -162,14 +163,16 @@ The current prototype returns after one native block and binary-searches the mod
 
 The previous progressive capture implementation has been removed from this branch. The AOT runtime no longer needs to record JIT block ranges to build its inventory. The AOT dispatcher also bypasses its module-load/lookup path entirely when the per-game AOT setting is disabled.
 
-The translator now consumes an in-memory executable image supplied by its caller and has no dependency on PPSSPP's live PSP address space. The remaining missing piece is the standalone file reader and executable-segment analyzer that populate this image from ISO/CSO/ELF/PRX content without starting a game.
+The translator now consumes an in-memory executable image supplied by its caller and has no dependency on PPSSPP's live PSP address space. The first ELF reader can populate this image from an already decrypted ET_EXEC file without starting a game. The remaining input work includes ISO/CSO/PBP container support, EBOOT/PRX decryption, relocatable PRX rebasing/relocations, and robust function discovery for stripped binaries.
 
 ## 7. Work order
 
 1. Finish this architecture boundary and remove runtime capture/polling overhead. (Capture removal and mutex fast-exit are committed in this branch.)
 2. Separate the executable-file reader and static analyzer from PPSSPP's live memory adapter; feed their segments to `TranslateCodeImage()`.
-3. Define the package manifest and parser with strict size/count/bounds checks.
-4. Build a host-side tool that consumes executable files, calls the image translator/fingerprint APIs, compiles one native module for the selected target, and packages it.
+3. Extend file input to ISO/CSO/PBP and PPSSPP-compatible PRX decryption/rebasing; keep malformed or unsupported inputs rejected.
+4. Add conservative function discovery from ELF symbols and verified control-flow metadata, with explicit uncovered ranges when symbols are absent.
+5. Define the package manifest and parser with strict size/count/bounds checks.
+6. Build a host-side tool that consumes executable files, calls the image translator/fingerprint APIs, compiles one native module for the selected target, and packages it.
 5. Add region construction and direct internal branch emission.
 6. Reuse proven PPSSPP JIT memory access semantics in the offline emitter.
 7. Add execution-aware module lifetime/invalidation.
