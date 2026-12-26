@@ -262,7 +262,7 @@ static bool ExportEditableAOTProject(const Path &gamePath, std::vector<ShareZipE
 	const Path projectManifestPath = folder / "project.json";
 	const std::string expectedGitVersion = identity.projectRevision.substr(std::string("editable-aot-project-v1:").size());
 	const std::string projectManifest = StringFromFormat(
-		"{\n  \"format_version\": 1,\n  \"game_id\": \"%s\",\n  \"executable_sha256\": \"%s\",\n  \"translator_version\": \"%s\",\n  \"project_revision\": \"%s\",\n  \"host_architecture\": \"%s\",\n  \"native_block_count\": %u,\n  \"generated_files\": [\n    \"functions.generated.cpp\", \"module.generated.cpp\", \"CMakeLists.txt\", \"build-android-aot.sh\", \"README.md\", \"project.json\", \"user-patches.json\"\n  ]\n}\n",
+		"{\n  \"format_version\": 1,\n  \"game_id\": \"%s\",\n  \"executable_sha256\": \"%s\",\n  \"translator_version\": \"%s\",\n  \"project_revision\": \"%s\",\n  \"host_architecture\": \"%s\",\n  \"native_block_count\": %u,\n  \"generated_files\": [\n    \"functions.generated.cpp\", \"module.generated.cpp\", \"CMakeLists.txt\", \"build-android-aot.sh\", \"README.md\", \"project.json\", \"module.cpp\"\n  ]\n}\n",
 		identity.gameID.c_str(), identity.executableHash.c_str(), identity.translatorVersion.c_str(),
 		identity.projectRevision.c_str(), MIPSComp::AOT::HostArchitectureName(identity.architecture), static_cast<unsigned int>(nativeBlocks.size()));
 	const std::string cmake = R"AOTCMAKE(cmake_minimum_required(VERSION 3.18)
