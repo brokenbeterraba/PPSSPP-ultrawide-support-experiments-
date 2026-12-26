@@ -349,8 +349,8 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("runtime->writeU16") == std::string::npos);
 	EXPECT_TRUE(nativeSource.find("runtime->writeU32") == std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotBlock_8805100") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("AotBlock_8805104") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("AotBlock_8805108") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("AotBlock_8805104") == std::string::npos);  // LW must remain on the PPSSPP memory path.
+	EXPECT_TRUE(nativeSource.find("AotBlock_8805108") == std::string::npos);  // Do not skip past the unsupported load.
 	EXPECT_TRUE(nativeSource.find("AotBlock_8805300") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotBlock_8805308") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotBlock_880530C") != std::string::npos);
