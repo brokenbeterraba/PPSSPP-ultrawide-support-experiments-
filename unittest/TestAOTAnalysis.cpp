@@ -183,6 +183,19 @@ bool TestAOTInventorySource() {
 		EXPECT_TRUE(elfInventory.functions[0].name == "main");
 	}
 
+	FunctionInventory strippedInventory;
+	EXPECT_FALSE(ExtractELFFunctionInventory(elfBytes.data(), elfBytes.size(), elfImage, &strippedInventory, &elfError));
+	EXPECT_TRUE(strippedInventory.functions.empty());  // No guessing when the ELF has no function symbols.
+
+	std::vector<u8> outOfRangeSymbolELF = symbolELF;
+	auto *outOfRangeSymbols = reinterpret_cast<Elf32_Sym *>(outOfRangeSymbolELF.data() + symbolTableOffset);
+	outOfRangeSymbols[1].st_value = 0x08806004u;
+	outOfRangeSymbols[1].st_size = 8;
+	FunctionInventory outOfRangeInventory;
+	EXPECT_FALSE(ExtractELFFunctionInventory(outOfRangeSymbolELF.data(), outOfRangeSymbolELF.size(),
+		elfImage, &outOfRangeInventory, &elfError));
+	EXPECT_TRUE(outOfRangeInventory.functions.empty());
+
 	std::vector<CodeImageSegment> rejectedELFImage;
 	ELFImageInfo rejectedELFInfo;
 	std::string rejectedELFError;
