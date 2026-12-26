@@ -22,4 +22,9 @@ struct CodeImageSegment {
 bool TranslateCodeImage(const FunctionInventory &inventory, const std::vector<CodeImageSegment> &image,
 	std::vector<NativeBlockRecord> *blocks, std::string *error = nullptr);
 
+// Computes the same canonical source-range SHA-256 used by the runtime module loader,
+// but reads the supplied offline executable image instead of PPSSPP's live PSP memory.
+bool ComputeExecutableHashForImage(const std::vector<CodeRange> &ranges,
+	const std::vector<CodeImageSegment> &image, std::string *hash, std::string *error = nullptr);
+
 }  // namespace MIPSComp::AOT
