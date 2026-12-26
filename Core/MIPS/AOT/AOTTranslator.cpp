@@ -16,6 +16,8 @@
 
 namespace MIPSComp::AOT {
 
+// Explicit developer/offline translation only. The CPU dispatcher never calls this file.
+
 static bool SetError(std::string *error, const char *message) {
 	if (error) {
 		*error = message;
