@@ -9,7 +9,7 @@
 namespace MIPSComp::AOT {
 
 // Bump this whenever the emitted native translation semantics or ABI contract changes.
-constexpr char CURRENT_TRANSLATOR_VERSION[] = "allegrex-straightline-v13";
+constexpr char CURRENT_TRANSLATOR_VERSION[] = "allegrex-straightline-v14";
 
 // AOT output is host-native. An artifact built for one host architecture must never be
 // loaded on another, even when both builds originate from the same editable game project.
