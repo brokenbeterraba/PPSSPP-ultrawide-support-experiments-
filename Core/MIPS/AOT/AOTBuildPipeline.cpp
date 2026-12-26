@@ -70,4 +70,13 @@ bool BuildELFNativeModuleSource(const void *elfData, std::size_t elfSize,
 	return true;
 }
 
+bool BuildPSPExecutableNativeModuleSource(FileLoader *fileLoader,
+	ModuleIdentity targetIdentity, std::string *nativeModuleSource,
+	FunctionInventory *inventory, std::string *executableHash, std::string *error) {
+	std::vector<u8> decryptedELF;
+	if (!ReadPSPExecutableELF(fileLoader, &decryptedELF, error)) return false;
+	return BuildELFNativeModuleSource(decryptedELF.data(), decryptedELF.size(),
+		std::move(targetIdentity), nativeModuleSource, inventory, executableHash, error);
+}
+
 }  // namespace MIPSComp::AOT
