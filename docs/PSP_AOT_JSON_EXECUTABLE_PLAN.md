@@ -183,3 +183,8 @@ Represent types as unknown until proven. A variable record should include addres
 - Differential tests compare registers, memory, PC, delay slots and timing against the interpreter/JIT.
 - Tests cover malformed JSON, stale hashes, corrupt packages, dynamic PRX loading, self-modifying code, breakpoints, watchpoints, interrupts, save states and game restarts.
 - No feature is described as complete until unit tests, host builds and real-game runtime validation pass.
+
+
+## PSPRecomp project-name collision
+
+Several independent repositories use the names PSPRecomp/psprecomp and are not interchangeable. The previous research note evaluated `sp00nznet/psprecomp` (a C11 toolkit that emits C), while this plan also identifies `jessicanataliagta/PSPRecomp` (a C++20 framework with ELF/PRX analysis, generated C++ and per-game profiles). No source from either project has been vendored yet. Before implementation, compare their decoder coverage, relocation/PRX handling, generated-code semantics, runtime coupling, build requirements and file-level licenses; then select one backend or reuse only independently compatible components. Do not combine their APIs or assume they share code.
