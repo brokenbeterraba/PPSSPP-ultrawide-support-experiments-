@@ -116,6 +116,15 @@ bool TestAOTInventorySource() {
 	const bool imageReady = TranslateCodeImage(imageInventory, { imageSegment }, &imageBlocks, &imageError);
 	EXPECT_TRUE(imageReady);
 	EXPECT_TRUE(imageBlocks.size() == 1);
+	std::string imageHash;
+	std::string liveHash;
+	const bool imageHashReady = ComputeExecutableHashForImage(
+		{ { block.guestAddress, block.guestSize } }, { imageSegment }, &imageHash, &imageError);
+	const bool liveHashReady = ComputeExecutableHashForRanges(
+		{ { block.guestAddress, block.guestSize } }, &liveHash, &imageError);
+	EXPECT_TRUE(imageHashReady);
+	EXPECT_TRUE(liveHashReady);
+	EXPECT_TRUE(imageHash == liveHash);  // Offline and runtime fingerprints must be byte-identical.
 	if (imageReady && imageBlocks.size() == 1) {
 		EXPECT_TRUE(imageBlocks[0].guestAddress == block.guestAddress);
 		EXPECT_TRUE(imageBlocks[0].guestSize == block.guestSize);
