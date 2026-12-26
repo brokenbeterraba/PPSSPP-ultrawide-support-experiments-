@@ -165,3 +165,15 @@ The runtime branch remains a reference for its IR source-emission approach, but 
 
 
 - COP1 transfer emitters now reject any encoding with nonzero reserved low bits. The native translator identity was bumped to `allegrex-straightline-v17`; v16 and earlier modules are no longer accepted.
+
+
+## MIPSState layout regression fix (2026-12-25)
+
+- The progressive capture inventory was moved out of `MIPSState` into a process-local map keyed by the state pointer. This removes the newly added string/hash-set members from the JIT-visible structure and preserves the existing field offsets and standard-layout requirement.
+- Access to the external capture state is protected by the capture mutex. The UI obtains a snapshot; the CPU thread records and invalidates ranges; shutdown copies the inventory, releases the mutex, then performs the disk write.
+- This is a source-level correction only. It has not yet been compiled, and the JIT offset assertion and runtime capture lifecycle still require validation.
+
+## Low-memory Android AOT module build
+
+- The generated `build-android-aot.sh` now defaults to one compiler job (`AOT_BUILD_JOBS=1`) instead of allowing CMake to use every detected CPU core.
+- This reduces peak RAM use but does not guarantee that an Android phone with 4 GB RAM can compile the complete PPSSPP project. The exported AOT module itself is much smaller than a full PPSSPP APK build.
