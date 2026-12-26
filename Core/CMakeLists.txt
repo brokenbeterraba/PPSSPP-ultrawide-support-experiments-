@@ -831,6 +831,8 @@ add_library(PPSSPPAOTOffline STATIC EXCLUDE_FROM_ALL
 )
 target_link_libraries(PPSSPPAOTOffline PUBLIC Core)
 target_include_directories(PPSSPPAOTOffline PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/Core ${CMAKE_SOURCE_DIR}/Common ${CMAKE_BINARY_DIR})
+target_compile_definitions(PPSSPPAOTOffline PRIVATE $<TARGET_PROPERTY:Core,COMPILE_DEFINITIONS>)
+target_compile_options(PPSSPPAOTOffline PRIVATE $<TARGET_PROPERTY:Core,COMPILE_OPTIONS>)
 target_compile_features(PPSSPPAOTOffline PUBLIC cxx_std_17)
 
 # Generate git-version at build time.
