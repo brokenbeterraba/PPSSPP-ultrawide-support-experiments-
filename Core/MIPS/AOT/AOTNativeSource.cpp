@@ -94,6 +94,7 @@ std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockReco
 				return {};
 			}
 		} else {
+			out << "\t(void)runtime;" << '\n';
 			for (size_t i = 0; i < block.instructions.size(); ++i) {
 				std::ostringstream instruction;
 				if (!Internal::EmitSimpleAluInstruction(block.instructions[i], i, instruction)) {
