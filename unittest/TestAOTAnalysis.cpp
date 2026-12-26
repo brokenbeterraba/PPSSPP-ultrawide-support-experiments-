@@ -135,6 +135,54 @@ bool TestAOTInventorySource() {
 		EXPECT_TRUE(elfImage[0].instructions[1] == 0x24630002u);
 	}
 
+	// A second file includes bounded ELF section/symbol tables. The offline reader should
+	// recover a symbol-backed function inventory without calling LoadInto() or touching RAM.
+	std::vector<u8> symbolELF = elfBytes;
+	const u32 symbolTableOffset = static_cast<u32>(symbolELF.size());
+	const u32 stringTableOffset = symbolTableOffset + 2 * sizeof(Elf32_Sym);
+	const u32 sectionHeaderOffset = (stringTableOffset + 6 + 3) & ~3u;
+	symbolELF.resize(sectionHeaderOffset + 4 * sizeof(Elf32_Shdr), 0);
+	auto *symbolHeader = reinterpret_cast<Elf32_Ehdr *>(symbolELF.data());
+	symbolHeader->e_shoff = sectionHeaderOffset;
+	symbolHeader->e_shentsize = sizeof(Elf32_Shdr);
+	symbolHeader->e_shnum = 4;
+	symbolHeader->e_shstrndx = 0;
+	auto *symbolSections = reinterpret_cast<Elf32_Shdr *>(symbolELF.data() + sectionHeaderOffset);
+	symbolSections[1].sh_type = SHT_PROGBITS;
+	symbolSections[1].sh_flags = SHF_ALLOC | SHF_EXECINSTR;
+	symbolSections[1].sh_addr = 0x08806000u;
+	symbolSections[1].sh_offset = elfProgram->p_offset;
+	symbolSections[1].sh_size = 8;
+	symbolSections[1].sh_addralign = 4;
+	symbolSections[2].sh_type = SHT_SYMTAB;
+	symbolSections[2].sh_offset = symbolTableOffset;
+	symbolSections[2].sh_size = 2 * sizeof(Elf32_Sym);
+	symbolSections[2].sh_link = 3;
+	symbolSections[2].sh_info = 1;
+	symbolSections[2].sh_addralign = 4;
+	symbolSections[2].sh_entsize = sizeof(Elf32_Sym);
+	symbolSections[3].sh_type = SHT_STRTAB;
+	symbolSections[3].sh_offset = stringTableOffset;
+	symbolSections[3].sh_size = 6;
+	symbolSections[3].sh_addralign = 1;
+	const u8 functionNameTable[] = { 0, 'm', 'a', 'i', 'n', 0 };
+	memcpy(symbolELF.data() + stringTableOffset, functionNameTable, sizeof(functionNameTable));
+	auto *elfSymbols = reinterpret_cast<Elf32_Sym *>(symbolELF.data() + symbolTableOffset);
+	elfSymbols[1].st_name = 1;
+	elfSymbols[1].st_value = 0x08806000u;
+	elfSymbols[1].st_size = 8;
+	elfSymbols[1].st_info = ELF32_ST_INFO(1, STT_FUNC);
+	elfSymbols[1].st_shndx = 1;
+	FunctionInventory elfInventory;
+	EXPECT_TRUE(ExtractELFFunctionInventory(symbolELF.data(), symbolELF.size(), elfImage, &elfInventory, &elfError));
+	EXPECT_TRUE(elfInventory.functions.size() == 1);
+	if (elfInventory.functions.size() == 1) {
+		EXPECT_TRUE(elfInventory.functions[0].guestAddress == 0x08806000u);
+		EXPECT_TRUE(elfInventory.functions[0].size == 8);
+		EXPECT_TRUE(elfInventory.functions[0].hasSymbol);
+		EXPECT_TRUE(elfInventory.functions[0].name == "main");
+	}
+
 	std::vector<CodeImageSegment> rejectedELFImage;
 	ELFImageInfo rejectedELFInfo;
 	std::string rejectedELFError;
