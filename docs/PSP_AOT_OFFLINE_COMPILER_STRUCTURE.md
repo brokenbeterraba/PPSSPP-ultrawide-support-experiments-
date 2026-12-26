@@ -26,7 +26,7 @@ Do not merge these responsibilities into one in-game service.
 
 ### Step 1 — identify source content
 
-The initial implemented input path accepts an already decrypted, fixed-address ELF32 MIPS ET_EXEC file and extracts its file-backed executable PT_LOAD segments without loading them into PSP RAM. The planned complete builder should additionally accept ISO/CSO/PBP containers and PPSSPP-supported decrypted PRX variants. It must use PPSSPP-compatible decryption and relocation rules, and must not depend on a previous play session or a captured JIT trace.
+The initial input path accepts raw ELF files, raw PRX files and PBP containers. For PBP, it extracts the EBOOT executable subfile; for PRX payloads it attempts PPSSPP's existing PRX decryptor. The resulting data must still be a fixed-address ELF32 MIPS ET_EXEC image to pass the current extractor. Some encrypted files require additional per-game or console keys, and relocatable PRX is not yet supported. ISO/CSO extraction remains future work. No step depends on a previous play session or a captured JIT trace.
 
 Output:
 - stable game/content ID;
@@ -152,8 +152,8 @@ The current prototype returns after one native block and binary-searches the mod
 - `AOTModule.*`: existing module identity and ABI version.
 - `AOTAnalysis.*`: existing function inventory, source hashing and semantic project metadata.
 - `AOTTranslator.h/.cpp`: existing conservative integer-subset translator. `TranslateCodeImage()` consumes caller-owned executable segments without accessing PPSSPP's live PSP memory map. `ComputeExecutableHashForImage()` produces the same canonical SHA-256 format used by runtime verification.
-- `AOTELFReader.h/.cpp`: initial file-backed reader for already decrypted ELF32 MIPS ET_EXEC inputs. It extracts executable PT_LOAD segments, checks bounds/alignment/overlap and validates the original entry point without calling `ElfReader::LoadInto()`. It also extracts bounded `STT_FUNC` symbols from allocated executable sections into a conservative function inventory, rejecting missing/stripped symbols rather than guessing boundaries.
-- `AOTBuildPipeline.h/.cpp`: initial orchestration entry point `BuildELFNativeModuleSource()`. It connects ELF extraction, symbol inventory, image translation, the exact native-entry source hash and C++ module source emission. It requires the caller to select the target host architecture and supply game/project identity.
+- `AOTELFReader.h/.cpp`: file-backed input for raw ELF, raw PRX and PBP EBOOT files. It attempts PPSSPP PRX decryption, then extracts executable PT_LOAD segments, checks bounds/alignment/overlap and validates the original entry point without calling `ElfReader::LoadInto()`. It also extracts bounded `STT_FUNC` symbols from allocated executable sections into a conservative function inventory, rejecting missing/stripped symbols rather than guessing boundaries.
+- `AOTBuildPipeline.h/.cpp`: orchestration entry points `BuildELFNativeModuleSource()` and `BuildPSPExecutableNativeModuleSource()`. They connect file input, ELF extraction, symbol inventory, image translation, the exact native-entry source hash and C++ module source emission. The caller selects the target host architecture and supplies game/project identity.
 - `AOTTranslatorInternal.h`: shared offline emission helpers used by both the translator and native-source generator.
 - `AOTPPSSPPAdapter.cpp`: compatibility adapter for existing callers that still need to copy bytes from live PSP memory. The standalone builder must not depend on this adapter.
 - `AOTNativeSource.cpp`: existing generator for editable C++ shared-module source. The generated source is compiled by a host toolchain outside gameplay.
@@ -164,7 +164,7 @@ The current prototype returns after one native block and binary-searches the mod
 
 The previous progressive capture implementation has been removed from this branch. The AOT runtime no longer needs to record JIT block ranges to build its inventory. The AOT dispatcher also bypasses its module-load/lookup path entirely when the per-game AOT setting is disabled.
 
-The translator now consumes an in-memory executable image supplied by its caller and has no dependency on PPSSPP's live PSP address space. The first ELF reader can populate this image from an already decrypted ET_EXEC file without starting a game, and the first build-pipeline API connects it through generated C++ module source. The remaining input work includes ISO/CSO/PBP container support, EBOOT/PRX decryption, relocatable PRX rebasing/relocations, and robust function discovery for stripped binaries.
+The translator now consumes an in-memory executable image supplied by its caller and has no dependency on PPSSPP's live PSP address space. The file reader handles raw ELF/PRX and PBP EBOOT inputs and attempts PPSSPP's PRX decryptor; only decrypted fixed-address ET_EXEC images with usable function symbols can complete the current pipeline. The remaining input work includes ISO/CSO extraction, encrypted variants requiring extra keys, relocatable PRX rebasing/relocations, and robust function discovery for stripped binaries.
 
 ## 7. Work order
 
@@ -173,7 +173,7 @@ The translator now consumes an in-memory executable image supplied by its caller
 3. Extend file input to ISO/CSO/PBP and PPSSPP-compatible PRX decryption/rebasing; keep malformed or unsupported inputs rejected.
 4. Extend function discovery beyond symbol-backed ELF files with verified control-flow analysis; keep stripped or uncertain ranges explicitly uncovered.
 5. Define the package manifest and parser with strict size/count/bounds checks.
-6. Build the command-line host tool around `BuildELFNativeModuleSource()`, including input-file access, NDK/desktop toolchain invocation, output packaging and reproducible build metadata.
+6. Build the command-line host tool around `BuildPSPExecutableNativeModuleSource()`, including ISO/CSO support, input-file access, NDK/desktop toolchain invocation, output packaging and reproducible build metadata.
 7. Add region construction and direct internal branch emission.
 8. Reuse proven PPSSPP JIT memory access semantics in the offline emitter.
 9. Add execution-aware module lifetime/invalidation.
