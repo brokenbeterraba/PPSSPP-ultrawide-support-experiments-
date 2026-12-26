@@ -265,8 +265,30 @@ static bool ExportEditableAOTProject(const Path &gamePath, std::vector<ShareZipE
 	identity.gameID = g_Config.GetGameID();
 	identity.translatorVersion = MIPSComp::AOT::CURRENT_TRANSLATOR_VERSION;
 	identity.projectRevision = std::string("editable-aot-project-v1:") + PPSSPP_GIT_VERSION;
+	MIPSComp::AOT::FunctionInventory translationInventory;
+	const MIPSComp::AOT::FunctionInventory *translationSource = &inventory;
+	if (!capturedBlockRanges.empty()) {
+		translationInventory.rangeStart = 0xFFFFFFFFu;
+		translationInventory.rangeEnd = 0;
+		translationInventory.functions.reserve(capturedBlockRanges.size());
+		for (const auto &captured : capturedBlockRanges) {
+			if (captured.second < 4 || captured.first > 0xFFFFFFFFu - captured.second) continue;
+			MIPSComp::AOT::FunctionRecord record;
+			record.guestAddress = captured.first;
+			record.size = captured.second;
+			record.name = "jit_block_" + StringFromFormat("%08x", captured.first);
+			translationInventory.rangeStart = std::min(translationInventory.rangeStart, record.guestAddress);
+			translationInventory.rangeEnd = std::max(translationInventory.rangeEnd, record.guestAddress + record.size);
+			translationInventory.functions.push_back(std::move(record));
+		}
+		if (translationInventory.functions.empty()) {
+			if (error) *error = "The progressive capture inventory contains no valid JIT block ranges.";
+			return false;
+		}
+		translationSource = &translationInventory;
+	}
 	std::vector<MIPSComp::AOT::NativeBlockRecord> nativeBlocks;
-	if (!MIPSComp::AOT::TranslateStraightLinePrefixes(inventory, &nativeBlocks, error)) return false;
+	if (!MIPSComp::AOT::TranslateStraightLinePrefixes(*translationSource, &nativeBlocks, error)) return false;
 	if (!MIPSComp::AOT::ComputeExecutableHash(nativeBlocks, &identity.executableHash, error)) return false;
 	const std::string inventorySource = MIPSComp::AOT::GenerateEditableInventorySource(inventory, identity);
 	const std::string moduleSource = MIPSComp::AOT::GenerateEditableNativeModuleSource(nativeBlocks, identity);
@@ -575,7 +597,7 @@ void DevMenuScreen::CreatePopupContents(UI::ViewGroup *parent) {
 		}
 		std::string message = "Generated " + std::to_string(nativeBlockCount) + " editable native AOT blocks.\nProject files saved under PSP/SYSTEM/DUMP/AOT/<GameID>.";
 		if (g_Config.bAOTProgressiveCapture) {
-			message += "\nThe export was restricted to functions overlapping this game's persisted JIT-capture inventory.";
+			message += "\nNative translation used the exact guest block ranges recorded by this game's JIT capture inventory; analyzed functions are included as project metadata.";
 		}
 		message += "\n\nmodule.cpp contains the editable native code compiled into the module. Edit it directly to change behavior; exports preserve this file and refresh module.generated.cpp as the clean baseline. functions.generated.cpp is the inventory of analyzed PSP functions and provenance metadata. Compile the module with the exact matching PPSSPP/NDK toolchain. Selected common branches with safe integer delay slots and supported RAM accesses are native; branch-likely forms, unsafe delay slots, FPU/VFPU, syscalls, and unsupported accesses remain on the normal JIT path.";
 		if (CanShareFiles() && ShareFilesAsZip("PPSSPP_Editable_AOT_Project", projectFiles)) {
