@@ -1,12 +1,12 @@
 # PSP AOT offline compiler and artifact structure
 
-Status: design specification for the experimental AOT branch. This is not an implemented standalone compiler or a tested package format.
+Status: initial offline source builder and host CLI are implemented structurally; generated source, compiled modules and packages have not been validated by builds or runtime tests.
 
 ## Build target boundary
 
 The offline sources are collected in the separate CMake target `PPSSPPAOTOffline`, marked `EXCLUDE_FROM_ALL`. They are not part of the normal `Core` source list and are not linked into the normal PPSSPP application. The runtime retains only module identity/loading and the one-time source-range verifier.
 
-A developer or future command-line builder must request this target explicitly. The current target only builds the offline library; the standalone CLI, platform native compiler invocation, and final package writer are still future work. The unit-test executable links this target explicitly so AOT tests can validate the offline APIs when tests are intentionally built.
+A developer must request the `PPSSPPAOTBuilder` target explicitly. It links the offline library and writes generated C++ source for a selected host ABI. Platform native compiler invocation, final shared-module output, package writer and signatures are still future work. The unit-test executable also links the offline library so AOT tests can validate its APIs when tests are intentionally built.
 
 ## 1. Product boundary
 
@@ -14,10 +14,10 @@ There are two separate products:
 
 **Offline builder**
 - Runs on a development computer or trusted build server.
-- Reads the PSP game's executable content.
-- Analyzes and translates supported code.
-- Produces a host-specific native module and package manifest.
-- Can use a slower or more memory-intensive compiler because it does not compete with the game.
+- The initial `PPSSPPAOTBuilder` CLI reads raw ELF/PRX or PBP EBOOT input, analyzes symbol-backed functions, translates the supported subset and writes generated C++ source.
+- The matching NDK/desktop toolchain must still compile that source into a host-specific shared module.
+- Packaging, manifest generation, checksum/signature and installation are not implemented yet.
+- All of this work remains outside the game process.
 
 **PPSSPP runtime**
 - Runs on the Android/Windows device.
@@ -155,11 +155,13 @@ The current prototype returns after one native block and binary-searches the mod
 
 ## 6. Current-code mapping
 
-- `AOTModule.*`: existing module identity and ABI version.
+- `AOTModule.*`: runtime module identity and ABI version.
+- `AOTRuntimeHash.*`: lightweight runtime-only source-range fingerprint verification.
 - `AOTAnalysis.*`: existing function inventory, source hashing and semantic project metadata.
 - `AOTTranslator.h/.cpp`: existing conservative integer-subset translator. `TranslateCodeImage()` consumes caller-owned executable segments without accessing PPSSPP's live PSP memory map. `ComputeExecutableHashForImage()` produces the same canonical SHA-256 format used by runtime verification.
 - `AOTELFReader.h/.cpp`: file-backed input for raw ELF, raw PRX and PBP EBOOT files. It attempts PPSSPP PRX decryption, then extracts executable PT_LOAD segments, checks bounds/alignment/overlap and validates the original entry point without calling `ElfReader::LoadInto()`. It also extracts bounded `STT_FUNC` symbols from allocated executable sections into a conservative function inventory, rejecting missing/stripped symbols rather than guessing boundaries.
 - `AOTBuildPipeline.h/.cpp`: orchestration entry points `BuildELFNativeModuleSource()` and `BuildPSPExecutableNativeModuleSource()`. They connect file input, ELF extraction, symbol inventory, image translation, the exact native-entry source hash and C++ module source emission. The caller selects the target host architecture and supplies game/project identity.
+- `tools/aot-builder/main.cpp`: explicit host CLI. It accepts `<input> <game-id> <target-arch> <ppsspp-git-version> <output.cpp>` and writes generated source. It does not compile the shared library or package the final artifact.
 - `AOTTranslatorInternal.h`: shared offline emission helpers used by both the translator and native-source generator.
 - `AOTPPSSPPAdapter.cpp`: compatibility adapter for existing callers that still need to copy bytes from live PSP memory. The standalone builder must not depend on this adapter.
 - `AOTNativeSource.cpp`: existing generator for editable C++ shared-module source. The generated source is compiled by a host toolchain outside gameplay.
@@ -179,7 +181,7 @@ The translator now consumes an in-memory executable image supplied by its caller
 3. Extend file input to ISO/CSO/PBP and PPSSPP-compatible PRX decryption/rebasing; keep malformed or unsupported inputs rejected.
 4. Extend function discovery beyond symbol-backed ELF files with verified control-flow analysis; keep stripped or uncertain ranges explicitly uncovered.
 5. Define the package manifest and parser with strict size/count/bounds checks.
-6. Build the command-line host tool around `BuildPSPExecutableNativeModuleSource()`, including ISO/CSO support, input-file access, NDK/desktop toolchain invocation, output packaging and reproducible build metadata.
+6. Extend the host CLI input reader with ISO/CSO support; then add target-toolchain invocation, shared-library linking, package output and reproducible build metadata.
 7. Add region construction and direct internal branch emission.
 8. Reuse proven PPSSPP JIT memory access semantics in the offline emitter.
 9. Add execution-aware module lifetime/invalidation.
