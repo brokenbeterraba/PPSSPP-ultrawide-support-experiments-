@@ -98,7 +98,13 @@ static Path GetAOTCaptureInventoryPath(const std::string &gameID) {
 static void LoadAOTCaptureInventory(const std::string &gameID,
 	std::vector<std::pair<u32, u32>> *ranges, std::unordered_set<u32> *addresses) {
 	if (!ranges || !addresses || !IsSafeAOTCaptureGameID(gameID)) return;
-	const Path path = GetAOTCaptureInventoryPath(gameID);
+	Path path = GetAOTCaptureInventoryPath(gameID);
+	const Path backupPath = GetAOTCaptureInventoryDirectory(gameID) / "captured-blocks.txt.bak";
+	// A previous save may have been interrupted after preserving the old inventory but
+	// before promoting the completed temporary file.
+	if (!File::Exists(path) && File::Exists(backupPath)) {
+		path = backupPath;
+	}
 	if (!File::Exists(path) || File::GetFileSize(path) > MAX_AOT_CAPTURE_FILE_BYTES) return;
 	std::string contents;
 	if (!File::ReadTextFileToString(path, &contents)) return;
@@ -119,7 +125,8 @@ static void LoadAOTCaptureInventory(const std::string &gameID,
 			line[length] = '\0';
 			unsigned int address = 0;
 			unsigned int size = 0;
-			if (std::sscanf(line, "%x %x", &address, &size) == 2 &&
+			char trailing = 0;
+			if (std::sscanf(line, "%x %x %c", &address, &size, &trailing) == 2 &&
 				address != 0 && (address & 3) == 0 && size >= 4 && (size & 3) == 0 &&
 				address <= 0xFFFFFFFFu - size && size <= 0x10000 &&
 				addresses->insert(address).second) {
@@ -136,11 +143,15 @@ static void SaveAOTCaptureInventory(const std::string &gameID,
 	if (!IsSafeAOTCaptureGameID(gameID)) return;
 	std::lock_guard<std::mutex> guard(g_aotCaptureInventoryMutex);
 	const Path path = GetAOTCaptureInventoryPath(gameID);
+	const Path directory = GetAOTCaptureInventoryDirectory(gameID);
+	const Path temporaryPath = directory / "captured-blocks.txt.tmp";
+	const Path backupPath = directory / "captured-blocks.txt.bak";
 	if (ranges.empty()) {
 		if (File::Exists(path)) File::Delete(path, true);
+		if (File::Exists(temporaryPath)) File::Delete(temporaryPath, true);
+		if (File::Exists(backupPath)) File::Delete(backupPath, true);
 		return;
 	}
-	const Path directory = GetAOTCaptureInventoryDirectory(gameID);
 	if (!File::CreateFullPath(directory)) {
 		WARN_LOG(Log::JIT, "Could not create AOT capture directory for %s", gameID.c_str());
 		return;
@@ -151,9 +162,42 @@ static void SaveAOTCaptureInventory(const std::string &gameID,
 		std::snprintf(line, sizeof(line), "%08x %08x\n", range.first, range.second);
 		contents += line;
 	}
-	if (!File::WriteStringToFile(true, contents, path)) {
-		WARN_LOG(Log::JIT, "Could not save AOT capture inventory for %s", gameID.c_str());
+	// Write and close a temporary file first. Rename is atomic on native filesystems;
+	// on platforms where replacing an existing file is not supported, keep the previous
+	// inventory as a recoverable backup until the new file is in place.
+	if (!File::WriteDataToFile(true, contents.data(), contents.size(), temporaryPath)) {
+		File::Delete(temporaryPath, true);
+		WARN_LOG(Log::JIT, "Could not write temporary AOT capture inventory for %s", gameID.c_str());
+		return;
 	}
+	if (File::Rename(temporaryPath, path)) {
+		if (File::Exists(backupPath)) File::Delete(backupPath, true);
+		return;
+	}
+
+	bool movedPrevious = false;
+	if (File::Exists(path)) {
+		if (File::Exists(backupPath) && !File::Delete(backupPath, true)) {
+			File::Delete(temporaryPath, true);
+			WARN_LOG(Log::JIT, "Could not replace AOT capture inventory backup for %s", gameID.c_str());
+			return;
+		}
+		if (!File::Rename(path, backupPath)) {
+			File::Delete(temporaryPath, true);
+			WARN_LOG(Log::JIT, "Could not preserve previous AOT capture inventory for %s", gameID.c_str());
+			return;
+		}
+		movedPrevious = true;
+	}
+	if (!File::Rename(temporaryPath, path)) {
+		if (movedPrevious && !File::Rename(backupPath, path)) {
+			ERROR_LOG(Log::JIT, "Could not restore previous AOT capture inventory for %s", gameID.c_str());
+		}
+		File::Delete(temporaryPath, true);
+		WARN_LOG(Log::JIT, "Could not promote temporary AOT capture inventory for %s", gameID.c_str());
+		return;
+	}
+	if (movedPrevious && File::Exists(backupPath)) File::Delete(backupPath, true);
 }
 
 static void EnsureAOTCaptureInventory(MIPSState *mips) {
@@ -642,18 +686,22 @@ void MIPSState::RecordAOTCompiledBlock(u32 guestAddress) {
 	}
 	std::lock_guard<std::mutex> guard(g_aotCaptureInventoryMutex);
 	auto it = g_aotCaptureStates.find(this);
-	if (it == g_aotCaptureStates.end() || it->second.ranges.size() >= MAX_AOT_CAPTURED_BLOCKS) return;
+	if (it == g_aotCaptureStates.end()) return;
 	AOTCaptureState &state = it->second;
-	if (state.addresses.insert(block.addr).second) {
-		state.ranges.push_back({ block.addr, block.sizeInBytes });
-	} else {
+	if (state.addresses.find(block.addr) != state.addresses.end()) {
+		// Existing blocks may be recompiled with a different extent after cache invalidation.
 		for (auto &captured : state.ranges) {
 			if (captured.first == block.addr) {
 				captured.second = block.sizeInBytes;
-				break;
+				return;
 			}
 		}
+		// Repair the deduplication index if it ever becomes inconsistent with the range list.
+		state.addresses.erase(block.addr);
 	}
+	if (state.ranges.size() >= MAX_AOT_CAPTURED_BLOCKS) return;
+	state.addresses.insert(block.addr);
+	state.ranges.push_back({ block.addr, block.sizeInBytes });
 }
 
 void MIPSState::GetAOTCapturedBlockRanges(std::vector<std::pair<u32, u32>> *ranges) const {

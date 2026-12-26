@@ -305,6 +305,7 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(!jalrSource.empty());
 	EXPECT_TRUE(jalrSource.find("branchTarget0 = (mips->r[8])") != std::string::npos);
 	EXPECT_TRUE(jalrSource.find("branchTarget0 = (mips->r[8] & ~3u)") == std::string::npos);
+	EXPECT_TRUE(GenerateEditableNativeModuleSource({ jumpBlock, jalrBlock }, identity).empty());
 	EXPECT_TRUE(ComputeDirectJumpTarget(0x0FFFFFFCu, 0x08000000u) == 0x10000000u);
 	EXPECT_TRUE(ComputeDirectJumpTarget(0x8FFFFFFCu, 0x08000000u) == 0x90000000u);
 

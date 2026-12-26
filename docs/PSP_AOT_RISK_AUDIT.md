@@ -57,3 +57,11 @@ No source behavior was changed by this audit document. This document records con
 - Preserved raw JR/JALR register targets so unaligned destinations fall back to PPSSPP's normal exception handling instead of being rounded down.
 - Rejected overlapping/duplicate executable hash ranges and fixed a short-range unsigned-underflow hazard in branch-delay-slot prescanning.
 - These are source and test changes only. No new build was started.
+
+
+## Progressive capture persistence hardening (2026-12-26)
+
+- Capture inventory writes now go through a temporary file and checked close before rename. A backup is preserved and recovered if a platform cannot atomically replace an existing file and the process is interrupted between moves.
+- The inventory parser rejects trailing garbage on a record instead of accepting a valid address/size prefix.
+- Recompiled blocks update their recorded extent even when the inventory has reached its maximum number of unique addresses.
+- Native source generation now rejects every guest memory instruction and invalid/overlapping/unsorted block list before emitting a descriptor.
