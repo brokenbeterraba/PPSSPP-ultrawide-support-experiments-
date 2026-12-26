@@ -16,6 +16,8 @@
 
 namespace MIPSComp::AOT {
 
+// Build-time source generation only. PPSSPP loads the compiled module; it does not compile here.
+
 static std::string EscapeCppString(const std::string &value) {
 	std::string escaped;
 	escaped.reserve(value.size() + 8);
