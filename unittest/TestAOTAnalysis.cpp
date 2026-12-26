@@ -658,6 +658,8 @@ bool TestAOTGeneratedNativeModuleExecution() {
 					}
 				}
 
+				// CTC1 ran through the interpreter on a state without a JIT; restore host FPU mode.
+				RestoreHostRoundingMode(true);
 				EXPECT_TRUE(mips.r[0] == 0);
 				for (int i = 0; i < 32; ++i) {
 					if (mips.r[i] != interpreted.r[i]) {
