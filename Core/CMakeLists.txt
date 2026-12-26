@@ -6,6 +6,8 @@ list(APPEND CoreExtra
 	MIPS/AOT/AOTModule.cpp
 	MIPS/AOT/AOTModule.h
 	MIPS/AOT/AOTAnalysis.cpp
+	MIPS/AOT/AOTELFReader.cpp
+	MIPS/AOT/AOTELFReader.h
 	MIPS/AOT/AOTAnalysis.h
 	MIPS/AOT/AOTTranslator.cpp
 	MIPS/AOT/AOTPPSSPPAdapter.cpp
