@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <string>
 #include <vector>
 #include "Common/CommonTypes.h"
 #include "Common/File/Path.h"
@@ -55,6 +56,16 @@ constexpr u32 SEGMENT_NOT_LOADED = 0xFFFFFFFF;
 class BlockAllocator;
 // EXPERIMENT: when set, LoadInto allocates from this partition.
 extern BlockAllocator *g_elfAllocatorOverride;
+
+struct ElfLoadableSegmentView {
+	u32 virtualAddress = 0;
+	u32 fileOffset = 0;
+	u32 fileSize = 0;
+	u32 memorySize = 0;
+	u32 flags = 0;
+	u32 alignment = 0;
+	const u8 *data = nullptr;  // View into the caller-owned ELF buffer.
+};
 
 class ElfReader {
 public:
@@ -114,6 +125,69 @@ public:
 		if (segments[segment].p_offset >= size_)
 			return nullptr;
 		return GetPtr(segments[segment].p_offset);
+	}
+
+	// Extracts validated PT_LOAD metadata without allocating PSP memory or applying relocations.
+	// Returned data pointers remain valid only while the input file buffer stays alive.
+	bool GetLoadableSegments(std::vector<ElfLoadableSegmentView> *out, std::string *error = nullptr) const {
+		auto fail = [error](const char *message) {
+			if (error) *error = message;
+			return false;
+		};
+		if (!out) return fail("ELF segment output pointer is null.");
+		out->clear();
+		if (!header || size_ < sizeof(Elf32_Ehdr)) return fail("ELF header is truncated.");
+		if (header->e_ident[EI_MAG0] != ELFMAG0 || header->e_ident[EI_MAG1] != ELFMAG1 ||
+			header->e_ident[EI_MAG2] != ELFMAG2 || header->e_ident[EI_MAG3] != ELFMAG3) {
+			return fail("Input does not have an ELF signature.");
+		}
+		if (header->e_ident[EI_CLASS] != ELFCLASS32 || header->e_ident[EI_DATA] != ELFDATA2LSB) {
+			return fail("Only little-endian ELF32 inputs are supported.");
+		}
+		if (header->e_machine != EM_MIPS) return fail("ELF machine is not MIPS.");
+		if (header->e_ehsize != sizeof(Elf32_Ehdr) || header->e_phentsize != sizeof(Elf32_Phdr)) {
+			return fail("ELF header or program-header size is not supported.");
+		}
+		const u64 programHeaderEnd = static_cast<u64>(header->e_phoff) +
+			static_cast<u64>(sizeof(Elf32_Phdr)) * header->e_phnum;
+		if (programHeaderEnd > size_) return fail("ELF program-header table extends past the input.");
+		if (header->e_phnum == 0) return fail("ELF contains no program headers.");
+
+		constexpr u64 MAX_LOADABLE_MEMORY_BYTES = 256u * 1024u * 1024u;
+		u64 totalMemoryBytes = 0;
+		for (int i = 0; i < GetNumSegments(); ++i) {
+			const Elf32_Phdr &program = segments[i];
+			if (program.p_type != PT_LOAD) continue;
+			const u64 fileEnd = static_cast<u64>(program.p_offset) + program.p_filesz;
+			const u64 memoryEnd = static_cast<u64>(program.p_vaddr) + program.p_memsz;
+			if (program.p_filesz > program.p_memsz || fileEnd > size_ || memoryEnd > 0x100000000ULL) {
+				out->clear();
+				return fail("ELF loadable segment has invalid file or memory bounds.");
+			}
+			const u32 align = program.p_align;
+			if (align > 1 && ((align & (align - 1)) != 0 ||
+				((program.p_vaddr - program.p_offset) & (align - 1)) != 0)) {
+				out->clear();
+				return fail("ELF loadable segment alignment is invalid.");
+			}
+			totalMemoryBytes += program.p_memsz;
+			if (totalMemoryBytes > MAX_LOADABLE_MEMORY_BYTES) {
+				out->clear();
+				return fail("ELF loadable segments exceed the supported memory bound.");
+			}
+			ElfLoadableSegmentView view;
+			view.virtualAddress = program.p_vaddr;
+			view.fileOffset = program.p_offset;
+			view.fileSize = program.p_filesz;
+			view.memorySize = program.p_memsz;
+			view.flags = program.p_flags;
+			view.alignment = align;
+			view.data = program.p_filesz != 0 ? reinterpret_cast<const u8 *>(base) + program.p_offset : nullptr;
+			out->push_back(view);
+		}
+		if (out->empty()) return fail("ELF contains no loadable segments.");
+		if (error) error->clear();
+		return true;
 	}
 	u32 GetSectionAddr(SectionID section) const {
 		if (section < 0 || section >= GetNumSections() || !sectionAddrs)
