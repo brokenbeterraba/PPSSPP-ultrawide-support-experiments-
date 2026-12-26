@@ -4,15 +4,9 @@
 #include <cstdint>
 #include <iomanip>
 #include <sstream>
-#include <utility>
 
-#include "Common/Crypto/sha256.h"
-#include "Common/Data/Format/JSONWriter.h"
-#include "Core/MemMap.h"
 #include "Core/MIPS/AOT/AOTAnalysis.h"
-#include "Core/MIPS/MIPSAnalyst.h"
-#include "Core/MIPS/MIPSTables.h"
-#include "Core/MIPS/MIPSCodeUtils.h"
+#include "Core/MIPS/AOT/AOTTranslatorInternal.h"
 
 namespace MIPSComp::AOT {
 
@@ -93,15 +87,15 @@ std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockReco
 		out << "\tif (!opaque || !runtime || runtime->structSize < sizeof(NativeRuntimeAPIv1)) return NativeEntryResult::Fallback;" << '\n';
 		out << "\tauto *mips = static_cast<MIPSState *>(opaque);" << '\n';
 		out << "\tif (mips->pc != 0x" << block.guestAddress << "u || mips->inDelaySlot) return NativeEntryResult::Fallback;" << '\n';
-		const bool branchBlock = block.instructions.size() == 2 && IsSupportedBranchInstruction(block.instructions[0]);
+		const bool branchBlock = block.instructions.size() == 2 && Internal::IsSupportedBranchInstruction(block.instructions[0]);
 		if (branchBlock) {
-			if (!EmitBranchAndDelaySlot(block.instructions[0], block.instructions[1], 0, out)) {
+			if (!Internal::EmitBranchAndDelaySlot(block.instructions[0], block.instructions[1], 0, out)) {
 				return {};
 			}
 		} else {
 			for (size_t i = 0; i < block.instructions.size(); ++i) {
 				std::ostringstream instruction;
-				if (!EmitSimpleAluInstruction(block.instructions[i], i, instruction)) {
+				if (!Internal::EmitSimpleAluInstruction(block.instructions[i], i, instruction)) {
 					return {};
 				}
 				out << instruction.str();
