@@ -532,6 +532,37 @@ static u32 ReadCodeImageInstruction(const std::vector<CodeImageSegment> &image, 
 	return segment.instructions[static_cast<size_t>(byteOffset / 4)];
 }
 
+static bool ValidateCodeImageSegments(const std::vector<CodeImageSegment> &image, std::string *error) {
+	constexpr size_t MAX_IMAGE_SEGMENTS = 65536;
+	constexpr uint64_t MAX_IMAGE_BYTES = 128u * 1024u * 1024u;
+	if (image.size() > MAX_IMAGE_SEGMENTS) {
+		return SetError(error, "The executable image contains too many segments.");
+	}
+	uint64_t previousImageEnd = 0;
+	uint64_t totalImageBytes = 0;
+	bool firstImageSegment = true;
+	for (const CodeImageSegment &segment : image) {
+		if (segment.instructions.empty() || (segment.guestAddress & 3) != 0 ||
+			segment.instructions.size() > 0x3FFFFFFFu ||
+			segment.guestAddress > 0xFFFFFFFFu - static_cast<u32>(segment.instructions.size() * 4)) {
+			return SetError(error, "An executable image segment has invalid address or size metadata.");
+		}
+		const uint64_t segmentBytes = static_cast<uint64_t>(segment.instructions.size()) * 4u;
+		const uint64_t imageEnd = static_cast<uint64_t>(segment.guestAddress) + segmentBytes;
+		if (!firstImageSegment && segment.guestAddress < previousImageEnd) {
+			return SetError(error, "Executable image segments must be sorted and non-overlapping.");
+		}
+		firstImageSegment = false;
+		previousImageEnd = imageEnd;
+		totalImageBytes += segmentBytes;
+		if (totalImageBytes > MAX_IMAGE_BYTES) {
+			return SetError(error, "The executable image exceeds the maximum supported size.");
+		}
+	}
+	return true;
+}
+
+
 bool TranslateCodeImage(const FunctionInventory &inventory, const std::vector<CodeImageSegment> &image, std::vector<NativeBlockRecord> *blocks, std::string *error) {
 	if (!blocks) {
 		return SetError(error, "The native block output pointer is null.");
@@ -541,23 +572,7 @@ bool TranslateCodeImage(const FunctionInventory &inventory, const std::vector<Co
 		return SetError(error, "No analyzed PSP functions are available for translation.");
 	}
 
-	// Image segments must be sorted, aligned, bounded, and non-overlapping. Requiring
-	// this once keeps instruction lookup deterministic and avoids per-instruction maps.
-	uint64_t previousImageEnd = 0;
-	bool firstImageSegment = true;
-	for (const CodeImageSegment &segment : image) {
-		if (segment.instructions.empty() || (segment.guestAddress & 3) != 0 ||
-			segment.instructions.size() > 0x3FFFFFFFu ||
-			segment.guestAddress > 0xFFFFFFFFu - static_cast<u32>(segment.instructions.size() * 4)) {
-			return SetError(error, "An executable image segment has invalid address or size metadata.");
-		}
-		const uint64_t imageEnd = static_cast<uint64_t>(segment.guestAddress) + segment.instructions.size() * 4u;
-		if (!firstImageSegment && segment.guestAddress < previousImageEnd) {
-			return SetError(error, "Executable image segments must be sorted and non-overlapping.");
-		}
-		firstImageSegment = false;
-		previousImageEnd = imageEnd;
-	}
+	if (!ValidateCodeImageSegments(image, error)) return false;
 
 	// Keep translation bounded, but don't stop after an arbitrary 64-instruction prefix.
 	// Export is an explicit developer action, so a larger bounded scan is preferable to
@@ -735,6 +750,7 @@ bool ComputeExecutableHashForImage(const std::vector<CodeRange> &ranges,
 	if (ranges.empty()) {
 		return SetError(error, "No executable ranges were supplied for fingerprinting.");
 	}
+	if (!ValidateCodeImageSegments(image, error)) return false;
 
 	std::vector<CodeRange> sorted = ranges;
 	std::sort(sorted.begin(), sorted.end(), [](const CodeRange &a, const CodeRange &b) {
