@@ -152,6 +152,7 @@ static void EnsureAOTCaptureInventory(MIPSState *mips) {
 	if (!mips || !g_Config.IsGameSpecific()) return;
 	const std::string gameID = g_Config.GetGameID();
 	if (!IsSafeAOTCaptureGameID(gameID) || mips->aotCaptureGameID_ == gameID) return;
+	std::lock_guard<std::mutex> guard(g_aotCaptureInventoryMutex);
 	mips->aotCaptureGameID_ = gameID;
 	mips->aotCapturedBlockRanges_.clear();
 	mips->aotCapturedBlockAddresses_.clear();
