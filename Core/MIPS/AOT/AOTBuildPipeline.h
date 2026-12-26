@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <string>
 
 #include "Core/MIPS/AOT/AOTAnalysis.h"
