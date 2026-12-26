@@ -51,6 +51,7 @@ A successful CI build confirms compilation and packaging only. It does not prove
 The implementation was developed and iterated with assistance from ChatGPT and Claude. The repository's commit history records the project changes; the upstream pull request will describe the exact code contribution and validation results.
 
 ## Documentation
+- [Native AOT runtime architecture and implementation roadmap](docs/AOTNativeRuntimeArchitecture.md)
 
 - [Implementation proposal and validation checklist](docs/DisplayAspectRatioProposal.md)
 - [Build and release notes](docs/ReleaseNotes-Screen-Aspect-Ratio.md)
