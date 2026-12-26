@@ -148,18 +148,13 @@ std::string GenerateEditableInventorySource(const FunctionInventory &inventory, 
 
 
 // Emits one instruction from the deliberately conservative, straight-line integer subset.
-static bool IsSimpleMemoryInstruction(u32 op) {
-	// Memory operations are deliberately excluded from the native AOT subset for now.
-	// The current runtime callbacks use unchecked AddressSpace accesses and do not
-	// participate in the CPU's deferred code-cache invalidation protocol. In particular,
-	// a translated store could modify executable PSP memory while its own AOT module is
-	// running; unloading that module from the callback would be unsafe.
-	//
-	// Keep every load/store (including merge and COP1 transfers) on the ordinary PPSSPP
-	// JIT/interpreter path until memory-region semantics, exceptions, watchpoints, and
-	// deferred self-modifying-code invalidation are implemented and differentially tested.
-	(void)op;
-	return false;
+static bool IsGuestMemoryInstruction(u32 op) {
+	// All Allegrex load/store opcode groups remain on PPSSPP's normal JIT/interpreter path.
+	// AOT memory access is disabled until bus semantics, exceptions, watchpoints, and
+	// deferred self-modifying-code invalidation can be preserved without unloading a
+	// module while one of its own entry points is still executing.
+	const u32 primary = op >> 26;
+	return primary >= 32 && primary <= 63;
 }
 
 static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &out) {
@@ -179,100 +174,10 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 		}
 	};
 
-	// Basic PSP RAM loads/stores are emitted as one-instruction entries only.
-	// Invalid, misaligned and MMIO addresses fall back before changing guest state,
-	// allowing PPSSPP's normal memory exception and device paths to handle them.
-	if (IsSimpleMemoryInstruction(op)) {
-		const bool isFpuLoad = primary == 49;
-		const bool isFpuStore = primary == 57;
-		const bool isLoad = primary == 32 || primary == 33 || primary == 34 || primary == 35 ||
-			primary == 36 || primary == 37 || primary == 38 || isFpuLoad;
-		const bool isMergeAccess = primary == 34 || primary == 38 || primary == 42 || primary == 46;
-		emitA();
-		if ((!isLoad && !isFpuStore) || primary == 34 || primary == 38) {
-			emitB();
-		}
-		out << "\tconst std::uint32_t address" << index
-			<< " = a" << index << " + static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(0x"
-			<< std::hex << std::uppercase << imm << std::dec << "u)));\n";
-
-		if (isMergeAccess) {
-			out << "\tstd::uint32_t mergeAddressProbe" << index << " = 0;\n";
-			out << "\tif (!runtime->readU8(opaque, address" << index << ", &mergeAddressProbe" << index << ")) return NativeEntryResult::Fallback;\n";
-			out << "\tconst std::uint32_t alignedAddress" << index << " = address" << index << " & 0xFFFFFFFCu;\n";
-			out << "\tstd::uint32_t memoryValue" << index << " = 0;\n";
-			out << "\tif (!runtime->readU32(opaque, alignedAddress" << index << ", &memoryValue" << index << ")) return NativeEntryResult::Fallback;\n";
-			const std::string memoryValue = "memoryValue" + std::to_string(index);
-			const std::string address = "address" + std::to_string(index);
-			const std::string source = "b" + std::to_string(index);
-			const std::string shift = "((" + address + " & 3u) * 8u)";
-			if (primary == 34) {  // LWL.
-				out << "\tmips->r[" << rt << "] = (" << source << " & (0x00FFFFFFu >> " << shift
-					<< ")) | (" << memoryValue << " << (24u - " << shift << "));\n";
-			} else if (primary == 38) {  // LWR.
-				out << "\tmips->r[" << rt << "] = (" << source << " & (0xFFFFFF00u << (24u - " << shift
-					<< "))) | (" << memoryValue << " >> " << shift << ");\n";
-			} else {
-				if (primary == 42) {  // SWL.
-					out << "\tconst std::uint32_t mergedValue" << index << " = (" << source
-						<< " >> (24u - " << shift << ")) | (" << memoryValue << " & (0xFFFFFF00u << " << shift << "));\n";
-				} else {  // SWR.
-					out << "\tconst std::uint32_t mergedValue" << index << " = (" << source
-						<< " << " << shift << ") | (" << memoryValue << " & (0x00FFFFFFu >> (24u - " << shift << ")));\n";
-				}
-				out << "\tif (!runtime->writeU32(opaque, alignedAddress" << index << ", mergedValue" << index
-					<< ")) return NativeEntryResult::Fallback;\n";
-			}
-			return true;
-		}
-
-		switch (primary) {
-		case 32:  // LB.
-		case 36:  // LBU.
-			out << "\tstd::uint32_t memoryValue" << index << " = 0;\n";
-			out << "\tif (!runtime->readU8(opaque, address" << index << ", &memoryValue" << index << ")) return NativeEntryResult::Fallback;\n";
-			if (primary == 32) {
-				out << "\tmips->r[" << rt << "] = (memoryValue" << index << " & 0x80u) ? (memoryValue" << index << " | 0xFFFFFF00u) : memoryValue" << index << ";\n";
-			} else {
-				out << "\tmips->r[" << rt << "] = memoryValue" << index << ";\n";
-			}
-			break;
-		case 33:  // LH.
-		case 37:  // LHU.
-			out << "\tstd::uint32_t memoryValue" << index << " = 0;\n";
-			out << "\tif (!runtime->readU16(opaque, address" << index << ", &memoryValue" << index << ")) return NativeEntryResult::Fallback;\n";
-			if (primary == 33) {
-				out << "\tmips->r[" << rt << "] = (memoryValue" << index << " & 0x8000u) ? (memoryValue" << index << " | 0xFFFF0000u) : memoryValue" << index << ";\n";
-			} else {
-				out << "\tmips->r[" << rt << "] = memoryValue" << index << ";\n";
-			}
-			break;
-		case 35:  // LW.
-		case 49:  // LWC1, raw FPR word.
-			out << "\tstd::uint32_t memoryValue" << index << " = 0;\n";
-			out << "\tif (!runtime->readU32(opaque, address" << index << ", &memoryValue" << index << ")) return NativeEntryResult::Fallback;\n";
-			if (isFpuLoad) {
-				out << "\tmips->fi[" << rt << "] = memoryValue" << index << ";\n";
-			} else {
-				out << "\tmips->r[" << rt << "] = memoryValue" << index << ";\n";
-			}
-			break;
-		case 40:  // SB.
-			out << "\tif (!runtime->writeU8(opaque, address" << index << ", b" << index << ")) return NativeEntryResult::Fallback;\n";
-			break;
-		case 41:  // SH.
-			out << "\tif (!runtime->writeU16(opaque, address" << index << ", b" << index << ")) return NativeEntryResult::Fallback;\n";
-			break;
-		case 43:  // SW.
-			out << "\tif (!runtime->writeU32(opaque, address" << index << ", b" << index << ")) return NativeEntryResult::Fallback;\n";
-			break;
-		case 57:  // SWC1, raw FPR word.
-			out << "\tif (!runtime->writeU32(opaque, address" << index << ", mips->fi[" << rt << "])) return NativeEntryResult::Fallback;\n";
-			break;
-		default:
-			return false;
-		}
-		return true;
+	// Memory instructions are never emitted by this translator; reject them before
+	// reaching any integer or coprocessor decoder.
+	if (IsGuestMemoryInstruction(op)) {
+		return false;
 	}
 
 
@@ -319,10 +224,12 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			emitB();
 			emitResult(rd, "b" + std::to_string(index) + " << " + std::to_string(sa) + "u");
 			return true;
-		case 2:  // SRL / ROTR: Allegrex uses only the low rs bit as the rotate selector.
+		case 2:  // SRL / ROTR.
+			// ROTR is encoded with rs == 1; all other nonzero values are reserved.
+			if (rs != 0 && rs != 1) return false;
 			if (rd == 0) return true;
 			emitB();
-			if (rs & 1) {
+			if (rs == 1) {
 				const u32 rotate = sa & 31;
 				const std::string value = "b" + std::to_string(index);
 				const std::string expression = rotate == 0 ? value :
@@ -348,10 +255,12 @@ static bool EmitSimpleAluInstruction(u32 op, size_t index, std::ostringstream &o
 			emitA(); emitB();
 			emitResult(rd, "b" + std::to_string(index) + " << (a" + std::to_string(index) + " & 31u)");
 			return true;
-		case 6:  // SRLV / ROTRV: Allegrex uses only the low sa bit as the rotate selector.
+		case 6:  // SRLV / ROTRV.
+			// ROTRV is encoded with sa == 1; all other nonzero values are reserved.
+			if (sa != 0 && sa != 1) return false;
 			if (rd == 0) return true;
 			emitA(); emitB();
-			if (sa & 1) {
+			if (sa == 1) {
 				const std::string shift = "(a" + std::to_string(index) + " & 31u)";
 				const std::string value = "b" + std::to_string(index);
 				emitResult(rd, "(" + value + " >> " + shift + ") | (" + value + " << ((32u - " + shift + ") & 31u))");
@@ -625,7 +534,7 @@ static bool IsSupportedBranchInstruction(u32 op) {
 }
 
 static bool EmitBranchAndDelaySlot(u32 branchOp, u32 delayOp, size_t index, std::ostringstream &out) {
-	if (!IsSupportedBranchInstruction(branchOp) || IsSupportedBranchInstruction(delayOp) || IsSimpleMemoryInstruction(delayOp)) {
+	if (!IsSupportedBranchInstruction(branchOp) || IsSupportedBranchInstruction(delayOp) || IsGuestMemoryInstruction(delayOp)) {
 		return false;
 	}
 	const u32 primary = branchOp >> 26;
@@ -688,7 +597,9 @@ static bool EmitBranchAndDelaySlot(u32 branchOp, u32 delayOp, size_t index, std:
 			[&]() { std::ostringstream v; v << std::hex << std::uppercase << imm; return v.str(); }() + "u)) * 4)";
 		break;
 	case 0:
-		target = "(mips->r[" + std::to_string(rs) + "] & ~3u)";
+		// JR/JALR use the raw register target. An unaligned target must fall back so
+		// PPSSPP can raise the architectural address exception instead of rounding it down.
+		target = "(mips->r[" + std::to_string(rs) + "])";
 		linkToRD = funct == 9 && rd != 0;
 		break;
 	default:
@@ -730,15 +641,24 @@ bool ComputeExecutableHashForRanges(const std::vector<CodeRange> &ranges, std::s
 
 	std::vector<CodeRange> sorted = ranges;
 	std::sort(sorted.begin(), sorted.end(), [](const CodeRange &a, const CodeRange &b) {
-		return a.guestAddress < b.guestAddress;
+		if (a.guestAddress != b.guestAddress) return a.guestAddress < b.guestAddress;
+		return a.guestSize < b.guestSize;
 	});
 
 	uint64_t totalBytes = 0;
+	uint64_t previousEnd = 0;
+	bool firstRange = true;
 	for (const CodeRange &range : sorted) {
 		if (range.guestSize < 4 || (range.guestAddress & 3) != 0 || (range.guestSize & 3) != 0 ||
 			range.guestAddress > 0xFFFFFFFFu - range.guestSize) {
 			return SetError(error, "A native code range has invalid address or size metadata.");
 		}
+		const uint64_t rangeEnd = static_cast<uint64_t>(range.guestAddress) + range.guestSize;
+		if (!firstRange && static_cast<uint64_t>(range.guestAddress) < previousEnd) {
+			return SetError(error, "Executable code ranges overlap or contain duplicate starts.");
+		}
+		firstRange = false;
+		previousEnd = rangeEnd;
 		totalBytes += range.guestSize;
 		if (totalBytes > 64u * 1024u * 1024u) {
 			return SetError(error, "The native code ranges are too large to fingerprint safely.");
@@ -861,7 +781,7 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 					directBranchTargets.push_back(target);
 				}
 				// A branch in a delay slot is not a supported nested control-flow form.
-				if (scan <= end - 8) scan += 4;
+				if (end - scan >= 8) scan += 4;
 			}
 		}
 		std::sort(directBranchTargets.begin(), directBranchTargets.end());
@@ -892,7 +812,7 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 			}
 			const Memory::Opcode opcodeObject = Memory::ReadUnchecked_Instruction(address);
 			const u32 opcode = opcodeObject.encoding;
-			const bool memoryInstruction = IsSimpleMemoryInstruction(opcode);
+			const bool memoryInstruction = IsGuestMemoryInstruction(opcode);
 			if (!block.instructions.empty() && std::binary_search(directBranchTargets.begin(), directBranchTargets.end(), address)) {
 				flushBlock();
 			}
@@ -906,7 +826,7 @@ bool TranslateStraightLinePrefixes(const FunctionInventory &inventory, std::vect
 				}
 				const u32 delayOp = Memory::ReadUnchecked_Instruction(address + 4).encoding;
 				std::ostringstream delayCheck;
-				if (IsSimpleMemoryInstruction(delayOp) || IsSupportedBranchInstruction(delayOp) ||
+				if (IsGuestMemoryInstruction(delayOp) || IsSupportedBranchInstruction(delayOp) ||
 					!EmitSimpleAluInstruction(delayOp, 1, delayCheck)) {
 					break;
 				}
@@ -1019,7 +939,7 @@ std::string GenerateEditableNativeModuleSource(const std::vector<NativeBlockReco
 	out << "}" << '\n' << '\n';
 
 	for (const NativeBlockRecord &block : blocks) {
-		const bool containsMemory = std::any_of(block.instructions.begin(), block.instructions.end(), IsSimpleMemoryInstruction);
+		const bool containsMemory = std::any_of(block.instructions.begin(), block.instructions.end(), IsGuestMemoryInstruction);
 		if (block.instructions.empty() || block.downcountAmount <= 0 || block.guestSize != block.instructions.size() * 4 ||
 			block.guestAddress > 0xFFFFFFFFu - block.guestSize || (containsMemory && block.instructions.size() != 1)) {
 			return {};

@@ -171,8 +171,12 @@ bool TestAOTInventorySource() {
 	}
 	const u32 invalidExtAddress = 0x08805200u;
 	const u32 invalidInsAddress = 0x08805210u;
+	const u32 invalidRotrAddress = 0x08805220u;
+	const u32 invalidRotrvAddress = 0x08805230u;
 	Memory::WriteUnchecked_U32(0x7C62F840u, invalidExtAddress);  // EXT size crosses bit 31.
 	Memory::WriteUnchecked_U32(0x7C621104u, invalidInsAddress);  // INS msb is below lsb.
+	Memory::WriteUnchecked_U32(0x00611042u, invalidRotrAddress);  // Reserved rs field in SRL/ROTR.
+	Memory::WriteUnchecked_U32(0x002218C6u, invalidRotrvAddress);  // Reserved sa field in SRLV/ROTRV.
 	FunctionRecord splitFunction;
 	splitFunction.guestAddress = splitFunctionAddress;
 	splitFunction.size = static_cast<u32>(sizeof(splitInstructions));
@@ -193,6 +197,14 @@ bool TestAOTInventorySource() {
 	invalidInsFunction.guestAddress = invalidInsAddress;
 	invalidInsFunction.size = 4;
 	translationInventory.functions.push_back(invalidInsFunction);
+	FunctionRecord invalidRotrFunction;
+	invalidRotrFunction.guestAddress = invalidRotrAddress;
+	invalidRotrFunction.size = 4;
+	translationInventory.functions.push_back(invalidRotrFunction);
+	FunctionRecord invalidRotrvFunction;
+	invalidRotrvFunction.guestAddress = invalidRotrvAddress;
+	invalidRotrvFunction.size = 4;
+	translationInventory.functions.push_back(invalidRotrvFunction);
 	FunctionRecord longFunction;
 	longFunction.guestAddress = longFunctionAddress;
 	longFunction.size = static_cast<u32>(longFunctionInstructions.size() * sizeof(u32));
@@ -242,6 +254,8 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(translatedBlocks[fpBranchBlockIndex + 2].instructions == std::vector<u32>{ fpBranchInstructions[3] });
 	EXPECT_TRUE(std::none_of(translatedBlocks.begin(), translatedBlocks.end(), [&](const NativeBlockRecord &entry) { return entry.guestAddress == invalidExtAddress; }));
 	EXPECT_TRUE(std::none_of(translatedBlocks.begin(), translatedBlocks.end(), [&](const NativeBlockRecord &entry) { return entry.guestAddress == invalidInsAddress; }));
+	EXPECT_TRUE(std::none_of(translatedBlocks.begin(), translatedBlocks.end(), [&](const NativeBlockRecord &entry) { return entry.guestAddress == invalidRotrAddress; }));
+	EXPECT_TRUE(std::none_of(translatedBlocks.begin(), translatedBlocks.end(), [&](const NativeBlockRecord &entry) { return entry.guestAddress == invalidRotrvAddress; }));
 	const auto longFunctionBlock = std::find_if(translatedBlocks.begin(), translatedBlocks.end(), [&](const NativeBlockRecord &entry) {
 		return entry.guestAddress == longFunctionAddress;
 	});
@@ -259,6 +273,9 @@ bool TestAOTInventorySource() {
 		Memory::Shutdown();
 		return false;
 	}
+	std::string overlapHash;
+	EXPECT_FALSE(ComputeExecutableHashForRanges({ { 0x08804000u, 8 }, { 0x08804004u, 8 } }, &overlapHash, &hashError));
+	EXPECT_TRUE(overlapHash.empty());
 	// Generate the shared module from the translator's actual output, not a hand-built block.
 	identity.architecture = GetHostArchitecture();
 	identity.executableHash = executableHash;
@@ -278,6 +295,15 @@ bool TestAOTInventorySource() {
 	const std::string jumpSource = GenerateEditableNativeModuleSource({ jumpBlock }, identity);
 	EXPECT_TRUE(jumpSource.find("((branchPC0 + 4u) & 0xF0000000u)") != std::string::npos);
 	EXPECT_TRUE(jumpSource.find("0x0u << 2") != std::string::npos);
+	NativeBlockRecord jalrBlock;
+	jalrBlock.guestAddress = 0x08806100u;
+	jalrBlock.guestSize = 8;
+	jalrBlock.downcountAmount = 2;
+	jalrBlock.instructions = { 0x0100F809u, 0x00000000u };  // JALR r31, r8; NOP.
+	const std::string jalrSource = GenerateEditableNativeModuleSource({ jalrBlock }, identity);
+	EXPECT_TRUE(!jalrSource.empty());
+	EXPECT_TRUE(jalrSource.find("branchTarget0 = (mips->r[8])") != std::string::npos);
+	EXPECT_TRUE(jalrSource.find("branchTarget0 = (mips->r[8] & ~3u)") == std::string::npos);
 	EXPECT_TRUE(ComputeDirectJumpTarget(0x0FFFFFFCu, 0x08000000u) == 0x10000000u);
 	EXPECT_TRUE(ComputeDirectJumpTarget(0x8FFFFFFCu, 0x08000000u) == 0x90000000u);
 
@@ -307,16 +333,18 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("0xFFu") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("destinationMask") == std::string::npos);
 	EXPECT_TRUE(nativeSource.find("a36 ^ 0x80000000u") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("AotBlock_8805000") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("AotBlock_8805080") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("AotBlock_8805090") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("AotBlock_88050A0") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("AotBlock_88050B0") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("AotBlock_88050C0") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("AotBlock_88050D0") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("AotBlock_88050E0") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("mips->fi[13] = memoryValue0") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("mips->fi[14]") != std::string::npos);
+	// Native output must not contain entries or memory callbacks for guest loads/stores.
+	for (u32 address : memoryFunctionAddresses) {
+		std::ostringstream blockName;
+		blockName << "AotBlock_" << std::hex << std::uppercase << address;
+		EXPECT_TRUE(nativeSource.find(blockName.str()) == std::string::npos);
+	}
+	EXPECT_TRUE(nativeSource.find("memoryValue") == std::string::npos);
+	EXPECT_TRUE(nativeSource.find("runtime->readU8") == std::string::npos);
+	EXPECT_TRUE(nativeSource.find("runtime->readU16") == std::string::npos);
+	EXPECT_TRUE(nativeSource.find("runtime->writeU8") == std::string::npos);
+	EXPECT_TRUE(nativeSource.find("runtime->writeU16") == std::string::npos);
+	EXPECT_TRUE(nativeSource.find("runtime->writeU32") == std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotBlock_8805100") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotBlock_8805104") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotBlock_8805108") != std::string::npos);
@@ -327,33 +355,21 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("mips->nextPC = branchTaken0 ? branchTarget0 : branchPC0 + 8u;") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->pc = branchPC0 + 4u;") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("runtime->readU32(opaque, branchTarget0, &branchTargetProbe0)") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("runtime->readU32(opaque, address0, &memoryValue0)") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("runtime->readU8(opaque, address0, &memoryValue0)") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("runtime->readU16(opaque, address0, &memoryValue0)") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("runtime->writeU8(opaque, address0, b0)") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("runtime->writeU16(opaque, address0, b0)") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("runtime->writeU32(opaque, address0, b0)") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("mergedValue0 = (b0 <<") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("runtime->writeU32(opaque, alignedAddress0, mergedValue0)") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("alignedAddress0") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("0x00FFFFFFu >>") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("0xFFFFFF00u <<") != std::string::npos);
-	EXPECT_TRUE(nativeSource.find("mergeAddressProbe0") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("runtime->readU32(opaque, address0, &memoryValue0)") == std::string::npos);
+	EXPECT_TRUE(nativeSource.find("runtime->readU8(opaque, address0, &memoryValue0)") == std::string::npos);
+	EXPECT_TRUE(nativeSource.find("runtime->readU16(opaque, address0, &memoryValue0)") == std::string::npos);
+	EXPECT_TRUE(nativeSource.find("alignedAddress0") == std::string::npos);
+	EXPECT_TRUE(nativeSource.find("mergeAddressProbe0") == std::string::npos);
 	EXPECT_TRUE(nativeSource.find("return NativeEntryResult::Fallback") != std::string::npos);
 
-	// Merge loads must read only; merge stores must emit a single validated write.
+	// Merge encodings are unsupported and must not be emitted in a hand-built block.
 	for (u32 memoryOp : { 0x88000000u, 0x98000000u, 0xA8000000u, 0xB8000000u }) {
 		NativeBlockRecord mergeBlock;
 		mergeBlock.guestAddress = 0x08806000u;
 		mergeBlock.guestSize = 4;
 		mergeBlock.downcountAmount = 1;
 		mergeBlock.instructions = { memoryOp };
-		const std::string mergeSource = GenerateEditableNativeModuleSource({ mergeBlock }, identity);
-		EXPECT_TRUE(!mergeSource.empty());
-		const bool mergeLoad = (memoryOp >> 26) == 34 || (memoryOp >> 26) == 38;
-		EXPECT_TRUE(mergeSource.find("runtime->readU32(opaque, alignedAddress0") != std::string::npos);
-		EXPECT_TRUE((mergeSource.find("runtime->writeU32(opaque, alignedAddress0") == std::string::npos) == mergeLoad);
-		EXPECT_TRUE((mergeSource.find("mergedValue0") != std::string::npos) == !mergeLoad);
+		EXPECT_TRUE(GenerateEditableNativeModuleSource({ mergeBlock }, identity).empty());
 	}
 
 
@@ -720,68 +736,35 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.downcount == interpreted.downcount);
 				EXPECT_TRUE(mips.downcount == 1000 - totalCycles);
 
-				// Exercise each standalone memory entry against PPSSPP's memory interpreter.
-				const u32 dataAddress = 0x08806000u;
-				Memory::WriteUnchecked_U32(0x12347F80u, dataAddress);
-				Memory::WriteUnchecked_U32(0xFEED8000u, dataAddress + 4);
-				Memory::WriteUnchecked_U32(0, dataAddress + 8);
-				Memory::WriteUnchecked_U32(0, dataAddress + 12);
-				Memory::WriteUnchecked_U32(0xAABBCCDDu, dataAddress + 16);
-				Memory::WriteUnchecked_U32(0x11223344u, dataAddress + 20);
-				Memory::WriteUnchecked_U32(0x89ABCDEFu, dataAddress + 24);
-				Memory::WriteUnchecked_U32(0, dataAddress + 28);
-				mips.r[10] = dataAddress;
-				mips.r[12] = 0xA1B2C3D4u;
-				mips.r[17] = 0xDEADBEEFu;
-				mips.r[18] = 0xCAFEBABEu;
-				mips.r[19] = 0x11223344u;
-				mips.r[20] = 0x55667788u;
-				mips.r[21] = 0xA1B2C3D4u;
-				mips.r[22] = 0x0F1E2D3Cu;
-				mips.fi[13] = 0;
-				mips.fi[14] = 0xDEADC0DEu;
-				MIPSState interpretedMemory;
-				interpretedMemory.InitRegisters();
-				std::memcpy(interpretedMemory.fi, mips.fi, sizeof(mips.fi));
-				interpretedMemory.space = mips.space;
+				// Guest memory operations must not be native AOT entries. JitAt may only compile
+				// the ordinary JIT fallback here; the compile callback must leave guest state intact.
 				for (size_t i = 0; i < ARRAY_SIZE(memoryInstructions); ++i) {
-					mips.pc = memoryFunctionAddresses[i];
+					const u32 address = memoryFunctionAddresses[i];
+					mips.pc = address;
+					mips.nextPC = address + 4;
 					mips.downcount = 100;
-					interpretedMemory.pc = memoryFunctionAddresses[i];
-					interpretedMemory.downcount = 100;
-					for (int reg = 0; reg < 32; ++reg) {
-						interpretedMemory.r[reg] = mips.r[reg];
-					}
-
+					mips.inDelaySlot = false;
+					u32 beforeRegs[32];
+					u32 beforeFpr[32];
+					std::memcpy(beforeRegs, mips.r, sizeof(beforeRegs));
+					std::memcpy(beforeFpr, mips.fi, sizeof(beforeFpr));
+					const u32 beforeHI = mips.hi;
+					const u32 beforeLO = mips.lo;
+					const u32 beforeFCR31 = mips.fcr31;
+					const u32 beforeFPCond = mips.fpcond;
+					EXPECT_TRUE(mips.FindAOTFunction(address) == nullptr);
 					MIPSComp::JitAt(&mips);
-					const Memory::Opcode memoryOpcode = Memory::ReadUnchecked_Instruction(memoryFunctionAddresses[i]);
-					if (i >= 13) {
-						MIPSInt::Int_FPULS(&interpretedMemory, MIPSOpcode(memoryOpcode));
-					} else {
-						MIPSInt::Int_ITypeMem(&interpretedMemory, MIPSOpcode(memoryOpcode));
-					}
-					interpretedMemory.downcount -= MIPSGetInstructionCycleEstimate(memoryOpcode);
-
-					EXPECT_TRUE(mips.pc == interpretedMemory.pc);
-					EXPECT_TRUE(mips.pc == memoryFunctionAddresses[i] + 4);
-					for (int reg = 0; reg < 32; ++reg) {
-						EXPECT_TRUE(mips.r[reg] == interpretedMemory.r[reg]);
-						EXPECT_TRUE(mips.fi[reg] == interpretedMemory.fi[reg]);
-					}
-					EXPECT_TRUE(mips.downcount == interpretedMemory.downcount);
+					EXPECT_TRUE(mips.pc == address);
+					EXPECT_TRUE(mips.nextPC == address + 4);
+					EXPECT_TRUE(mips.downcount == 100);
+					EXPECT_FALSE(mips.inDelaySlot);
+					EXPECT_TRUE(mips.hi == beforeHI);
+					EXPECT_TRUE(mips.lo == beforeLO);
+					EXPECT_TRUE(mips.fcr31 == beforeFCR31);
+					EXPECT_TRUE(mips.fpcond == beforeFPCond);
+					EXPECT_TRUE(std::memcmp(beforeRegs, mips.r, sizeof(beforeRegs)) == 0);
+					EXPECT_TRUE(std::memcmp(beforeFpr, mips.fi, sizeof(beforeFpr)) == 0);
 				}
-				EXPECT_TRUE(mips.r[11] == 0x12347F80u);
-				EXPECT_TRUE(mips.r[13] == 0xFFFFFF80u);
-				EXPECT_TRUE(mips.r[14] == 0x7Fu);
-				EXPECT_TRUE(mips.r[15] == 0x1234u);
-				EXPECT_TRUE(mips.r[16] == 0x8000u);
-				EXPECT_TRUE(Memory::ReadUnchecked_U32(dataAddress + 8) == 0xA1B2C3D4u);
-				EXPECT_TRUE(Memory::ReadUnchecked_U32(dataAddress + 12) == 0xBABE00EFu);
-				EXPECT_TRUE(mips.r[19] == 0x7F803344u);
-				EXPECT_TRUE(mips.r[20] == 0x55661234u);
-				EXPECT_TRUE(mips.fi[13] == 0x89ABCDEFu);
-				EXPECT_TRUE(Memory::ReadUnchecked_U32(dataAddress + 28) == 0xDEADC0DEu);
-				EXPECT_TRUE(Memory::ReadUnchecked_U32(dataAddress) == 0x2D3CA1B2u);
 
 				// A real function is split into ALU, memory, and ALU entries around its LW.
 				mips.r[10] = dataAddress;
@@ -800,8 +783,22 @@ bool TestAOTGeneratedNativeModuleExecution() {
 					for (int reg = 0; reg < 32; ++reg) {
 						interpretedSplit.r[reg] = mips.r[reg];
 					}
-					MIPSComp::JitAt(&mips);
 					const Memory::Opcode opcode = Memory::ReadUnchecked_Instruction(address);
+					if (i == 0) {
+						// The supported integer prefix is executed by the AOT entry.
+						MIPSComp::JitAt(&mips);
+					} else {
+						// The load and suffix have no AOT entry. JitAt selects ordinary JIT
+						// compilation; emulate its instruction here without the full timing loop.
+						EXPECT_TRUE(mips.FindAOTFunction(address) == nullptr);
+						MIPSComp::JitAt(&mips);
+						if (i == 1) {
+							MIPSInt::Int_ITypeMem(&mips, MIPSOpcode(opcode));
+						} else {
+							MIPSInt::Int_IType(&mips, MIPSOpcode(opcode));
+						}
+						mips.downcount -= MIPSGetInstructionCycleEstimate(opcode);
+					}
 					if (i == 1) {
 						MIPSInt::Int_ITypeMem(&interpretedSplit, MIPSOpcode(opcode));
 					} else {

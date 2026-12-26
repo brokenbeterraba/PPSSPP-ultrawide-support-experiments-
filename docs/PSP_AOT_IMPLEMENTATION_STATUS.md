@@ -143,12 +143,12 @@ The runtime branch remains a reference for its IR source-emission approach, but 
 - This closes the guest-code discovery/selection loop, but it does not make module compilation automatic: exporting the editable project and compiling the generated shared library remain explicit developer actions. The translator still emits only its supported subset and leaves unsupported functions/blocks to the ordinary JIT.
 
 
-## Corrected native memory emission and COP1 transfers (2026-12-26)
+## Historical experiment: native memory emission and COP1 transfers (superseded by v19 safety gate)
 
 - Fixed a translator control-flow error that previously returned success for regular memory instructions before emitting their actual access. LB/LH/LW/LBU/LHU and SB/SH/SW now emit the intended callback-based access; LWL/LWR/SWL/SWR retain aligned-word merge handling.
-- Added raw word-transfer support for LWC1 and SWC1 through the same validated RAM callbacks. Added MFC1/MTC1 and limited CFC1/CTC1 support (FCR0/FCR31 only). CTC1 updates the live JIT's FCR31 frontend state.
+- Added raw word-transfer support for LWC1/SWC1 through validated RAM callbacks in that earlier experiment. This memory translation was later disabled by the v19 safety gate. MFC1/MTC1 and limited CFC1/CTC1 support (FCR0/FCR31 only) remain part of the integer/COP1 register subset. CTC1 updates the live JIT's FCR31 frontend state.
 - Floating-point arithmetic, comparisons, conversions, branch-likely, and VFPU instructions remain unsupported in AOT and continue through the ordinary PPSSPP JIT/interpreter. This avoids substituting approximate host floating-point semantics for PSP behavior.
-- Extended the synthetic integration test to compare GPRs, raw FPR registers, FCR31/condition state, LWC1/SWC1 memory behavior, and the previously covered integer/memory/branch operations against the interpreter.
+- Extended the synthetic integration test at that point to compare GPRs, raw FPR registers, FCR31/condition state, LWC1/SWC1 memory behavior, and the previously covered integer/memory/branch operations against the interpreter. These native memory tests are superseded by the later v19 fallback-only tests.
 - Bumped module translator identity to `allegrex-straightline-v15`; modules generated under v14 or older are rejected rather than being loaded under the new semantics.
 - CI validation is required before considering these translator changes sound; no real-game compatibility or performance claims are made.
 
@@ -194,3 +194,11 @@ The runtime branch remains a reference for its IR source-emission approach, but 
 - This is a conservative correctness measure, not a completed memory implementation. Re-enable memory translation only after correct RAM/MMIO/exception/watchpoint semantics and deferred self-modifying-code invalidation are implemented and differentially tested.
 - Compared the source-emitter path from `feature/psp-aot-runtime` with the current Allegrex translator. The runtime branch emitter starts from PPSSPP IR but supports a restricted set of GPR operations and terminal exits; it rejects unsupported IR operations and non-GPR temporaries. The branch also has a distinct older AOTJit wrapper and module ABI. Do not merge/copy its runtime wholesale into the current ABI v2 path. Preserve it as a reference for a deliberate IR-based exporter design.
 - No build or runtime test was run. This change is source-reviewed only; compilation remains pending an authorized PC build.
+
+
+## v19 safe-memory fallback follow-up (2026-12-26)
+
+- The current translator version is `allegrex-straightline-v19-safe-memory-fallback`. All guest load/store opcode groups, including LWC1/SWC1 and merge operations, are rejected from native emission and left to PPSSPP's ordinary JIT/interpreter.
+- The focused inventory/source test now rejects stale expectations for memory-generated native entry points, validates unsupported memory blocks, malformed ROTR/ROTRV reserved fields, raw JR/JALR targets, and overlapping executable hash ranges.
+- The generated native-module execution test now treats memory opcodes as fallback-only and checks that the AOT dispatch compile callback does not alter guest state for those PCs.
+- The full CPU RunLoop/CoreTiming path, real-game loading, Android ARM64 behavior, and performance remain unverified.
