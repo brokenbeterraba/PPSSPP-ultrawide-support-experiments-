@@ -216,10 +216,6 @@ public:
 	bool RequestAOTModuleLoad(const Path &modulePath, const MIPSComp::AOT::ModuleIdentity &identity, std::string *error = nullptr);
 	void ProcessPendingAOTModuleLoad();
 
-	// Records JIT-compiled guest block ranges when per-game progressive AOT capture is enabled.
-	// The compact address inventory is persisted when the main PSP CPU shuts down.
-	void RecordAOTCompiledBlock(u32 guestAddress);
-	void GetAOTCapturedBlockRanges(std::vector<std::pair<u32, u32>> *ranges) const;
 
 	void DoState(PointerWrap &p);
 	// For the next DoState load: keep the JIT blocks entirely inside these (address, size) ranges,
