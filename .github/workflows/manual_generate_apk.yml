@@ -48,7 +48,7 @@ jobs:
 
           TAG=""
           while IFS= read -r candidate; do
-            if [[ "$candidate" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            if [[ "$candidate" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
               TAG="$candidate"
               break
             fi
@@ -168,8 +168,8 @@ jobs:
 
           echo "Compilando variante: $VARIANT"
 
-          ./gradlew --no-daemon --parallel --build-cache \
-            "assemble${VARIANT}" \
+          ./gradlew --no-daemon --parallel --build-cache \\
+            "assemble${VARIANT}" \\
             --stacktrace
 
       - name: Package APK
@@ -180,7 +180,7 @@ jobs:
           mkdir -p ppsspp
 
           mapfile -d '' APKS < <(
-            find android/build/outputs/apk \
+            find android/build/outputs/apk \\
               -type f -name '*.apk' -print0
           )
 
@@ -204,4 +204,4 @@ jobs:
           name: android-${{ github.event.inputs.buildVariant || 'LegacyOptimized' }}-build
           path: ppsspp/*.apk
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 1
