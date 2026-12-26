@@ -17,6 +17,7 @@
 
 #include <cfenv>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <mutex>
 #include <utility>
@@ -46,6 +47,7 @@
 #include "Core/Core.h"
 #include "Core/System.h"
 #include "Core/MIPS/JitCommon/JitCommon.h"
+#include "Core/MIPS/JitCommon/JitBlockCache.h"
 #include "Core/CoreTiming.h"
 #include "Core/HLE/ReplaceTables.h"
 #include "Core/MIPS/MeCore.h"
@@ -59,6 +61,90 @@ struct PendingAOTLoadRequest {
 std::mutex g_aotLoadRequestMutex;
 PendingAOTLoadRequest g_pendingAOTLoadRequest;
 bool g_hasPendingAOTLoadRequest = false;
+
+constexpr size_t MAX_AOT_CAPTURED_BLOCKS = 65536;
+constexpr size_t MAX_AOT_CAPTURE_FILE_BYTES = 2 * 1024 * 1024;
+constexpr char AOT_CAPTURE_FILE_HEADER[] = "PPSSPP_AOT_CAPTURE_V1";
+
+static bool IsSafeAOTCaptureGameID(const std::string &gameID) {
+	if (gameID.empty() || gameID.size() > 64) return false;
+	for (unsigned char ch : gameID) {
+		if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+			(ch >= '0' && ch <= '9') || ch == '_' || ch == '-')) {
+			return false;
+		}
+	}
+	return true;
+}
+
+static Path GetAOTCaptureInventoryPath(const std::string &gameID) {
+	return GetSysDirectory(DIRECTORY_CACHE) / "AOT" / gameID / "captured-blocks.txt";
+}
+
+static void LoadAOTCaptureInventory(const std::string &gameID,
+	std::vector<std::pair<u32, u32>> *ranges, std::unordered_set<u32> *addresses) {
+	if (!ranges || !addresses || !IsSafeAOTCaptureGameID(gameID)) return;
+	const Path path = GetAOTCaptureInventoryPath(gameID);
+	if (!File::Exists(path) || File::GetFileSize(path) > MAX_AOT_CAPTURE_FILE_BYTES) return;
+	std::string contents;
+	if (!File::ReadTextFileToString(path, &contents)) return;
+
+	size_t lineStart = contents.find('\n');
+	if (contents.compare(0, lineStart == std::string::npos ? contents.size() : lineStart, AOT_CAPTURE_FILE_HEADER) != 0 ||
+		lineStart == std::string::npos) {
+		WARN_LOG(Log::JIT, "AOT capture inventory for %s has an invalid header", gameID.c_str());
+		return;
+	}
+	++lineStart;
+	while (lineStart < contents.size() && ranges->size() < MAX_AOT_CAPTURED_BLOCKS) {
+		const size_t lineEnd = contents.find('\n', lineStart);
+		const size_t length = (lineEnd == std::string::npos ? contents.size() : lineEnd) - lineStart;
+		if (length > 0 && length < 64) {
+			char line[64];
+			memcpy(line, contents.data() + lineStart, length);
+			line[length] = '\0';
+			unsigned int address = 0;
+			unsigned int size = 0;
+			if (std::sscanf(line, "%x %x", &address, &size) == 2 &&
+				address != 0 && (address & 3) == 0 && size >= 4 && (size & 3) == 0 &&
+				address <= 0xFFFFFFFFu - size && size <= 0x10000 &&
+				addresses->insert(address).second) {
+				ranges->push_back({ address, size });
+			}
+		}
+		if (lineEnd == std::string::npos) break;
+		lineStart = lineEnd + 1;
+	}
+}
+
+static void SaveAOTCaptureInventory(const std::string &gameID,
+	const std::vector<std::pair<u32, u32>> &ranges) {
+	if (!IsSafeAOTCaptureGameID(gameID) || ranges.empty()) return;
+	const Path path = GetAOTCaptureInventoryPath(gameID);
+	if (!File::CreateFullPath(path)) {
+		WARN_LOG(Log::JIT, "Could not create AOT capture directory for %s", gameID.c_str());
+		return;
+	}
+	std::string contents = std::string(AOT_CAPTURE_FILE_HEADER) + "\n";
+	char line[64];
+	for (const auto &range : ranges) {
+		std::snprintf(line, sizeof(line), "%08x %08x\n", range.first, range.second);
+		contents += line;
+	}
+	if (!File::WriteStringToFile(true, contents, path)) {
+		WARN_LOG(Log::JIT, "Could not save AOT capture inventory for %s", gameID.c_str());
+	}
+}
+
+static void EnsureAOTCaptureInventory(MIPSState *mips) {
+	if (!mips || !g_Config.IsGameSpecific()) return;
+	const std::string gameID = g_Config.GetGameID();
+	if (!IsSafeAOTCaptureGameID(gameID) || mips->aotCaptureGameID_ == gameID) return;
+	mips->aotCaptureGameID_ = gameID;
+	mips->aotCapturedBlockRanges_.clear();
+	mips->aotCapturedBlockAddresses_.clear();
+	LoadAOTCaptureInventory(gameID, &mips->aotCapturedBlockRanges_, &mips->aotCapturedBlockAddresses_);
+}
 }
 
 MIPSState mipsr4k;
@@ -337,6 +423,9 @@ void MIPSState::Shutdown() {
 			g_pendingAOTLoadRequest.owner = nullptr;
 		}
 	}
+	if (!IsMediaEngine() && !aotCaptureGameID_.empty()) {
+		SaveAOTCaptureInventory(aotCaptureGameID_, aotCapturedBlockRanges_);
+	}
 	UnloadAOTModule();
 	MIPSComp::JitInterface *oldjit = jit;
 	if (oldjit) {
@@ -360,6 +449,9 @@ void MIPSState::Reset() {
 void MIPSState::Init() {
 	aotAutoLoadAttempted_ = false;
 	InitRegisters();
+	if (!IsMediaEngine() && g_Config.bAOTProgressiveCapture) {
+		EnsureAOTCaptureInventory(this);
+	}
 	if (IsMediaEngine()) {
 		// Replacement hooks are only the main CPU's.
 		const CPUCore core = PSP_CoreParameter().cpuCore;
@@ -496,6 +588,34 @@ bool MIPSState::RequestAOTModuleLoad(const Path &modulePath, const MIPSComp::AOT
 	g_hasPendingAOTLoadRequest = true;
 	if (error) error->clear();
 	return true;
+}
+
+void MIPSState::RecordAOTCompiledBlock(u32 guestAddress) {
+	if (!g_Config.bAOTProgressiveCapture || IsMediaEngine() || !jit ||
+		(PSP_CoreParameter().cpuCore != CPUCore::JIT && PSP_CoreParameter().cpuCore != CPUCore::JIT_IR)) {
+		return;
+	}
+	EnsureAOTCaptureInventory(this);
+	if (aotCaptureGameID_.empty() || aotCapturedBlockRanges_.size() >= MAX_AOT_CAPTURED_BLOCKS) return;
+
+	JitBlockCacheDebugInterface *debug = jit->GetBlockCacheDebugInterface();
+	if (!debug) return;
+	const int blockNumber = debug->GetBlockNumberFromStartAddress(guestAddress);
+	if (blockNumber < 0) return;
+	const JitBlockMeta block = debug->GetBlockMeta(blockNumber);
+	if (!block.valid || block.addr == 0 || (block.addr & 3) != 0 ||
+		block.sizeInBytes < 4 || (block.sizeInBytes & 3) != 0 || block.sizeInBytes > 0x10000 ||
+		block.addr > 0xFFFFFFFFu - block.sizeInBytes) {
+		return;
+	}
+	if (aotCapturedBlockAddresses_.insert(block.addr).second) {
+		aotCapturedBlockRanges_.push_back({ block.addr, block.sizeInBytes });
+	}
+}
+
+void MIPSState::GetAOTCapturedBlockRanges(std::vector<std::pair<u32, u32>> *ranges) const {
+	if (!ranges) return;
+	*ranges = aotCapturedBlockRanges_;
 }
 
 void MIPSState::ProcessPendingAOTModuleLoad() {
