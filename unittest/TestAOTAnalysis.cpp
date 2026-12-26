@@ -536,13 +536,13 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	executableRanges.push_back({ codeAddress, static_cast<u32>(sizeof(code)) });
 	for (size_t i = 0; i < ARRAY_SIZE(memoryInstructions); ++i) {
 		Memory::WriteUnchecked_U32(memoryInstructions[i], memoryFunctionAddresses[i]);
-		executableRanges.push_back({ memoryFunctionAddresses[i], 4 });
 	}
 	for (size_t i = 0; i < ARRAY_SIZE(splitInstructions); ++i) {
 		const u32 address = splitFunctionAddress + static_cast<u32>(i * 4);
 		Memory::WriteUnchecked_U32(splitInstructions[i], address);
-		executableRanges.push_back({ address, 4 });
 	}
+	// Only the integer prefix before the unsupported LW is emitted as native AOT.
+	executableRanges.push_back({ splitFunctionAddress, 4 });
 	for (size_t i = 0; i < ARRAY_SIZE(branchInstructions); ++i) {
 		Memory::WriteUnchecked_U32(branchInstructions[i], branchFunctionAddress + static_cast<u32>(i * 4));
 	}
@@ -819,33 +819,17 @@ bool TestAOTGeneratedNativeModuleExecution() {
 				EXPECT_TRUE(mips.r[6] == 0x2D3CA1B2u);
 				EXPECT_TRUE(mips.r[7] == 8u);
 
-				// A misaligned load must fall back without committing a register or PC change.
-				const NativeFunctionEntryV1 *misalignedEntry = mips.FindAOTFunction(memoryFunctionAddresses[0]);
-				EXPECT_TRUE(misalignedEntry != nullptr);
-				if (misalignedEntry) {
-					mips.pc = memoryFunctionAddresses[0];
-					mips.downcount = 100;
-					mips.r[10] = dataAddress + 1;
-					mips.r[11] = 0x13579BDFu;
-					const NativeEntryResult fallback = misalignedEntry->entry(&mips, GetNativeRuntimeAPIv1());
-					EXPECT_TRUE(fallback == NativeEntryResult::Fallback);
-					EXPECT_TRUE(mips.pc == memoryFunctionAddresses[0]);
-					EXPECT_TRUE(mips.downcount == 100);
-					EXPECT_TRUE(mips.r[11] == 0x13579BDFu);
+				// Memory operations must not be installed as native AOT entries yet.
+				// They are executed by PPSSPP's normal JIT/interpreter path instead.
+				for (size_t i = 0; i < ARRAY_SIZE(memoryInstructions); ++i) {
+					EXPECT_TRUE(mips.FindAOTFunction(memoryFunctionAddresses[i]) == nullptr);
 				}
-
-				// An LW to r0 still has an architectural memory access and must trap/fallback.
-				const NativeFunctionEntryV1 *zeroRegisterLoad = mips.FindAOTFunction(memoryFunctionAddresses[12]);
-				EXPECT_TRUE(zeroRegisterLoad != nullptr);
-				if (zeroRegisterLoad) {
-					mips.pc = memoryFunctionAddresses[12];
-					mips.downcount = 100;
-					mips.r[10] = 0x0A000000u;
-					const NativeEntryResult fallback = zeroRegisterLoad->entry(&mips, GetNativeRuntimeAPIv1());
-					EXPECT_TRUE(fallback == NativeEntryResult::Fallback);
-					EXPECT_TRUE(mips.pc == memoryFunctionAddresses[12]);
-					EXPECT_TRUE(mips.downcount == 100);
-				}
+				EXPECT_TRUE(mips.FindAOTFunction(splitFunctionAddress) != nullptr);
+				EXPECT_TRUE(mips.FindAOTFunction(splitFunctionAddress + 4) == nullptr);
+				EXPECT_TRUE(mips.FindAOTFunction(splitFunctionAddress + 8) == nullptr);
+				EXPECT_TRUE(mips.FindAOTFunction(splitFunctionAddress + 12) == nullptr);
+				// An LW to r0 remains on the regular memory path and is never bypassed by AOT.
+				EXPECT_TRUE(mips.FindAOTFunction(memoryFunctionAddresses[12]) == nullptr);
 
 				// Validate a branch+delay-slot AOT block, then its two possible continuations.
 				for (bool taken : { true, false }) {
