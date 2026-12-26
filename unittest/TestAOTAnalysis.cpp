@@ -134,6 +134,27 @@ bool TestAOTInventorySource() {
 		EXPECT_TRUE(elfImage[0].instructions[0] == 0x24020001u);
 		EXPECT_TRUE(elfImage[0].instructions[1] == 0x24630002u);
 	}
+
+	std::vector<CodeImageSegment> rejectedELFImage;
+	ELFImageInfo rejectedELFInfo;
+	std::string rejectedELFError;
+	EXPECT_FALSE(ExtractELFCodeImage(elfBytes.data(), sizeof(Elf32_Ehdr) - 1,
+		&rejectedELFImage, &rejectedELFInfo, &rejectedELFError));
+	EXPECT_TRUE(rejectedELFImage.empty());
+
+	std::vector<u8> truncatedTableELF = elfBytes;
+	auto *truncatedHeader = reinterpret_cast<Elf32_Ehdr *>(truncatedTableELF.data());
+	truncatedHeader->e_phoff = 0xFFFFFFF0u;
+	EXPECT_FALSE(ExtractELFCodeImage(truncatedTableELF.data(), truncatedTableELF.size(),
+		&rejectedELFImage, &rejectedELFInfo, &rejectedELFError));
+	EXPECT_TRUE(rejectedELFImage.empty());
+
+	std::vector<u8> relocatableELF = elfBytes;
+	auto *relocatableHeader = reinterpret_cast<Elf32_Ehdr *>(relocatableELF.data());
+	relocatableHeader->e_type = ET_DYN;
+	EXPECT_FALSE(ExtractELFCodeImage(relocatableELF.data(), relocatableELF.size(),
+		&rejectedELFImage, &rejectedELFInfo, &rejectedELFError));
+	EXPECT_TRUE(rejectedELFImage.empty());
 	if (Memory::IsActive()) return false;
 	Memory::g_MemorySize = Memory::RAM_NORMAL_SIZE;
 	const bool memoryReady = Memory::Init(Memory::MemMapSetupFlags::Default);
