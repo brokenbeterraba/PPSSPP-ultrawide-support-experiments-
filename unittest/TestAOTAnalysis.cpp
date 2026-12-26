@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstring>
 #include <string>
+#include <vector>
 #if PPSSPP_PLATFORM(LINUX) || PPSSPP_PLATFORM(ANDROID) || PPSSPP_PLATFORM(MAC)
 #include <dlfcn.h>
 #endif
@@ -23,7 +24,6 @@
 #include "Core/MemMap.h"
 
 #include "Core/MIPS/AOT/AOTAnalysis.h"
-#include <vector>
 #include "Core/MIPS/AOT/AOTNativeModule.h"
 #include "unittest/UnitTest.h"
 
@@ -326,6 +326,7 @@ bool TestAOTInventorySource() {
 	EXPECT_TRUE(nativeSource.find("AotBlock_8805308") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("AotBlock_880530C") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("branchTaken0") != std::string::npos);
+	EXPECT_TRUE(nativeSource.find("mips->nextPC = branchTaken0 ? branchTarget0 : branchPC0 + 8u;") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("mips->pc = branchPC0 + 4u;") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("runtime->readU32(opaque, branchTarget0, &branchTargetProbe0)") != std::string::npos);
 	EXPECT_TRUE(nativeSource.find("runtime->readU32(opaque, address0, &memoryValue0)") != std::string::npos);
@@ -546,9 +547,6 @@ bool TestAOTGeneratedNativeModuleExecution() {
 	}
 	for (size_t i = 0; i < ARRAY_SIZE(branchInstructions); ++i) {
 		Memory::WriteUnchecked_U32(branchInstructions[i], branchFunctionAddress + static_cast<u32>(i * 4));
-	}
-	for (size_t i = 0; i < ARRAY_SIZE(fpBranchInstructions); ++i) {
-		Memory::WriteUnchecked_U32(fpBranchInstructions[i], fpBranchFunctionAddress + static_cast<u32>(i * 4));
 	}
 	for (size_t i = 0; i < ARRAY_SIZE(fpBranchInstructions); ++i) {
 		Memory::WriteUnchecked_U32(fpBranchInstructions[i], fpBranchFunctionAddress + static_cast<u32>(i * 4));
