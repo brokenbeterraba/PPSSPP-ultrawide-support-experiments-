@@ -1,4 +1,5 @@
 name: PSP AOT integration tests
+# Revalidate the safe-memory-fallback changes on the current branch head.
 
 on:
   push:
