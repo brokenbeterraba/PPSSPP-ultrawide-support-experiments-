@@ -59,9 +59,9 @@ namespace MIPSComp {
 namespace {
 
 static bool IsPersistentIRCacheEnabled() {
-	// Progressive AOT capture reuses PPSSPP's validated portable IR cache. Native code is
-	// re-emitted by the active backend on each launch; no process-specific code pointers persist.
-	return g_Config.bPersistentJitCache || g_Config.bAOTProgressiveCapture;
+	// Persisting portable IR is an explicit JIT cache option. Offline AOT builds do not
+	// capture code from a running game and do not affect this runtime cache.
+	return g_Config.bPersistentJitCache;
 }
 
 
