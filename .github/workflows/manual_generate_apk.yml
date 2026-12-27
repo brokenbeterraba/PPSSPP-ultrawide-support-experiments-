@@ -6,6 +6,7 @@ on:
       - main
       - feature/persistent-jit-cache
       - feature/psp-aot-recompiler
+      - work/aot-ir-runtime-foundation
   workflow_dispatch:
     inputs:
       buildVariant:
