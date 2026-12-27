@@ -107,3 +107,21 @@ No performance percentage is promised before measurements.
 ## 7. Current implementation status
 
 This commit adds architecture and audit requirements only. It does not change renderer behavior, add instrumentation, run builds, run tests, or trigger GitHub Actions.
+
+## 8. Implemented in this branch
+
+### Vulkan descriptor update batching
+
+`Common/GPU/Vulkan/VulkanRenderManager.cpp` now builds descriptor writes into fixed-size batches of at most 16 descriptor sets (up to 80 individual writes with the current five-binding layout) and submits each batch through one `vkUpdateDescriptorSets` call. The scratch arrays are bounded stack storage; no persistent cache, unbounded container, background work, or extra per-draw allocation was introduced.
+
+The existing adjacent-descriptor reuse remains in place. Its look-back now begins with the second newly queued descriptor set, so the first pair is also eligible for deduplication.
+
+This reduces host-side Vulkan driver calls on batches of unique descriptor sets while preserving the binding payloads, descriptor-pool ownership, per-frame lifecycle, and existing profiling counters. It does not change shaders, geometry, synchronization, or PSP-visible rendering behavior.
+
+### OpenGL ES audit result
+
+The GLES path already avoids repeating fragment-program binding when the active vertex/fragment shader pair is unchanged, maintains shader ID and linked-program caches, and records GL state through `GLRenderManager`. The command cleanup path coalesces repeated viewport, scissor, blend, and stencil state changes before draw boundaries. No speculative GLES change was made because the corresponding duplicate work is already guarded or coalesced.
+
+### Validation status
+
+The Vulkan batching change has been committed but still requires the Android and general build workflows on this branch. No runtime GPU performance result is claimed until device testing is performed.
