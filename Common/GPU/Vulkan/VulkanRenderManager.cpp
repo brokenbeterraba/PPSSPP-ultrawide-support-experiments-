@@ -2249,21 +2249,20 @@ void VKRPipelineLayout::FlushDescSets(VulkanContext *vulkan, int frame, QueuePro
 
 	pool.Reset();
 
-	VkDescriptorSet setCache[16];
+	// Allocate and update descriptor sets in small batches. Keeping the batch bounded
+	// avoids large temporary allocations while reducing driver calls on draw-heavy frames.
+	enum { DESCRIPTOR_SET_BATCH_SIZE = 16 };
+	VkDescriptorSet setCache[DESCRIPTOR_SET_BATCH_SIZE];
 	VkDescriptorSetLayout layoutsForAlloc[ARRAY_SIZE(setCache)];
 	for (int i = 0; i < ARRAY_SIZE(setCache); i++) {
 		layoutsForAlloc[i] = descriptorSetLayout;
 	}
 	int setsUsed = ARRAY_SIZE(setCache);  // To allocate immediately.
 
-	// This will write all descriptors.
-	// Initially, we just do a simple look-back comparing to the previous descriptor to avoid sequential dupes.
-	// In theory, we could multithread this. Gotta be a lot of descriptors for that to be worth it though.
-
-	// Initially, let's do naive single desc set writes.
-	VkWriteDescriptorSet writes[MAX_DESC_SET_BINDINGS];
-	VkDescriptorImageInfo imageInfo[MAX_DESC_SET_BINDINGS];  // just picked a practical number
-	VkDescriptorBufferInfo bufferInfo[MAX_DESC_SET_BINDINGS];
+	constexpr size_t MAX_BATCHED_WRITES = ARRAY_SIZE(setCache) * MAX_DESC_SET_BINDINGS;
+	VkWriteDescriptorSet writes[MAX_BATCHED_WRITES];
+	VkDescriptorImageInfo imageInfo[MAX_BATCHED_WRITES];
+	VkDescriptorBufferInfo bufferInfo[MAX_BATCHED_WRITES];
 
 	// Preinitialize fields that won't change.
 	for (size_t i = 0; i < ARRAY_SIZE(writes); i++) {
@@ -2276,111 +2275,118 @@ void VKRPipelineLayout::FlushDescSets(VulkanContext *vulkan, int frame, QueuePro
 
 	size_t start = data.flushedDescriptors_;
 	int writeCount = 0, dedupCount = 0;
+	int pendingWriteCount = 0;
+	int pendingImageCount = 0;
+	int pendingBufferCount = 0;
+
+	auto flushWrites = [&]() {
+		if (pendingWriteCount) {
+			vkUpdateDescriptorSets(vulkan->GetDevice(), pendingWriteCount, writes, 0, nullptr);
+			pendingWriteCount = 0;
+			pendingImageCount = 0;
+			pendingBufferCount = 0;
+		}
+	};
 
 	for (size_t index = start; index < descSets.size(); index++) {
 		auto &d = descSets[index];
 
-		// This is where we look up to see if we already have an identical descriptor previously in the array.
-		// We could do a simple custom hash map here that doesn't handle collisions, since those won't matter.
-		// Instead, for now we just check history one item backwards. Good enough, it seems.
-		if (index > start + 1) {
-			if (descSets[index - 1].count == d.count) {
-				if (!memcmp(descData.data() + d.offset, descData.data() + descSets[index - 1].offset, d.count * sizeof(PackedDescriptor))) {
-					d.set = descSets[index - 1].set;
-					dedupCount++;
-					continue;
-				}
+		// Identical adjacent descriptor sets can share the same VkDescriptorSet.
+		// Check from the second entry too; the first pair is just as likely to match.
+		if (index > start && descSets[index - 1].count == d.count) {
+			if (!memcmp(descData.data() + d.offset, descData.data() + descSets[index - 1].offset, d.count * sizeof(PackedDescriptor))) {
+				d.set = descSets[index - 1].set;
+				dedupCount++;
+				continue;
 			}
 		}
 
 		if (setsUsed < ARRAY_SIZE(setCache)) {
 			d.set = setCache[setsUsed++];
 		} else {
-			// Allocate in small batches.
+			// Finish the previous batch before reusing the scratch arrays for another one.
+			flushWrites();
 			bool success = pool.Allocate(setCache, ARRAY_SIZE(setCache), layoutsForAlloc);
 			_dbg_assert_(success);
 			d.set = setCache[0];
 			setsUsed = 1;
 		}
 
-		// TODO: Build up bigger batches of writes.
-		const PackedDescriptor *data = descData.begin() + d.offset;
-		int numWrites = 0;
-		int numBuffers = 0;
-		int numImages = 0;
+		const PackedDescriptor *descriptorData = descData.begin() + d.offset;
 		for (int i = 0; i < d.count; i++) {
-			if (!data[i].image.view) {  // This automatically also checks for an null buffer due to the union.
+			if (!descriptorData[i].image.view) {  // This also checks for a null buffer due to the union.
 				continue;
 			}
-			switch (this->bindingTypes[i]) {
+
+			VkWriteDescriptorSet &write = writes[pendingWriteCount];
+			write.dstBinding = i;
+			write.dstSet = d.set;
+
+			switch (bindingTypes[i]) {
 			case BindingType::COMBINED_IMAGE_SAMPLER:
-				_dbg_assert_(data[i].image.sampler != VK_NULL_HANDLE);
-				_dbg_assert_(data[i].image.view != VK_NULL_HANDLE);
-				imageInfo[numImages].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-				imageInfo[numImages].imageView = data[i].image.view;
-				imageInfo[numImages].sampler = data[i].image.sampler;
-				writes[numWrites].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-				writes[numWrites].pImageInfo = &imageInfo[numImages];
-				writes[numWrites].pBufferInfo = nullptr;
-				numImages++;
+				_dbg_assert_(descriptorData[i].image.sampler != VK_NULL_HANDLE);
+				_dbg_assert_(descriptorData[i].image.view != VK_NULL_HANDLE);
+				imageInfo[pendingImageCount].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				imageInfo[pendingImageCount].imageView = descriptorData[i].image.view;
+				imageInfo[pendingImageCount].sampler = descriptorData[i].image.sampler;
+				write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+				write.pImageInfo = &imageInfo[pendingImageCount];
+				write.pBufferInfo = nullptr;
+				pendingImageCount++;
 				break;
 			case BindingType::STORAGE_IMAGE_COMPUTE:
-				_dbg_assert_(data[i].image.view != VK_NULL_HANDLE);
-				imageInfo[numImages].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-				imageInfo[numImages].imageView = data[i].image.view;
-				imageInfo[numImages].sampler = VK_NULL_HANDLE;
-				writes[numWrites].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-				writes[numWrites].pImageInfo = &imageInfo[numImages];
-				writes[numWrites].pBufferInfo = nullptr;
-				numImages++;
+				_dbg_assert_(descriptorData[i].image.view != VK_NULL_HANDLE);
+				imageInfo[pendingImageCount].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+				imageInfo[pendingImageCount].imageView = descriptorData[i].image.view;
+				imageInfo[pendingImageCount].sampler = VK_NULL_HANDLE;
+				write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+				write.pImageInfo = &imageInfo[pendingImageCount];
+				write.pBufferInfo = nullptr;
+				pendingImageCount++;
 				break;
 			case BindingType::STORAGE_BUFFER_COMPUTE:
-				_dbg_assert_(data[i].buffer.buffer != VK_NULL_HANDLE);
-				bufferInfo[numBuffers].buffer = data[i].buffer.buffer;
-				bufferInfo[numBuffers].range = data[i].buffer.range;
-				bufferInfo[numBuffers].offset = data[i].buffer.offset;
-				writes[numWrites].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-				writes[numWrites].pBufferInfo = &bufferInfo[numBuffers];
-				writes[numWrites].pImageInfo = nullptr;
-				numBuffers++;
+				_dbg_assert_(descriptorData[i].buffer.buffer != VK_NULL_HANDLE);
+				bufferInfo[pendingBufferCount].buffer = descriptorData[i].buffer.buffer;
+				bufferInfo[pendingBufferCount].range = descriptorData[i].buffer.range;
+				bufferInfo[pendingBufferCount].offset = descriptorData[i].buffer.offset;
+				write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+				write.pBufferInfo = &bufferInfo[pendingBufferCount];
+				write.pImageInfo = nullptr;
+				pendingBufferCount++;
 				break;
 			case BindingType::UNIFORM_BUFFER_DYNAMIC_ALL:
 			case BindingType::UNIFORM_BUFFER_DYNAMIC_VERTEX:
-				_dbg_assert_(data[i].buffer.buffer != VK_NULL_HANDLE);
-				bufferInfo[numBuffers].buffer = data[i].buffer.buffer;
-				bufferInfo[numBuffers].range = data[i].buffer.range;
-				bufferInfo[numBuffers].offset = 0;  // This is supplied by the dynamic offset, if available.
-				writes[numWrites].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-				writes[numWrites].pBufferInfo = &bufferInfo[numBuffers];
-				writes[numWrites].pImageInfo = nullptr;
-				numBuffers++;
+				_dbg_assert_(descriptorData[i].buffer.buffer != VK_NULL_HANDLE);
+				bufferInfo[pendingBufferCount].buffer = descriptorData[i].buffer.buffer;
+				bufferInfo[pendingBufferCount].range = descriptorData[i].buffer.range;
+				bufferInfo[pendingBufferCount].offset = 0;  // This is supplied by the dynamic offset, if available.
+				write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+				write.pBufferInfo = &bufferInfo[pendingBufferCount];
+				write.pImageInfo = nullptr;
+				pendingBufferCount++;
 				break;
 			case BindingType::UNIFORM_BUFFER_COMPUTE:
-				_dbg_assert_(data[i].buffer.buffer != VK_NULL_HANDLE);
-				bufferInfo[numBuffers].buffer = data[i].buffer.buffer;
-				bufferInfo[numBuffers].range = data[i].buffer.range;
-				bufferInfo[numBuffers].offset = 0;  // This is supplied by the dynamic offset, if available.
-				writes[numWrites].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-				writes[numWrites].pBufferInfo = &bufferInfo[numBuffers];
-				writes[numWrites].pImageInfo = nullptr;
-				numBuffers++;
+				_dbg_assert_(descriptorData[i].buffer.buffer != VK_NULL_HANDLE);
+				bufferInfo[pendingBufferCount].buffer = descriptorData[i].buffer.buffer;
+				bufferInfo[pendingBufferCount].range = descriptorData[i].buffer.range;
+				bufferInfo[pendingBufferCount].offset = 0;  // This is supplied by the dynamic offset, if available.
+				write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+				write.pBufferInfo = &bufferInfo[pendingBufferCount];
+				write.pImageInfo = nullptr;
+				pendingBufferCount++;
 				break;
 			}
-			writes[numWrites].dstBinding = i;
-			writes[numWrites].dstSet = d.set;
-			numWrites++;
+			pendingWriteCount++;
 		}
-
-		vkUpdateDescriptorSets(vulkan->GetDevice(), numWrites, writes, 0, nullptr);
 
 		writeCount++;
 	}
 
+	flushWrites();
 	data.flushedDescriptors_ = (int)descSets.size();
 	profile->descriptorsWritten += writeCount;
 	profile->descriptorsDeduped += dedupCount;
 }
-
 void VulkanRenderManager::SanityCheckPassesOnAdd(VKRFramebuffer *fb, VKRSwapchain *swapchain) {
 #if _DEBUG
 	// Passes to swapchains must ALWAYS come last, one per swapchain.
