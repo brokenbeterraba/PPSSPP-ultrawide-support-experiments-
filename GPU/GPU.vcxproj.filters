@@ -249,6 +249,9 @@
     <ClInclude Include="Common\Draw2D.h">
       <Filter>Common</Filter>
     </ClInclude>
+    <ClInclude Include="Common\FrameEffects.h">
+      <Filter>Common</Filter>
+    </ClInclude>
     <ClInclude Include="Common\TextureShaderCommon.h">
       <Filter>Common</Filter>
     </ClInclude>
