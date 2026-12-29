@@ -562,7 +562,7 @@ public:
 		size_t previousBytes = previous != pendingBlocks_.end() ? previous->second.memoryBytes : 0;
 		size_t nextBytes = pendingBytes_ - std::min(pendingBytes_, previousBytes) + block.memoryBytes;
 		if (nextBytes > PERSISTENT_IR_CACHE_MAX_PENDING_BYTES) {
-			Flush();
+			Flush(false);  // Schedule the bounded pending batch asynchronously.
 			CompleteAsyncFlush();
 			previous = pendingBlocks_.find(key);
 			previousBytes = previous != pendingBlocks_.end() ? previous->second.memoryBytes : 0;
@@ -576,7 +576,7 @@ public:
 		if (newPendingKey)
 			pending_.push_back(key);
 		if (pendingBlocks_.size() >= 32)
-			Flush();
+			Flush(false);  // Use the async cache writer, not the legacy synchronous overload.
 	}
 
 	void Flush(bool waitForCompletion = false) {
