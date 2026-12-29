@@ -109,6 +109,11 @@ jobs:
 
           # Gradle previously failed while downloading/unpacking CMake 3.22.1.
           # Install the exact CMake and NDK versions before Gradle configures CMake.
+          SDKMANAGER="$(command -v sdkmanager)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager is not available on PATH."
+            exit 1
+          fi
           for attempt in 1 2 3; do
             echo "Installing Android CMake and NDK (attempt $attempt/3)..."
             if "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
@@ -147,8 +152,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 -m py_compile Tools/validate_frame_effects.py
           python3 Tools/validate_frame_effects.py
-
+          git diff --check
 
           grep -q 'bScreenAspectEnabled' Core/Config.h
           grep -q 'fScreenAspectRatio' Core/Config.h
