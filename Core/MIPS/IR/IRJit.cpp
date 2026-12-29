@@ -570,9 +570,11 @@ public:
 			if (nextBytes > PERSISTENT_IR_CACHE_MAX_PENDING_BYTES)
 				return;
 		}
+		const bool newPendingKey = previous == pendingBlocks_.end();
 		pendingBytes_ = pendingBytes_ - std::min(pendingBytes_, previousBytes) + block.memoryBytes;
 		pendingBlocks_[key] = std::move(block);
-		pending_.push_back(key);
+		if (newPendingKey)
+			pending_.push_back(key);
 		if (pendingBlocks_.size() >= 32)
 			Flush();
 	}
