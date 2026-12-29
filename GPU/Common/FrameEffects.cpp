@@ -109,10 +109,8 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.C("          float blockerDepth = ");
 	fragmentWriter.SampleTexture2D("depthTex", "sampleUV");
 	fragmentWriter.C(".r;\n");
-		fragmentWriter.C("          float depthDelta = max(centerDepth - blockerDepth - shadowDepthBias, 0.0);
-");
-		fragmentWriter.C("          float blocker = smoothstep(0.002, 0.030, depthDelta);
-");
+	fragmentWriter.C("          float depthDelta = max(centerDepth - blockerDepth - shadowDepthBias, 0.0);\n");
+	fragmentWriter.C("          float blocker = smoothstep(0.002, 0.030, depthDelta);\n");
 	fragmentWriter.C("          directionalShadow = max(directionalShadow, blocker * (1.0 - float(rayStep) * 0.16));\n");
 	fragmentWriter.C("        }\n      }\n    } else {\n");
 	fragmentWriter.C("      float depthLeft = ");
