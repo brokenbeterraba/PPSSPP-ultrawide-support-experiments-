@@ -90,7 +90,7 @@ void DrawEngineCommon::Init() {
 
 void DrawEngineCommon::BeginFrame() {
 	const bool enabled = g_Config.bFrameEffectsContactShadows || g_Config.bFrameEffectsTemporalAA || g_Config.bFrameEffectsMotionBlur;
-	frameScene_.BeginFrame(enabled);
+	frameScene_.BeginFrame(enabled, g_Config.bFrameEffectsContactShadows);
 }
 
 std::vector<std::string> DrawEngineCommon::DebugGetVertexLoaderIDs() {
@@ -1562,7 +1562,7 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 
 	// Keep only compact GE light metadata. Depth itself remains GPU-resident and is
 	// sampled by FrameEffects; the emulation thread must not copy geometry for this path.
-	if (frameScene_.Enabled() && !gstate.isModeThrough() && gstate.isLightingEnabled()) {
+	if (frameScene_.CapturesLights() && !gstate.isModeThrough() && gstate.isLightingEnabled()) {
 		for (int lightIndex = 0; lightIndex < GEFrameScene::MAX_LIGHTS; ++lightIndex) {
 			GEFrameSceneLight light{};
 			light.enabled = gstate.isLightChanEnabled(lightIndex);
