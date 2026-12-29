@@ -37,6 +37,7 @@
 #include "GPU/GPUDefinitions.h"
 #include "GPU/ge_constants.h"
 #include "GPU/Common/Draw2D.h"
+#include "GPU/Common/FrameEffects.h"
 
 enum {
 	FB_USAGE_DISPLAYED_FRAMEBUFFER = 1,
@@ -790,6 +791,7 @@ protected:
 	Draw2DPipeline *draw2DPipeline565ToDepthDeswizzle_ = nullptr;
 
 	Draw2D draw2D_;
+	FrameEffects frameEffects_;
 	// The fragment shaders are "owned" by the pipelines since they're 1:1.
 
 	// Depth readback helper state
