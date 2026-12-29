@@ -8,9 +8,10 @@ NDK_ROOT="${4:?Missing Android NDK root}"
 
 APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
 AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+ZIPALIGN="$(find "$SDK_ROOT/build-tools" -type f -name zipalign -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
 READELF="$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
 
-for tool in "$APKSIGNER" "$AAPT" "$READELF"; do
+for tool in "$APKSIGNER" "$AAPT" "$ZIPALIGN" "$READELF"; do
   if [ -z "$tool" ] || [ ! -x "$tool" ]; then
     echo "::error::Required APK validation tool is missing: $tool"
     exit 1
@@ -34,6 +35,7 @@ for apk in "${APKS[@]}"; do
   echo "Validating APK: $apk"
   unzip -tq "$apk"
   "$APKSIGNER" verify --verbose "$apk" >/dev/null
+  "$ZIPALIGN" -c -P 16 -v 4 "$apk" >/dev/null
 
   BADGING="$("$AAPT" dump badging "$apk")"
   grep -q "sdkVersion:'21'" <<< "$BADGING" || {
