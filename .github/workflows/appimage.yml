@@ -9,7 +9,6 @@ on:
       - "v*.*"
     paths-ignore:
     - '*.{txt,md}'
-    - 'Tools/**'
     - '.{editorconfig,gitattributes,gitignore}'
     - 'appveyor.yml'
   pull_request:
