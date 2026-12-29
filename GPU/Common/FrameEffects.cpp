@@ -169,7 +169,7 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.C("    float temporalWeight = clamp(temporalStrength, 0.0, 0.12) * stability;\n");
 	fragmentWriter.C("    float movingPixels = smoothstep(0.015, 0.10, frameDifference) * (1.0 - smoothstep(0.20, 0.45, frameDifference));\n");
 	fragmentWriter.C("    float motionTrailWeight = clamp(motionBlurStrength, 0.0, 0.08) * movingPixels * 0.30;\n");
-	fragmentWriter.C("    float historyWeight = max(temporalWeight, motionTrailWeight);\n");
+	fragmentWriter.C("    float historyWeight = temporalWeight + motionTrailWeight * (1.0 - temporalWeight);\n");
 	fragmentWriter.C("    currentColor.rgb = mix(currentColor.rgb, historyColor, historyWeight);\n  }\n");
 	fragmentWriter.EndFSMain("currentColor");
 
