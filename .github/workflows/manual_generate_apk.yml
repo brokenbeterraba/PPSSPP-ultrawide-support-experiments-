@@ -38,7 +38,7 @@ jobs:
           python3 -m py_compile Tools/validate_frame_effects.py
           python3 Tools/validate_frame_effects.py
           bash -n Tools/validate_android_apk.sh
-          git diff --check
+          git show --check --oneline HEAD
 
           grep -q 'bScreenAspectEnabled' Core/Config.h
           grep -q 'fScreenAspectRatio' Core/Config.h
@@ -226,7 +226,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: android/.cxx
-          key: ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-ndk29-api37-${{ hashFiles('android/build.gradle*', 'android/*.gradle*', 'build.gradle*', 'settings.gradle*', 'gradle/wrapper/gradle-wrapper.properties', '**/CMakeLists.txt', '**/*.cmake', '**/*.cpp', '**/*.cc', '**/*.c', '**/*.h', '**/*.hpp', '**/*.S', '**/*.s', '**/*.mm', 'android/jni/Android.mk', 'android/jni/Application.mk') }}
+          key: ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-cmake322-ndk29-api37-${{ github.sha }}-${{ hashFiles('android/build.gradle*', 'android/*.gradle*', 'build.gradle*', 'settings.gradle*', 'gradle/wrapper/gradle-wrapper.properties', '**/CMakeLists.txt', '**/*.cmake', '**/*.cpp', '**/*.cc', '**/*.c', '**/*.h', '**/*.hpp', '**/*.S', '**/*.s', '**/*.mm', 'android/jni/Android.mk', 'android/jni/Application.mk') }}
 
       - name: Validate Android version
         shell: bash
@@ -264,6 +264,12 @@ jobs:
           ./gradlew --no-daemon --max-workers=2 --build-cache \
             "assemble${VARIANT}" \
             --stacktrace
+
+      - name: Run Android Lint
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --max-workers=2 :android:lintNormalOptimized --stacktrace
 
       - name: Package APK
         shell: bash
