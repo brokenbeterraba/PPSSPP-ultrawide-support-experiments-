@@ -1,0 +1,307 @@
+// Copyright (c) 2026- PPSSPP project contributors.
+// Licensed under GPL-2.0-or-later.
+
+#include <cstring>
+
+#include "Common/GPU/ShaderWriter.h"
+#include "GPU/Common/FrameEffects.h"
+
+namespace {
+
+struct FrameEffectsVertex {
+	float x;
+	float y;
+	float u;
+	float v;
+};
+
+struct FrameEffectsUniforms {
+	float texelSizeX;
+	float texelSizeY;
+	float shadowStrength;
+	float temporalStrength;
+	float motionBlurStrength;
+	float historyValid;
+};
+
+static const InputDef g_frameEffectsInputs[] = {
+	{ "vec2", "a_position", Draw::SEM_POSITION },
+	{ "vec2", "a_texcoord0", Draw::SEM_TEXCOORD0 },
+};
+static const VaryingDef g_frameEffectsVaryings[] = {
+	{ "vec2", "v_texcoord", Draw::SEM_TEXCOORD0, 0, "highp" },
+};
+static const UniformDef g_frameEffectsUniformDefs[] = {
+	{ "vec2", "texelSize", 0 },
+	{ "float", "shadowStrength", 1 },
+	{ "float", "temporalStrength", 2 },
+	{ "float", "motionBlurStrength", 3 },
+	{ "float", "historyValid", 4 },
+};
+static const UniformBufferDesc g_frameEffectsUniformDesc = {
+	sizeof(FrameEffectsUniforms),
+	{
+		{ "texelSize", -1, 0, UniformType::FLOAT2, 0 },
+		{ "shadowStrength", -1, 1, UniformType::FLOAT1, 8 },
+		{ "temporalStrength", -1, 2, UniformType::FLOAT1, 12 },
+		{ "motionBlurStrength", -1, 3, UniformType::FLOAT1, 16 },
+		{ "historyValid", -1, 4, UniformType::FLOAT1, 20 },
+	}
+};
+static const SamplerDef g_frameEffectsSamplers[] = {
+	{ 0, "sourceTex", SamplerFlags::ARRAY_ON_VULKAN },
+	{ 1, "depthTex", SamplerFlags::ARRAY_ON_VULKAN },
+	{ 2, "historyTex", SamplerFlags::ARRAY_ON_VULKAN },
+};
+
+static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **pipeline) {
+	using namespace Draw;
+	const ShaderLanguageDesc &language = draw->GetShaderLanguageDesc();
+
+	char vertexCode[2048];
+	ShaderWriter vertexWriter(vertexCode, language, ShaderStage::Vertex);
+	vertexWriter.BeginVSMain(g_frameEffectsInputs, Slice<UniformDef>::empty(), g_frameEffectsVaryings);
+	vertexWriter.C("  v_texcoord = a_texcoord0;\n");
+	vertexWriter.C("  gl_Position = vec4(a_position, 0.0, 1.0);\n");
+	vertexWriter.EndVSMain(g_frameEffectsVaryings);
+
+	char fragmentCode[8192];
+	ShaderWriter fragmentWriter(fragmentCode, language, ShaderStage::Fragment);
+	fragmentWriter.DeclareSamplers(g_frameEffectsSamplers);
+	fragmentWriter.BeginFSMain(g_frameEffectsUniformDefs, g_frameEffectsVaryings);
+	fragmentWriter.C("  vec4 currentColor = ");
+	fragmentWriter.SampleTexture2D("sourceTex", "v_texcoord");
+	fragmentWriter.C(";\n");
+
+	// Depth-discontinuity contact shading. It is an AO-like approximation, not a light-space shadow map.
+	fragmentWriter.C("  if (shadowStrength > 0.0) {\n    float centerDepth = ");
+	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord");
+	fragmentWriter.C(".r;\n    float depthLeft = ");
+	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord - vec2(texelSize.x, 0.0)");
+	fragmentWriter.C(".r;\n    float depthRight = ");
+	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord + vec2(texelSize.x, 0.0)");
+	fragmentWriter.C(".r;\n    float depthUp = ");
+	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord - vec2(0.0, texelSize.y)");
+	fragmentWriter.C(".r;\n    float depthDown = ");
+	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord + vec2(0.0, texelSize.y)");
+	fragmentWriter.C(".r;\n");
+	fragmentWriter.C("    float depthEdge = max(max(abs(centerDepth - depthLeft), abs(centerDepth - depthRight)), max(abs(centerDepth - depthUp), abs(centerDepth - depthDown)));\n");
+	fragmentWriter.C("    float contact = clamp((depthEdge - 0.0025) * 10.0, 0.0, 1.0);\n");
+	fragmentWriter.C("    currentColor.rgb *= 1.0 - contact * shadowStrength;\n  }\n");
+
+	// Neighborhood clamping limits history ghosting. No general PSP GE motion-vector buffer exists.
+	fragmentWriter.C("  if (historyValid > 0.5 && (temporalStrength > 0.0 || motionBlurStrength > 0.0)) {\n");
+	fragmentWriter.C("    vec3 neighborhoodMin = currentColor.rgb;\n    vec3 neighborhoodMax = currentColor.rgb;\n    vec3 neighborColor = ");
+	fragmentWriter.SampleTexture2D("sourceTex", "v_texcoord - vec2(texelSize.x, 0.0)");
+	fragmentWriter.C(".rgb;\n    neighborhoodMin = min(neighborhoodMin, neighborColor);\n    neighborhoodMax = max(neighborhoodMax, neighborColor);\n");
+	fragmentWriter.C("    neighborColor = ");
+	fragmentWriter.SampleTexture2D("sourceTex", "v_texcoord + vec2(texelSize.x, 0.0)");
+	fragmentWriter.C(".rgb;\n    neighborhoodMin = min(neighborhoodMin, neighborColor);\n    neighborhoodMax = max(neighborhoodMax, neighborColor);\n");
+	fragmentWriter.C("    neighborColor = ");
+	fragmentWriter.SampleTexture2D("sourceTex", "v_texcoord - vec2(0.0, texelSize.y)");
+	fragmentWriter.C(".rgb;\n    neighborhoodMin = min(neighborhoodMin, neighborColor);\n    neighborhoodMax = max(neighborhoodMax, neighborColor);\n");
+	fragmentWriter.C("    neighborColor = ");
+	fragmentWriter.SampleTexture2D("sourceTex", "v_texcoord + vec2(0.0, texelSize.y)");
+	fragmentWriter.C(".rgb;\n    neighborhoodMin = min(neighborhoodMin, neighborColor);\n    neighborhoodMax = max(neighborhoodMax, neighborColor);\n");
+	fragmentWriter.C("    vec3 historyColor = ");
+	fragmentWriter.SampleTexture2D("historyTex", "v_texcoord");
+	fragmentWriter.C(".rgb;\n");
+	fragmentWriter.C("    historyColor = clamp(historyColor, neighborhoodMin - vec3(0.035), neighborhoodMax + vec3(0.035));\n");
+	fragmentWriter.C("    float historyDifference = dot(abs(currentColor.rgb - historyColor), vec3(0.3333333));\n");
+	fragmentWriter.C("    float stability = clamp(1.0 - historyDifference * 10.0, 0.0, 1.0);\n");
+	fragmentWriter.C("    float historyWeight = clamp(temporalStrength + motionBlurStrength, 0.0, 0.20) * stability;\n");
+	fragmentWriter.C("    currentColor.rgb = mix(currentColor.rgb, historyColor, historyWeight);\n  }\n");
+	fragmentWriter.EndFSMain("currentColor");
+
+	ShaderModule *vs = draw->CreateShaderModule(ShaderStage::Vertex, language.shaderLanguage,
+		(const uint8_t *)vertexCode, strlen(vertexCode), "frame_effects_vs");
+	if (!vs)
+		return false;
+	ShaderModule *fs = draw->CreateShaderModule(ShaderStage::Fragment, language.shaderLanguage,
+		(const uint8_t *)fragmentCode, strlen(fragmentCode), "frame_effects_fs");
+	if (!fs) {
+		vs->Release();
+		return false;
+	}
+
+	const InputLayoutDesc inputDesc = {
+		sizeof(FrameEffectsVertex),
+		{
+			{ SEM_POSITION, DataFormat::R32G32_FLOAT, 0 },
+			{ SEM_TEXCOORD0, DataFormat::R32G32_FLOAT, 8 },
+		},
+	};
+	InputLayout *inputLayout = draw->CreateInputLayout(inputDesc);
+	DepthStencilStateDesc depthDesc{};
+	DepthStencilState *depth = draw->CreateDepthStencilState(depthDesc);
+	BlendState *blend = draw->CreateBlendState({ false, 0xF });
+	RasterState *raster = draw->CreateRasterState({});
+	if (!inputLayout || !depth || !blend || !raster) {
+		if (inputLayout) inputLayout->Release();
+		if (depth) depth->Release();
+		if (blend) blend->Release();
+		if (raster) raster->Release();
+		vs->Release();
+		fs->Release();
+		return false;
+	}
+
+	const PipelineDesc pipelineDesc{
+		Primitive::TRIANGLE_STRIP, { vs, fs }, inputLayout, depth, blend, raster,
+		&g_frameEffectsUniformDesc, g_frameEffectsSamplers,
+	};
+	*pipeline = draw->CreateGraphicsPipeline(pipelineDesc, "frame_effects");
+	inputLayout->Release();
+	depth->Release();
+	blend->Release();
+	raster->Release();
+	vs->Release();
+	fs->Release();
+	return *pipeline != nullptr;
+}
+
+template <typename T>
+static void ReleaseObject(T *&object) {
+	if (object) {
+		object->Release();
+		object = nullptr;
+	}
+}
+
+}  // namespace
+
+FrameEffects::~FrameEffects() {
+	DeviceLost();
+}
+
+bool FrameEffects::EnsurePipeline() {
+	if (!draw_)
+		return false;
+	if (!pipeline_ && !BuildFrameEffectsPipeline(draw_, &pipeline_))
+		return false;
+	if (!sampler_) {
+		Draw::SamplerStateDesc desc{};
+		desc.magFilter = Draw::TextureFilter::LINEAR;
+		desc.minFilter = Draw::TextureFilter::LINEAR;
+		desc.mipFilter = Draw::TextureFilter::LINEAR;
+		desc.wrapU = Draw::TextureAddressMode::CLAMP_TO_EDGE;
+		desc.wrapV = Draw::TextureAddressMode::CLAMP_TO_EDGE;
+		desc.wrapW = Draw::TextureAddressMode::CLAMP_TO_EDGE;
+		sampler_ = draw_->CreateSamplerState(desc);
+	}
+	return pipeline_ && sampler_;
+}
+
+bool FrameEffects::EnsureTargets(int width, int height) {
+	if (targets_[0] && targets_[1] && width_ == width && height_ == height)
+		return true;
+	if (!draw_ || width <= 0 || height <= 0)
+		return false;
+	Draw::FramebufferDesc desc{ width, height, 1, 1, 0, false, "frame-effects-target" };
+	Draw::Framebuffer *first = draw_->CreateFramebuffer(desc);
+	Draw::Framebuffer *second = draw_->CreateFramebuffer(desc);
+	if (!first || !second) {
+		if (first) first->Release();
+		if (second) second->Release();
+		return false;
+	}
+	ReleaseTargets();
+	targets_[0] = first;
+	targets_[1] = second;
+	width_ = width;
+	height_ = height;
+	Reset();
+	return true;
+}
+
+void FrameEffects::ReleaseTargets() {
+	ReleaseObject(targets_[0]);
+	ReleaseObject(targets_[1]);
+	width_ = 0;
+	height_ = 0;
+	Reset();
+}
+
+void FrameEffects::DeviceLost() {
+	ReleaseTargets();
+	ReleaseObject(pipeline_);
+	ReleaseObject(sampler_);
+	draw_ = nullptr;
+}
+
+void FrameEffects::DeviceRestore(Draw::DrawContext *draw) {
+	draw_ = draw;
+	Reset();
+}
+
+void FrameEffects::Reset() {
+	historyValid_ = false;
+	writeIndex_ = 0;
+}
+
+Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying) {
+	if (!source || !draw_)
+		return source;
+	if (videoPlaying || source->MultiSampleLevel() != 0 || source->Layers() != 1) {
+		Reset();
+		return source;
+	}
+	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
+	const bool useShadows = contactShadows && source->HasDepthStencil() && caps.textureDepthSupported;
+	const bool useTemporal = temporalAA || motionBlur;
+	if (!useShadows && !useTemporal) {
+		Reset();
+		return source;
+	}
+	const int width = source->Width();
+	const int height = source->Height();
+	if (!EnsurePipeline() || !EnsureTargets(width, height))
+		return source;
+
+	const int outputIndex = useTemporal ? writeIndex_ : 0;
+	const int historyIndex = 1 - outputIndex;
+	const bool historyValid = useTemporal && historyValid_;
+	const FrameEffectsUniforms uniforms{
+		1.0f / (float)width, 1.0f / (float)height,
+		useShadows ? 0.14f : 0.0f,
+		temporalAA ? 0.10f : 0.0f,
+		motionBlur ? 0.08f : 0.0f,
+		historyValid ? 1.0f : 0.0f,
+	};
+
+	Draw::RenderPassInfo pass{};
+	pass.color = Draw::RPAction::CLEAR;
+	pass.depth = Draw::RPAction::DONT_CARE;
+	pass.stencil = Draw::RPAction::DONT_CARE;
+	pass.clearColor = 0;
+	pass.clearDepth = 1.0f;
+	pass.clearStencil = 0;
+	pass.tag = "FrameEffects";
+	draw_->BindFramebufferAsRenderTarget(targets_[outputIndex], pass, "FrameEffects");
+	draw_->BindFramebufferAsTexture(source, 0, Draw::Aspect::COLOR_BIT, 0);
+	draw_->BindFramebufferAsTexture(source, 1, useShadows ? Draw::Aspect::DEPTH_BIT : Draw::Aspect::COLOR_BIT, 0);
+	draw_->BindFramebufferAsTexture(historyValid ? targets_[historyIndex] : source, 2, Draw::Aspect::COLOR_BIT, 0);
+	Draw::SamplerState *samplers[3] = { sampler_, sampler_, sampler_ };
+	draw_->BindSamplerStates(0, 3, samplers);
+	draw_->BindPipeline(pipeline_);
+	draw_->UpdateDynamicUniformBuffer(&uniforms, sizeof(uniforms));
+	draw_->SetViewport({ 0.0f, 0.0f, (float)width, (float)height, 0.0f, 1.0f });
+	draw_->SetScissorRect(0, 0, width, height);
+
+	const FrameEffectsVertex vertices[4] = {
+		{ -1.0f,  1.0f, 0.0f, 0.0f },
+		{  1.0f,  1.0f, 1.0f, 0.0f },
+		{ -1.0f, -1.0f, 0.0f, 1.0f },
+		{  1.0f, -1.0f, 1.0f, 1.0f },
+	};
+	draw_->DrawUP(vertices, 4);
+	draw_->Invalidate(Draw::InvalidationFlags::CACHED_RENDER_STATE);
+
+	if (useTemporal) {
+		historyValid_ = true;
+		writeIndex_ = historyIndex;
+	} else {
+		Reset();
+	}
+	return targets_[outputIndex];
+}
