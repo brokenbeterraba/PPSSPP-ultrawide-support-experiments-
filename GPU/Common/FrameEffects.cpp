@@ -163,7 +163,9 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.C("    float frameDifference = dot(abs(currentColor.rgb - historyColor), vec3(0.3333333));\n");
 	fragmentWriter.C("    historyColor = clamp(historyColor, neighborhoodMin - vec3(0.035), neighborhoodMax + vec3(0.035));\n");
 	fragmentWriter.C("    float historyDifference = dot(abs(currentColor.rgb - historyColor), vec3(0.3333333));\n");
-	fragmentWriter.C("    float stability = clamp(1.0 - historyDifference * 10.0, 0.0, 1.0);\n");
+	fragmentWriter.C("    float neighborhoodStability = clamp(1.0 - historyDifference * 10.0, 0.0, 1.0);\n");
+	fragmentWriter.C("    float sceneChangeRejection = 1.0 - smoothstep(0.10, 0.35, frameDifference);\n");
+	fragmentWriter.C("    float stability = neighborhoodStability * sceneChangeRejection;\n");
 	fragmentWriter.C("    float temporalWeight = clamp(temporalStrength, 0.0, 0.12) * stability;\n");
 	fragmentWriter.C("    float movingPixels = smoothstep(0.015, 0.10, frameDifference) * (1.0 - smoothstep(0.20, 0.45, frameDifference));\n");
 	fragmentWriter.C("    float motionTrailWeight = clamp(motionBlurStrength, 0.0, 0.08) * movingPixels * 0.30;\n");
