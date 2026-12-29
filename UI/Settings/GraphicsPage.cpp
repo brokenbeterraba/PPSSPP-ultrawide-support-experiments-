@@ -274,8 +274,9 @@ void BuildGraphicsSettings(SettingsPage *page) {
 	page->Setting(&g_Config.fScreenAspectRatio).LiveUpdate().EnabledFunc([] { return g_Config.bScreenAspectEnabled && g_Config.iScreenAspectMode == 1; });
 
 	page->Header("Experimental GPU effects");
-	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([draw] {
-		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && draw->GetDeviceCaps().textureDepthSupported;
+	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
+		Draw::DrawContext *currentDraw = host->PageScreenManager()->getDrawContext();
+		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && currentDraw && currentDraw->GetDeviceCaps().textureDepthSupported;
 	}).Hint("Low-cost screen-space contact shading from the depth buffer. This is not a full dynamic light shadow map.");
 	page->Setting(&g_Config.bFrameEffectsTemporalAA).EnabledFunc([] {
 		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects;
