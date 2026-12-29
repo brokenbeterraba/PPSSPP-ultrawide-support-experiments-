@@ -252,6 +252,9 @@
     <ClInclude Include="Common\FrameEffects.h">
       <Filter>Common</Filter>
     </ClInclude>
+    <ClInclude Include="Common\GEFrameScene.h">
+      <Filter>Common</Filter>
+    </ClInclude>
     <ClInclude Include="Common\TextureShaderCommon.h">
       <Filter>Common</Filter>
     </ClInclude>
