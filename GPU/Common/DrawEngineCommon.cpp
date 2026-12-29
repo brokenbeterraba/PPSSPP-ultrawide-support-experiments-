@@ -90,7 +90,7 @@ void DrawEngineCommon::Init() {
 
 void DrawEngineCommon::BeginFrame() {
 	const bool enabled = g_Config.bFrameEffectsContactShadows || g_Config.bFrameEffectsTemporalAA || g_Config.bFrameEffectsMotionBlur;
-	frameScene_.BeginFrame(enabled, g_Config.bFrameEffectsContactShadows);
+	frameScene_.BeginFrame(enabled);
 }
 
 std::vector<std::string> DrawEngineCommon::DebugGetVertexLoaderIDs() {
@@ -1560,74 +1560,46 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 	expandedVertsInDrawCalls_ += ExpandedVertexCount(prim, vertexCount);
 	seenPrims_ |= (1 << prim);
 
-	const int sceneDrawIndex = numDrawInds_ - 1;
-	sceneDrawIDs_[sceneDrawIndex] = GEFrameScene::INVALID_DRAW;
-	if (frameScene_.Enabled()) {
-		GEFrameSceneDraw sceneDraw{};
-		sceneDraw.vertexAddress = gstate_c.vertexAddr;
-		sceneDraw.indexAddress = gstate_c.indexAddr;
-		sceneDraw.vertexType = vertTypeID;
-		sceneDraw.vertexCount = (u32)vertexCount;
-		sceneDraw.framebufferAddress = gstate.getFrameBufRawAddress();
-		sceneDraw.textureAddress = gstate.getTextureAddress(0);
-		sceneDraw.primitive = (u32)prim;
-		sceneDraw.throughMode = gstate.isModeThrough();
-		sceneDraw.lightingEnabled = gstate.isLightingEnabled();
-		std::memcpy(sceneDraw.worldMatrix, gstate.worldMatrix, sizeof(sceneDraw.worldMatrix));
-
-		if (!sceneDraw.throughMode) {
-			frameScene_.CaptureCamera(gstate_c.viewproj, gstate.viewMatrix, gstate.projMatrix);
-			if (sceneDraw.lightingEnabled) {
-				for (int lightIndex = 0; lightIndex < 4; ++lightIndex) {
-					GEFrameSceneLight light{};
-					light.enabled = gstate.isLightChanEnabled(lightIndex);
-					if (light.enabled) {
-						light.type = (u32)gstate.getLightType(lightIndex);
-						for (int axis = 0; axis < 3; ++axis) {
-							light.positionOrDirection[axis] = getFloat24(gstate.lpos[lightIndex * 3 + axis]);
-							light.spotDirection[axis] = getFloat24(gstate.ldir[lightIndex * 3 + axis]);
-							light.attenuation[axis] = getFloat24(gstate.latt[lightIndex * 3 + axis]);
-						}
-						light.cutoff = getFloat24(gstate.lcutoff[lightIndex]);
-						light.spotExponent = getFloat24(gstate.lconv[lightIndex]);
-						const u32 diffuse = gstate.getDiffuseColor(lightIndex);
-						light.diffuse[0] = ((diffuse >> 0) & 0xFF) * (1.0f / 255.0f);
-						light.diffuse[1] = ((diffuse >> 8) & 0xFF) * (1.0f / 255.0f);
-						light.diffuse[2] = ((diffuse >> 16) & 0xFF) * (1.0f / 255.0f);
-
-						if (light.type == (u32)GE_LIGHTTYPE_DIRECTIONAL) {
-							const float lengthSq = light.positionOrDirection[0] * light.positionOrDirection[0] +
-								light.positionOrDirection[1] * light.positionOrDirection[1] +
-								light.positionOrDirection[2] * light.positionOrDirection[2];
-							if (lengthSq > 0.000001f) {
-								const float invLength = 1.0f / std::sqrt(lengthSq);
-								for (int axis = 0; axis < 3; ++axis)
-									light.positionOrDirection[axis] *= invLength;
-								const float *view = gstate.viewMatrix;
-								light.screenVector[0] = view[0] * light.positionOrDirection[0] + view[3] * light.positionOrDirection[1] + view[6] * light.positionOrDirection[2];
-								light.screenVector[1] = view[1] * light.positionOrDirection[0] + view[4] * light.positionOrDirection[1] + view[7] * light.positionOrDirection[2];
-							}
-						} else {
-							const float *vp = gstate_c.viewproj;
-							const float x = light.positionOrDirection[0];
-							const float y = light.positionOrDirection[1];
-							const float z = light.positionOrDirection[2];
-							const float clipX = x * vp[0] + y * vp[4] + z * vp[8] + vp[12];
-							const float clipY = x * vp[1] + y * vp[5] + z * vp[9] + vp[13];
-							const float clipW = x * vp[3] + y * vp[7] + z * vp[11] + vp[15];
-							if (std::fabs(clipW) > 0.0001f) {
-								light.screenVector[0] = clipX / clipW * 0.5f + 0.5f;
-								light.screenVector[1] = clipY / clipW * 0.5f + 0.5f;
-								light.screenVectorIsPosition = true;
-							}
-						}
+	// Keep only compact GE light metadata. Depth itself remains GPU-resident and is
+	// sampled by FrameEffects; the emulation thread must not copy geometry for this path.
+	if (frameScene_.Enabled() && !gstate.isModeThrough() && gstate.isLightingEnabled()) {
+		for (int lightIndex = 0; lightIndex < GEFrameScene::MAX_LIGHTS; ++lightIndex) {
+			GEFrameSceneLight light{};
+			light.enabled = gstate.isLightChanEnabled(lightIndex);
+			if (light.enabled) {
+				light.type = (u32)gstate.getLightType(lightIndex);
+				light.directional = gstate.getLightType(lightIndex) == GE_LIGHTTYPE_DIRECTIONAL;
+				if (light.directional) {
+					float x = getFloat24(gstate.lpos[lightIndex * 3 + 0]);
+					float y = getFloat24(gstate.lpos[lightIndex * 3 + 1]);
+					float z = getFloat24(gstate.lpos[lightIndex * 3 + 2]);
+					const float lengthSq = x * x + y * y + z * z;
+					if (lengthSq > 0.000001f) {
+						const float invLength = 1.0f / std::sqrt(lengthSq);
+						x *= invLength;
+						y *= invLength;
+						z *= invLength;
+						const float *view = gstate.viewMatrix;
+						light.screenVector[0] = view[0] * x + view[3] * y + view[6] * z;
+						light.screenVector[1] = view[1] * x + view[4] * y + view[7] * z;
 					}
-					frameScene_.CaptureLight(lightIndex, light);
+				} else {
+					const float *vp = gstate_c.viewproj;
+					const float x = getFloat24(gstate.lpos[lightIndex * 3 + 0]);
+					const float y = getFloat24(gstate.lpos[lightIndex * 3 + 1]);
+					const float z = getFloat24(gstate.lpos[lightIndex * 3 + 2]);
+					const float clipX = x * vp[0] + y * vp[4] + z * vp[8] + vp[12];
+					const float clipY = x * vp[1] + y * vp[5] + z * vp[9] + vp[13];
+					const float clipW = x * vp[3] + y * vp[7] + z * vp[11] + vp[15];
+					if (std::fabs(clipW) > 0.0001f) {
+						light.screenVector[0] = clipX / clipW * 0.5f + 0.5f;
+						light.screenVector[1] = clipY / clipW * 0.5f + 0.5f;
+						light.screenVectorIsPosition = true;
+					}
 				}
 			}
+			frameScene_.CaptureLight(lightIndex, light);
 		}
-		sceneDraw.lightMask = frameScene_.LightMask();
-		sceneDrawIDs_[sceneDrawIndex] = frameScene_.RecordDraw(sceneDraw);
 	}
 
 	if (prim == GE_PRIM_RECTANGLES && (gstate.getTextureAddress(0) & 0x3FFFFFFF) == (gstate.getFrameBufAddress() & 0x3FFFFFFF)) {
@@ -1672,12 +1644,6 @@ void DrawEngineCommon::DecodeVerts(const VertexDecoder *dec, u8 *dest) {
 			const u8 *startPos = (const u8 *)dv.verts + indexLowerBound * dec->VertexSize();
 			dec->DecodeVerts(decodedPos, startPos, &dv.uvScale, count);
 		}
-		// Capture only positions, after PSP morphing/skinning but before host projection.
-		// This works whether the backend decodes into decoded_ or directly into its push buffer.
-		if (frameScene_.Enabled() && g_Config.bFrameEffectsContactShadows) {
-			const DecVtxFormat &fmt = dec->GetDecVtxFmt();
-			frameScene_.CaptureDecodedVertices((u32)numDecodedVerts, decodedPos, (u32)count, stride, fmt.posoff);
-		}
 		numDecodedVerts += count;
 	}
 	numDecodedVerts_ = numDecodedVerts;
@@ -1695,9 +1661,6 @@ int DrawEngineCommon::DecodeInds() {
 		const bool clockwise = di.clockwise;
 		// We've already collapsed subsequent draws with the same vertex pointer, so no tricky logic here anymore.
 		// 2. Loop through the drawcalls, translating indices as we go.
-		const u32 sceneIndexStart = (u32)indexGen.VertexCount();
-		if (frameScene_.Enabled() && sceneDrawIDs_[i] != GEFrameScene::INVALID_DRAW)
-			frameScene_.SetDrawIndexRange(sceneDrawIDs_[i], sceneIndexStart, 0, (u32)indexOffset);
 		switch (di.indexType) {
 		case GE_VTYPE_IDX_NONE >> GE_VTYPE_IDX_SHIFT:
 			indexGen.AddPrim(di.prim, di.vertexCount, indexOffset, clockwise);
@@ -1711,10 +1674,6 @@ int DrawEngineCommon::DecodeInds() {
 		case GE_VTYPE_IDX_32BIT >> GE_VTYPE_IDX_SHIFT:
 			indexGen.TranslatePrim(di.prim, di.vertexCount, (const u32_le *)di.inds, indexOffset, clockwise);
 			break;
-		}
-		if (frameScene_.Enabled() && sceneDrawIDs_[i] != GEFrameScene::INVALID_DRAW) {
-			const u32 sceneIndexCount = (u32)indexGen.VertexCount() - sceneIndexStart;
-			frameScene_.SetDrawIndexRange(sceneDrawIDs_[i], sceneIndexStart, sceneIndexCount, (u32)indexOffset);
 		}
 	}
 	decodeIndsCounter_ = i;
