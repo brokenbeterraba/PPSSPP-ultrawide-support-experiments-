@@ -29,6 +29,7 @@ struct alignas(16) FrameEffectsUniforms {
 	float shadowStepPixels;
 	float shadowDepthBias;
 	float lightValid;
+	float effectMode;
 };
 
 static const InputDef g_frameEffectsInputs[] = {
@@ -49,6 +50,7 @@ static const UniformDef g_frameEffectsUniformDefs[] = {
 	{ "float", "shadowStepPixels", 7 },
 	{ "float", "shadowDepthBias", 8 },
 	{ "float", "lightValid", 9 },
+	{ "float", "effectMode", 10 },
 };
 static const UniformBufferDesc g_frameEffectsUniformDesc = {
 	sizeof(FrameEffectsUniforms),
@@ -63,6 +65,7 @@ static const UniformBufferDesc g_frameEffectsUniformDesc = {
 		{ "shadowStepPixels", -1, 7, UniformType::FLOAT1, 36 },
 		{ "shadowDepthBias", -1, 8, UniformType::FLOAT1, 40 },
 		{ "lightValid", -1, 9, UniformType::FLOAT1, 44 },
+		{ "effectMode", -1, 10, UniformType::FLOAT1, 48 },
 	}
 };
 static const SamplerDef g_frameEffectsSamplers[] = {
@@ -93,7 +96,7 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 
 	// Use real PSP GE light state to orient a bounded screen-space ray march.
 	// This is a depth-buffer shadow approximation, not yet a replayed light-space map.
-	fragmentWriter.C("  if (shadowStrength > 0.0) {\n    float centerDepth = ");
+	fragmentWriter.C("  if (effectMode < 0.5 && shadowStrength > 0.0) {\n    float centerDepth = ");
 	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord");
 	fragmentWriter.C(".r;\n");
 	fragmentWriter.C("    float surfaceMask = 1.0 - step(0.9999, centerDepth);\n");
@@ -129,7 +132,7 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.C("    currentColor.rgb *= 1.0 - shadow * shadowStrength;\n  }\n");
 
 	// Neighborhood clamping limits history ghosting. No general PSP GE motion-vector buffer exists.
-	fragmentWriter.C("  if (historyValid > 0.5 && (temporalStrength > 0.0 || motionBlurStrength > 0.0)) {\n");
+	fragmentWriter.C("  if (effectMode > 0.5 && historyValid > 0.5 && (temporalStrength > 0.0 || motionBlurStrength > 0.0)) {\n");
 	fragmentWriter.C("    vec3 neighborhoodMin = currentColor.rgb;\n    vec3 neighborhoodMax = currentColor.rgb;\n    vec3 neighborColor = ");
 	fragmentWriter.SampleTexture2D("sourceTex", "v_texcoord - vec2(texelSize.x, 0.0)");
 	fragmentWriter.C(".rgb;\n    neighborhoodMin = min(neighborhoodMin, neighborColor);\n    neighborhoodMax = max(neighborhoodMax, neighborColor);\n");
@@ -237,23 +240,29 @@ bool FrameEffects::EnsurePipeline() {
 	return pipeline_ && sampler_;
 }
 
-bool FrameEffects::EnsureTargets(int width, int height, bool needHistory) {
-	const bool hasRequiredTargets = targets_[0] && (needHistory == (targets_[1] != nullptr));
-	if (hasRequiredTargets && width_ == width && height_ == height)
+bool FrameEffects::EnsureTargets(int width, int height, int targetCount) {
+	if (targetCount < 1 || targetCount > 3)
+		return false;
+	if (targetCount_ == targetCount && targets_[0] && width_ == width && height_ == height)
 		return true;
 	if (!draw_ || width <= 0 || height <= 0)
 		return false;
 	Draw::FramebufferDesc desc{ width, height, 1, 1, 0, false, "frame-effects-target" };
-	Draw::Framebuffer *first = draw_->CreateFramebuffer(desc);
-	Draw::Framebuffer *second = needHistory ? draw_->CreateFramebuffer(desc) : nullptr;
-	if (!first || (needHistory && !second)) {
-		if (first) first->Release();
-		if (second) second->Release();
-		return false;
+	Draw::Framebuffer *created[3]{};
+	for (int i = 0; i < targetCount; ++i) {
+		created[i] = draw_->CreateFramebuffer(desc);
+		if (!created[i]) {
+			for (Draw::Framebuffer *target : created) {
+				if (target)
+					target->Release();
+			}
+			return false;
+		}
 	}
 	ReleaseTargets();
-	targets_[0] = first;
-	targets_[1] = second;
+	for (int i = 0; i < targetCount; ++i)
+		targets_[i] = created[i];
+	targetCount_ = targetCount;
 	width_ = width;
 	height_ = height;
 	Reset();
@@ -261,8 +270,9 @@ bool FrameEffects::EnsureTargets(int width, int height, bool needHistory) {
 }
 
 void FrameEffects::ReleaseTargets() {
-	ReleaseObject(targets_[0]);
-	ReleaseObject(targets_[1]);
+	for (Draw::Framebuffer *&target : targets_)
+		ReleaseObject(target);
+	targetCount_ = 0;
 	width_ = 0;
 	height_ = 0;
 	Reset();
@@ -272,28 +282,24 @@ void FrameEffects::DeviceLost() {
 	ReleaseTargets();
 	ReleaseObject(pipeline_);
 	ReleaseObject(sampler_);
-	historySource_ = nullptr;
 	draw_ = nullptr;
 }
 
 void FrameEffects::DeviceRestore(Draw::DrawContext *draw) {
 	draw_ = draw;
-	historySource_ = nullptr;
 	Reset();
 }
 
 void FrameEffects::Reset() {
 	historyValid_ = false;
 	writeIndex_ = 0;
+	lastOutputIndex_ = 0;
+	lastProcessedFrame_ = -1;
 }
 
-Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene) {
+Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber) {
 	if (!source || !draw_)
 		return source;
-	if (historySource_ != source) {
-		historySource_ = source;
-		Reset();
-	}
 	if (videoPlaying || source->MultiSampleLevel() != 0 || source->Layers() != 1) {
 		ReleaseTargets();
 		return source;
@@ -307,19 +313,19 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	}
 	const int width = source->Width();
 	const int height = source->Height();
-	if (!EnsurePipeline() || !EnsureTargets(width, height, useTemporal))
+	const int requiredTargets = useTemporal ? (useShadows ? 3 : 2) : 1;
+	if (!EnsurePipeline() || !EnsureTargets(width, height, requiredTargets)) {
+		Reset();
 		return source;
+	}
 
-	const int outputIndex = useTemporal ? writeIndex_ : 0;
-	const int historyIndex = 1 - outputIndex;
-	const bool historyValid = useTemporal && historyValid_;
 	float lightVectorX = 0.0f;
 	float lightVectorY = 0.0f;
 	float lightIsPosition = 0.0f;
 	float lightValid = 0.0f;
 	if (useShadows && scene) {
 		const GEFrameSceneLight *light = scene->PreferredLight();
-		if (light && light->enabled) {
+		if (light && light->enabled && light->screenVectorValid) {
 			lightVectorX = light->screenVector[0];
 			lightVectorY = light->screenVector[1];
 			lightIsPosition = light->screenVectorIsPosition ? 1.0f : 0.0f;
@@ -336,54 +342,76 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 			}
 		}
 	}
-	const FrameEffectsUniforms uniforms{
-		1.0f / (float)width, 1.0f / (float)height,
-		useShadows ? 0.14f : 0.0f,
-		temporalAA ? 0.10f : 0.0f,
-		motionBlur ? 0.08f : 0.0f,
-		historyValid ? 1.0f : 0.0f,
-		lightVectorX,
-		lightVectorY,
-		lightIsPosition,
-		2.0f,
-		0.0010f,
-		lightValid,
+
+	// Both passes share one pipeline, but use separate targets. Temporal clipping
+	// therefore sees the already shaded color, not the unshaded source neighbors.
+	auto drawPass = [&](Draw::Framebuffer *input, Draw::Framebuffer *output, Draw::Framebuffer *depthInput,
+		Draw::Framebuffer *historyInput, float shadowStrength, float temporalStrength,
+		float motionBlurStrength, bool historyValid, float effectMode) {
+		const FrameEffectsUniforms uniforms{
+			1.0f / (float)width, 1.0f / (float)height,
+			shadowStrength, temporalStrength, motionBlurStrength,
+			historyValid ? 1.0f : 0.0f,
+			lightVectorX, lightVectorY, lightIsPosition,
+			2.0f, 0.0010f, lightValid, effectMode,
+		};
+		Draw::RenderPassInfo pass{};
+		pass.color = Draw::RPAction::DONT_CARE;
+		pass.depth = Draw::RPAction::DONT_CARE;
+		pass.stencil = Draw::RPAction::DONT_CARE;
+		pass.clearColor = 0;
+		pass.clearDepth = 1.0f;
+		pass.clearStencil = 0;
+		pass.tag = effectMode < 0.5f ? "FrameEffectsShadow" : "FrameEffectsTemporal";
+		draw_->BindFramebufferAsRenderTarget(output, pass, pass.tag);
+		draw_->BindFramebufferAsTexture(input, 0, Draw::Aspect::COLOR_BIT, 0);
+		draw_->BindFramebufferAsTexture(depthInput ? depthInput : input, 1,
+			depthInput ? Draw::Aspect::DEPTH_BIT : Draw::Aspect::COLOR_BIT, 0);
+		draw_->BindFramebufferAsTexture(historyInput ? historyInput : input, 2, Draw::Aspect::COLOR_BIT, 0);
+		Draw::SamplerState *samplers[3] = { sampler_, sampler_, sampler_ };
+		draw_->BindSamplerStates(0, 3, samplers);
+		draw_->BindPipeline(pipeline_);
+		draw_->UpdateDynamicUniformBuffer(&uniforms, sizeof(uniforms));
+		draw_->SetViewport({ 0.0f, 0.0f, (float)width, (float)height, 0.0f, 1.0f });
+		draw_->SetScissorRect(0, 0, width, height);
+		// Match Draw2D::Blit: top-left is (-1,-1) with UV (0,0).
+		const FrameEffectsVertex vertices[4] = {
+			{ -1.0f, -1.0f, 0.0f, 0.0f },
+			{  1.0f, -1.0f, 1.0f, 0.0f },
+			{ -1.0f,  1.0f, 0.0f, 1.0f },
+			{  1.0f,  1.0f, 1.0f, 1.0f },
+		};
+		draw_->DrawUP(vertices, 4);
+		draw_->Invalidate(Draw::InvalidationFlags::CACHED_RENDER_STATE);
 	};
 
-	Draw::RenderPassInfo pass{};
-	// The fullscreen pass writes every color pixel with blending disabled; don't clear first.
-	pass.color = Draw::RPAction::DONT_CARE;
-	pass.depth = Draw::RPAction::DONT_CARE;
-	pass.stencil = Draw::RPAction::DONT_CARE;
-	pass.clearColor = 0;
-	pass.clearDepth = 1.0f;
-	pass.clearStencil = 0;
-	pass.tag = "FrameEffects";
-	draw_->BindFramebufferAsRenderTarget(targets_[outputIndex], pass, "FrameEffects");
-	draw_->BindFramebufferAsTexture(source, 0, Draw::Aspect::COLOR_BIT, 0);
-	draw_->BindFramebufferAsTexture(source, 1, useShadows ? Draw::Aspect::DEPTH_BIT : Draw::Aspect::COLOR_BIT, 0);
-	draw_->BindFramebufferAsTexture(historyValid ? targets_[historyIndex] : source, 2, Draw::Aspect::COLOR_BIT, 0);
-	Draw::SamplerState *samplers[3] = { sampler_, sampler_, sampler_ };
-	draw_->BindSamplerStates(0, 3, samplers);
-	draw_->BindPipeline(pipeline_);
-	draw_->UpdateDynamicUniformBuffer(&uniforms, sizeof(uniforms));
-	draw_->SetViewport({ 0.0f, 0.0f, (float)width, (float)height, 0.0f, 1.0f });
-	draw_->SetScissorRect(0, 0, width, height);
-
-	const FrameEffectsVertex vertices[4] = {
-		{ -1.0f,  1.0f, 0.0f, 0.0f },
-		{  1.0f,  1.0f, 1.0f, 0.0f },
-		{ -1.0f, -1.0f, 0.0f, 1.0f },
-		{  1.0f, -1.0f, 1.0f, 1.0f },
-	};
-	draw_->DrawUP(vertices, 4);
-	draw_->Invalidate(Draw::InvalidationFlags::CACHED_RENDER_STATE);
+	Draw::Framebuffer *processed = source;
+	if (useShadows) {
+		Draw::Framebuffer *shadowTarget = useTemporal ? targets_[2] : targets_[0];
+		drawPass(source, shadowTarget, source, nullptr, 0.14f, 0.0f, 0.0f, false, 0.0f);
+		processed = shadowTarget;
+	}
 
 	if (useTemporal) {
-		historyValid_ = true;
-		writeIndex_ = historyIndex;
-	} else {
-		Reset();
+		// Multiple presentation calls can happen for one PSP flip (for example
+		// while paused). Refresh the same output but do not advance history twice.
+		const bool duplicateFrame = historyValid_ && lastProcessedFrame_ == frameNumber;
+		const int outputIndex = duplicateFrame ? lastOutputIndex_ : writeIndex_;
+		const int historyIndex = 1 - outputIndex;
+		const bool useHistory = historyValid_;
+		drawPass(processed, targets_[outputIndex], nullptr,
+			useHistory ? targets_[historyIndex] : processed,
+			0.0f, temporalAA ? 0.10f : 0.0f, motionBlur ? 0.08f : 0.0f,
+			useHistory, 1.0f);
+		if (!duplicateFrame) {
+			historyValid_ = true;
+			lastProcessedFrame_ = frameNumber;
+			lastOutputIndex_ = outputIndex;
+			writeIndex_ = historyIndex;
+		}
+		return targets_[outputIndex];
 	}
-	return targets_[outputIndex];
+
+	Reset();
+	return processed;
 }
