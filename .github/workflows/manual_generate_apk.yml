@@ -1,10 +1,6 @@
 name: Manual Generate Android APK
 
 on:
-  push:
-    branches:
-      - main
-      - feature/persistent-jit-cache
   workflow_dispatch:
     inputs:
       buildVariant:
@@ -92,6 +88,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 Tools/validate_frame_effects.py
+
 
           grep -q 'bScreenAspectEnabled' Core/Config.h
           grep -q 'fScreenAspectRatio' Core/Config.h
