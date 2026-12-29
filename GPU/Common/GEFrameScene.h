@@ -23,6 +23,9 @@ public:
 		captureLights_ = enabled && captureLights;
 		lightMask_ = 0;
 		preferredLight_ = -1;
+		depthConventionCaptured_ = false;
+		depthConventionValid_ = true;
+		depthReversed_ = false;
 		for (GEFrameSceneLight &light : lights_)
 			light = {};
 	}
@@ -33,6 +36,28 @@ public:
 
 	bool CapturesLights() const {
 		return captureLights_;
+	}
+
+	void CaptureDepthConvention(float viewportZScale) {
+		if (!captureLights_ || viewportZScale == 0.0f) {
+			depthConventionValid_ = false;
+			return;
+		}
+		const bool reversed = viewportZScale < 0.0f;
+		if (!depthConventionCaptured_) {
+			depthReversed_ = reversed;
+			depthConventionCaptured_ = true;
+		} else if (depthReversed_ != reversed) {
+			depthConventionValid_ = false;
+		}
+	}
+
+	bool HasStableDepthConvention() const {
+		return depthConventionCaptured_ && depthConventionValid_;
+	}
+
+	bool DepthReversed() const {
+		return depthReversed_;
 	}
 
 	u32 LightMask() const {
@@ -72,6 +97,9 @@ public:
 private:
 	bool enabled_ = false;
 	bool captureLights_ = false;
+	bool depthConventionCaptured_ = false;
+	bool depthConventionValid_ = true;
+	bool depthReversed_ = false;
 	u32 lightMask_ = 0;
 	int preferredLight_ = -1;
 	GEFrameSceneLight lights_[MAX_LIGHTS]{};
