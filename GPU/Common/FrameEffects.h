@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Common/GPU/thin3d.h"
+#include "GPU/Common/GEFrameScene.h"
 
 // Optional GPU-resident display effects, independent of the legacy user post-shader chain.
 class FrameEffects {
@@ -15,7 +16,7 @@ public:
 	void DeviceRestore(Draw::DrawContext *draw);
 	void Reset();
 
-	Draw::Framebuffer *Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying);
+	Draw::Framebuffer *Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene);
 
 private:
 	bool EnsurePipeline();
