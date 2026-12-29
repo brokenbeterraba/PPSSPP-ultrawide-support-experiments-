@@ -1,0 +1,33 @@
+# Moto E7 runtime and GPU foundation
+
+This branch is a foundation, not a claim that the emulator has become a native PSP runtime.
+
+## Host execution model
+
+PSP software is Allegrex/MIPS32 code. An ARM Cortex-A53 cannot execute those instruction bytes as ARM instructions. The practical fast path remains translation: decode PSP instructions, lower them into an intermediate representation, then emit ARM64 host code. The interpreter remains a correctness fallback. AOT can move work out of the first session only for statically known code; dynamic modules, generated code and self-modifying code still require runtime translation and invalidation.
+
+The persistent cache stores validated IR, not raw machine code. That avoids assuming a host ABI, register allocation, address layout, executable-memory policy or code-cache location stays stable between launches. A cache hit currently skips MIPS decode/IR construction, but it still invokes the native backend to generate this session's machine code. A future native-code cache needs relocation records, host-feature and ABI fingerprints, executable-page lifecycle, and complete invalidation hooks before it can be considered safe.
+
+## GPU-first path
+
+The PSP GE already maps its command stream to PPSSPP's hardware transform, draw engine, texture cache and framebuffer manager. The useful optimization is to stay on that path: keep game color and depth in GPU framebuffers, compose effects in one Thin3D pass, and never read a frame back to the CPU just to apply an image effect. This is shared across Vulkan and OpenGL ES through Thin3D.
+
+The new FrameEffects stage is independent of the legacy user post-shader chain. It runs before presentation and keeps the PSP source framebuffer resident on the GPU. Targets are reused and invalidated on resize/device loss. The stage skips video frames, multisampled targets and stereo-layer targets.
+
+## Optional real-time image effects
+
+All three switches are disabled by default and are per-game:
+
+- **Depth contact shading** samples the depth attachment and darkens strong local depth discontinuities. It is a cheap screen-space contact/AO-like cue, not a physically correct shadow map. The PSP guest does not provide a general scene-light/caster list to the final framebuffer stage, so true dynamic light-space shadows require instrumenting the GE draw stream and additional geometry passes.
+- **Temporal stabilization (TAA-like)** clamps previous-frame color into a small current-frame neighborhood before blending. It can reduce shimmer, but it is not full TAA: the general GE path does not provide motion vectors or previous object transforms. Camera motion and disocclusion can still ghost.
+- **Frame-blend motion blur** uses a small, difference-gated history blend. Without per-pixel velocity vectors it cannot produce correct directional blur; aggressive weights would smear HUDs and high-contrast movement.
+
+These are conservative prototypes. They need real-device profiling and visual comparison before defaults or algorithms change. The target device has a low-power Cortex-A53 CPU and PowerVR GE8320 GPU, so the effect path uses one fullscreen draw, two reusable color targets and no GPU-to-CPU transfer.
+
+## Next GPU steps
+
+A true temporal reconstruction path needs an explicit motion-vector attachment (or per-vertex previous clip positions) and a frame-jitter sequence. True dynamic shadows need guest draw/primitive metadata, light/caster inference, a depth atlas or a carefully bounded screen-space method. Neither can be reconstructed reliably from the final color image alone.
+
+## JIT I/O policy
+
+Persistent IR serialization must not write files in the block-compilation path. The writer should move to PPSSPP's low-priority I/O worker, snapshotting owned byte strings on the emulation thread and writing independently. The emulation thread may continue using the validated on-disk index while an append is in flight. Pending snapshots must be bounded so slow flash storage never causes unbounded RAM growth.
