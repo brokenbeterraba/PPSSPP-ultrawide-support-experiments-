@@ -1695,6 +1695,8 @@ int DrawEngineCommon::DecodeInds() {
 		// We've already collapsed subsequent draws with the same vertex pointer, so no tricky logic here anymore.
 		// 2. Loop through the drawcalls, translating indices as we go.
 		const u32 sceneIndexStart = (u32)indexGen.VertexCount();
+		if (frameScene_.Enabled() && sceneDrawIDs_[i] != GEFrameScene::INVALID_DRAW)
+			frameScene_.SetDrawIndexRange(sceneDrawIDs_[i], sceneIndexStart, 0, (u32)indexOffset);
 		switch (di.indexType) {
 		case GE_VTYPE_IDX_NONE >> GE_VTYPE_IDX_SHIFT:
 			indexGen.AddPrim(di.prim, di.vertexCount, indexOffset, clockwise);
@@ -1709,21 +1711,14 @@ int DrawEngineCommon::DecodeInds() {
 			indexGen.TranslatePrim(di.prim, di.vertexCount, (const u32_le *)di.inds, indexOffset, clockwise);
 			break;
 		}
-		if (frameScene_.Enabled()) {
-			const u32 drawID = sceneDrawIDs_[i];
-			if (drawID != GEFrameScene::INVALID_DRAW) {
-				const u32 sceneIndexCount = (u32)indexGen.VertexCount() - sceneIndexStart;
-				frameScene_.SetDrawIndexRange(drawID, sceneIndexStart, sceneIndexCount);
-			}
+		if (frameScene_.Enabled() && sceneDrawIDs_[i] != GEFrameScene::INVALID_DRAW) {
+			const u32 sceneIndexCount = (u32)indexGen.VertexCount() - sceneIndexStart;
+			frameScene_.SetDrawIndexRange(sceneDrawIDs_[i], sceneIndexStart, sceneIndexCount, (u32)indexOffset);
 		}
 	}
 	decodeIndsCounter_ = i;
 
-	const int generatedIndices = indexGen.VertexCount();
-	if (frameScene_.Enabled() && g_Config.bFrameEffectsContactShadows) {
-		frameScene_.CaptureCurrentBatch(decIndex_, (u32)generatedIndices);
-	}
-	return generatedIndices;
+	return indexGen.VertexCount();
 }
 
 bool DrawEngineCommon::CanUseHardwareTransform(int prim) const {
