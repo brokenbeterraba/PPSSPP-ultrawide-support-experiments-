@@ -36,4 +36,9 @@ private:
 	int lastOutputIndex_ = 0;
 	int lastProcessedFrame_ = -1;
 	bool historyValid_ = false;
+	bool pipelineAttempted_ = false;
+	bool targetAllocationFailed_ = false;
+	int failedTargetWidth_ = 0;
+	int failedTargetHeight_ = 0;
+	int failedTargetCount_ = 0;
 };
