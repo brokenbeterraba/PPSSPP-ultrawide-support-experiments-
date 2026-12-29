@@ -2,6 +2,7 @@
 // Licensed under GPL-2.0-or-later.
 
 #include <cstring>
+#include <cmath>
 
 #include "Common/GPU/ShaderWriter.h"
 #include "GPU/Common/FrameEffects.h"
@@ -15,13 +16,19 @@ struct FrameEffectsVertex {
 	float v;
 };
 
-struct FrameEffectsUniforms {
+struct alignas(16) FrameEffectsUniforms {
 	float texelSizeX;
 	float texelSizeY;
 	float shadowStrength;
 	float temporalStrength;
 	float motionBlurStrength;
 	float historyValid;
+	float lightVectorX;
+	float lightVectorY;
+	float lightIsPosition;
+	float shadowStepPixels;
+	float shadowDepthBias;
+	float lightValid;
 };
 
 static const InputDef g_frameEffectsInputs[] = {
@@ -37,6 +44,11 @@ static const UniformDef g_frameEffectsUniformDefs[] = {
 	{ "float", "temporalStrength", 2 },
 	{ "float", "motionBlurStrength", 3 },
 	{ "float", "historyValid", 4 },
+	{ "vec2", "lightVector", 5 },
+	{ "float", "lightIsPosition", 6 },
+	{ "float", "shadowStepPixels", 7 },
+	{ "float", "shadowDepthBias", 8 },
+	{ "float", "lightValid", 9 },
 };
 static const UniformBufferDesc g_frameEffectsUniformDesc = {
 	sizeof(FrameEffectsUniforms),
@@ -46,6 +58,11 @@ static const UniformBufferDesc g_frameEffectsUniformDesc = {
 		{ "temporalStrength", -1, 2, UniformType::FLOAT1, 12 },
 		{ "motionBlurStrength", -1, 3, UniformType::FLOAT1, 16 },
 		{ "historyValid", -1, 4, UniformType::FLOAT1, 20 },
+		{ "lightVector", -1, 5, UniformType::FLOAT2, 24 },
+		{ "lightIsPosition", -1, 6, UniformType::FLOAT1, 32 },
+		{ "shadowStepPixels", -1, 7, UniformType::FLOAT1, 36 },
+		{ "shadowDepthBias", -1, 8, UniformType::FLOAT1, 40 },
+		{ "lightValid", -1, 9, UniformType::FLOAT1, 44 },
 	}
 };
 static const SamplerDef g_frameEffectsSamplers[] = {
@@ -74,21 +91,40 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.SampleTexture2D("sourceTex", "v_texcoord");
 	fragmentWriter.C(";\n");
 
-	// Depth-discontinuity contact shading. It is an AO-like approximation, not a light-space shadow map.
+	// Use real PSP GE light state to orient a bounded screen-space ray march.
+	// This is a depth-buffer shadow approximation, not yet a replayed light-space map.
 	fragmentWriter.C("  if (shadowStrength > 0.0) {\n    float centerDepth = ");
 	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord");
-	fragmentWriter.C(".r;\n    float depthLeft = ");
+	fragmentWriter.C(".r;\n");
+	fragmentWriter.C("    float contact = 0.0;\n");
+	fragmentWriter.C("    float directionalShadow = 0.0;\n");
+	fragmentWriter.C("    if (lightValid > 0.5) {\n");
+	fragmentWriter.C("      vec2 toLightUV = lightIsPosition > 0.5 ? (lightVector - v_texcoord) : lightVector;\n");
+	fragmentWriter.C("      float lightLength = length(toLightUV);\n");
+	fragmentWriter.C("      vec2 rayDirection = lightLength > 0.0001 ? toLightUV / lightLength : vec2(0.0);\n");
+	fragmentWriter.C("      for (int rayStep = 1; rayStep <= 5; ++rayStep) {\n");
+	fragmentWriter.C("        float stepScale = float(rayStep) * shadowStepPixels;\n");
+	fragmentWriter.C("        vec2 sampleUV = v_texcoord + rayDirection * texelSize * stepScale;\n");
+	fragmentWriter.C("        if (sampleUV.x > 0.0 && sampleUV.x < 1.0 && sampleUV.y > 0.0 && sampleUV.y < 1.0) {\n");
+	fragmentWriter.C("          float blockerDepth = ");
+	fragmentWriter.SampleTexture2D("depthTex", "sampleUV");
+	fragmentWriter.C(".r;\n");
+	fragmentWriter.C("          float blocker = clamp((centerDepth - blockerDepth - shadowDepthBias) * 32.0, 0.0, 1.0);\n");
+	fragmentWriter.C("          directionalShadow = max(directionalShadow, blocker * (1.0 - float(rayStep) * 0.16));\n");
+	fragmentWriter.C("        }\n      }\n    } else {\n");
+	fragmentWriter.C("      float depthLeft = ");
 	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord - vec2(texelSize.x, 0.0)");
-	fragmentWriter.C(".r;\n    float depthRight = ");
+	fragmentWriter.C(".r;\n      float depthRight = ");
 	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord + vec2(texelSize.x, 0.0)");
-	fragmentWriter.C(".r;\n    float depthUp = ");
+	fragmentWriter.C(".r;\n      float depthUp = ");
 	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord - vec2(0.0, texelSize.y)");
-	fragmentWriter.C(".r;\n    float depthDown = ");
+	fragmentWriter.C(".r;\n      float depthDown = ");
 	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord + vec2(0.0, texelSize.y)");
 	fragmentWriter.C(".r;\n");
-	fragmentWriter.C("    float depthEdge = max(max(abs(centerDepth - depthLeft), abs(centerDepth - depthRight)), max(abs(centerDepth - depthUp), abs(centerDepth - depthDown)));\n");
-	fragmentWriter.C("    float contact = clamp((depthEdge - 0.0025) * 10.0, 0.0, 1.0);\n");
-	fragmentWriter.C("    currentColor.rgb *= 1.0 - contact * shadowStrength;\n  }\n");
+	fragmentWriter.C("      float depthEdge = max(max(abs(centerDepth - depthLeft), abs(centerDepth - depthRight)), max(abs(centerDepth - depthUp), abs(centerDepth - depthDown)));\n");
+	fragmentWriter.C("      contact = clamp((depthEdge - 0.0025) * 10.0, 0.0, 1.0);\n    }\n");
+	fragmentWriter.C("    float shadow = max(contact * 0.35, directionalShadow);\n");
+	fragmentWriter.C("    currentColor.rgb *= 1.0 - shadow * shadowStrength;\n  }\n");
 
 	// Neighborhood clamping limits history ghosting. No general PSP GE motion-vector buffer exists.
 	fragmentWriter.C("  if (historyValid > 0.5 && (temporalStrength > 0.0 || motionBlurStrength > 0.0)) {\n");
@@ -243,7 +279,7 @@ void FrameEffects::Reset() {
 	writeIndex_ = 0;
 }
 
-Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying) {
+Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene) {
 	if (!source || !draw_)
 		return source;
 	if (videoPlaying || source->MultiSampleLevel() != 0 || source->Layers() != 1) {
@@ -265,12 +301,41 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	const int outputIndex = useTemporal ? writeIndex_ : 0;
 	const int historyIndex = 1 - outputIndex;
 	const bool historyValid = useTemporal && historyValid_;
+	float lightVectorX = 0.0f;
+	float lightVectorY = 0.0f;
+	float lightIsPosition = 0.0f;
+	float lightValid = 0.0f;
+	if (useShadows && scene) {
+		const GEFrameSceneLight *light = scene->PreferredLight();
+		if (light && light->enabled) {
+			lightVectorX = light->screenVector[0];
+			lightVectorY = light->screenVector[1];
+			lightIsPosition = light->screenVectorIsPosition ? 1.0f : 0.0f;
+			if (lightIsPosition < 0.5f) {
+				const float lengthSq = lightVectorX * lightVectorX + lightVectorY * lightVectorY;
+				if (lengthSq > 0.000001f) {
+					const float invLength = 1.0f / std::sqrt(lengthSq);
+					lightVectorX *= invLength;
+					lightVectorY *= invLength;
+					lightValid = 1.0f;
+				}
+			} else if (lightVectorX >= -1.0f && lightVectorX <= 2.0f && lightVectorY >= -1.0f && lightVectorY <= 2.0f) {
+				lightValid = 1.0f;
+			}
+		}
+	}
 	const FrameEffectsUniforms uniforms{
 		1.0f / (float)width, 1.0f / (float)height,
 		useShadows ? 0.14f : 0.0f,
 		temporalAA ? 0.10f : 0.0f,
 		motionBlur ? 0.08f : 0.0f,
 		historyValid ? 1.0f : 0.0f,
+		lightVectorX,
+		lightVectorY,
+		lightIsPosition,
+		2.0f,
+		0.0010f,
+		lightValid,
 	};
 
 	Draw::RenderPassInfo pass{};
