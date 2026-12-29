@@ -8,7 +8,6 @@
 // GPU depth attachment, so copying decoded vertices would add CPU/RAM cost without use.
 struct GEFrameSceneLight {
 	float screenVector[2]{};
-	u32 type = 0;
 	bool enabled = false;
 	bool directional = false;
 	bool screenVectorIsPosition = false;
