@@ -46,7 +46,7 @@ static size_t FormatFramebufferName(const VirtualFramebuffer *vfb, char *tag, si
 }
 
 FramebufferManagerCommon::FramebufferManagerCommon(Draw::DrawContext *draw)
-	: draw_(draw), draw2D_(draw_) {
+	: draw_(draw), draw2D_(draw_), frameEffects_(draw_) {
 	presentation_ = new PresentationCommon(draw);
 }
 
@@ -2038,8 +2038,11 @@ void FramebufferManagerCommon::PrepareCopyDisplayToOutput(const DisplayLayoutCon
 		int actualWidth = (vfb->bufferWidth * vfb->renderWidth) / vfb->width;
 		int actualHeight = (vfb->bufferHeight * vfb->renderHeight) / vfb->height;
 		presentation_->UpdateUniforms(gpu->VideoIsPlaying());
-		presentation_->SourceFramebuffer(vfb->fbo, actualWidth, actualHeight);
-		presentation_->RunPostshaderPasses(config, flags, uvRotation, u0, v0, u1, v1);
+		Draw::Framebuffer *displayFramebuffer = frameEffects_.Process(vfb->fbo,
+			g_Config.bFrameEffectsContactShadows, g_Config.bFrameEffectsTemporalAA, g_Config.bFrameEffectsMotionBlur, gpu->VideoIsPlaying());
+		presentation_->SourceFramebuffer(displayFramebuffer ? displayFramebuffer : vfb->fbo, actualWidth, actualHeight);
+		// FrameEffects owns the optional effects; bypass the legacy user post-shader chain.
+		presentation_->RunPostshaderPasses(config, flags | OutputFlags::NO_POST_SHADER, uvRotation, u0, v0, u1, v1);
 	}
 }
 
@@ -4033,6 +4036,7 @@ void FramebufferManagerCommon::DeviceLost() {
 
 	presentation_->DeviceLost();
 	draw2D_.DeviceLost();
+	frameEffects_.DeviceLost();
 
 	ReleasePipelines();
 
@@ -4043,6 +4047,7 @@ void FramebufferManagerCommon::DeviceRestore(Draw::DrawContext *draw) {
 	draw_ = draw;
 	draw2D_.DeviceRestore(draw_);
 	presentation_->DeviceRestore(draw_);
+	frameEffects_.DeviceRestore(draw_);
 }
 
 void FramebufferManagerCommon::DrawActiveTexture(float x, float y, float w, float h, float destW, float destH, float u0, float v0, float u1, float v1, int uvRotation, int flags) {
