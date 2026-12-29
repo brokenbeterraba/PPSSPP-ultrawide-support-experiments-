@@ -13,6 +13,7 @@ on:
     - 'Tools/**'
     - '.{editorconfig,gitattributes,gitignore}'
     - 'appveyor.yml'
+  workflow_dispatch: {}
   pull_request:
     branches:
     - master
@@ -26,7 +27,16 @@ env:
   BUILD_CONFIGURATION: Release
 
 jobs:
+  validate-frame-effects:
+    name: Validate FrameEffects integration
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v7
+    - name: Validate effects, settings and native build registration
+      run: python3 Tools/validate_frame_effects.py
+
   build-windows:
+    needs: validate-frame-effects
     strategy:
       fail-fast: false
       matrix:
@@ -125,6 +135,7 @@ jobs:
         files: releases/*.zip
 
   build-uwp:
+    needs: validate-frame-effects
     runs-on: windows-latest
     steps:
     - uses: actions/checkout@v7
@@ -149,6 +160,7 @@ jobs:
   # catches MSVC-specific errors that neither build-windows nor the Linux/Android libretro builds do
   # - duplicate symbols in particular, since MSVC emits inline functions that gcc/clang inline away.
   build-libretro-windows:
+    needs: validate-frame-effects
     name: build-libretro-windows (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -224,6 +236,7 @@ jobs:
       run: python test.py -g --graphics=software
 
   build:
+    needs: validate-frame-effects
     name: build (${{ matrix.id }})
     strategy:
       fail-fast: false
