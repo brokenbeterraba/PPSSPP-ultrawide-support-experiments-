@@ -418,9 +418,6 @@ public:
 			return true;
 		}
 
-		// Avoid contending with the worker while it appends/replaces the cache file.
-		if (flushResult_)
-			return false;
 		auto it = index_.find(key);
 		if (it == index_.end())
 			return false;
