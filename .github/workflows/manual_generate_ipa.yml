@@ -12,6 +12,9 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
+
+      - name: Validate FrameEffects integration
+        run: python3 Tools/validate_frame_effects.py
         
       - name: Check Valid Version Tags
         id: valid-tags
