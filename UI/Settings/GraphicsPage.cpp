@@ -276,14 +276,14 @@ void BuildGraphicsSettings(SettingsPage *page) {
 	page->Header("Experimental GPU effects");
 	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
 		Draw::DrawContext *currentDraw = host->PageScreenManager()->getDrawContext();
-		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && currentDraw && currentDraw->GetDeviceCaps().textureDepthSupported;
-	}).Hint("Low-cost screen-space contact shading from the depth buffer. This is not a full dynamic light shadow map.");
+		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0 && currentDraw && currentDraw->GetDeviceCaps().textureDepthSupported;
+	}).Hint("Low-cost screen-space contact shading from the depth buffer. Requires single-sample rendering and is not a full dynamic light shadow map.");
 	page->Setting(&g_Config.bFrameEffectsTemporalAA).EnabledFunc([] {
-		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects;
-	}).Hint("TAA-like temporal stabilization using previous-frame color. It can reduce shimmer but may ghost during fast motion.");
+		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0;
+	}).Hint("TAA-like temporal stabilization using previous-frame color. Requires single-sample rendering; it can reduce shimmer but may ghost during fast motion.");
 	page->Setting(&g_Config.bFrameEffectsMotionBlur).EnabledFunc([] {
-		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects;
-	}).Hint("Light frame blending using previous-frame color. It is not velocity-based directional motion blur and may smear moving HUD elements.");
+		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0;
+	}).Hint("Light frame blending using previous-frame color. Requires single-sample rendering; it is not velocity-based directional motion blur and may smear moving HUD elements.");
 
 	page->Header("Render distance");
 	page->Setting(&g_Config.fRenderDistance).LiveUpdate().Hint("Scales the far clipping plane of perspective projections. Lower values can reduce distant rasterization and pixel work, but do not eliminate draw calls or all vertex processing. Games may still apply their own object-distance limits.");
