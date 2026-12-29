@@ -248,7 +248,8 @@ bool FrameEffects::EnsurePipeline() {
 	}
 	if (!pipeline_)
 		return false;
-	if (!sampler_) {
+	if (!sampler_ && !samplerAttempted_) {
+		samplerAttempted_ = true;
 		Draw::SamplerStateDesc desc{};
 		// Source and history targets match the output dimensions exactly. Nearest sampling
 		// preserves texel centers and avoids unnecessary filtering on mobile tile GPUs.
@@ -282,6 +283,7 @@ bool FrameEffects::EnsureTargets(int width, int height, int targetCount) {
 				if (target)
 					target->Release();
 			}
+			ReleaseTargets();
 			targetAllocationFailed_ = true;
 			failedTargetWidth_ = width;
 			failedTargetHeight_ = height;
@@ -317,12 +319,14 @@ void FrameEffects::DeviceLost() {
 	ReleaseObject(pipeline_);
 	ReleaseObject(sampler_);
 	pipelineAttempted_ = false;
+	samplerAttempted_ = false;
 	draw_ = nullptr;
 }
 
 void FrameEffects::DeviceRestore(Draw::DrawContext *draw) {
 	draw_ = draw;
 	pipelineAttempted_ = false;
+	samplerAttempted_ = false;
 	targetAllocationFailed_ = false;
 	Reset();
 }
