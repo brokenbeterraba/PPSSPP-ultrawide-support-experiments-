@@ -999,6 +999,12 @@ static constexpr ConfigSetting graphicsSettings[] = {
 		.Label(I18NCat::DEVELOPER, "Enable driver bug workarounds"),
 	ConfigSetting("SkipBufferEffects", SETTING(g_Config, bSkipBufferEffects), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Skip Buffer Effects").OnChanged(&OnSkipBufferEffectsChanged),
+	ConfigSetting("FrameEffectsContactShadows", SETTING(g_Config, bFrameEffectsContactShadows), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::GRAPHICS, "Screen-space contact shading (experimental)"),
+	ConfigSetting("FrameEffectsTemporalAA", SETTING(g_Config, bFrameEffectsTemporalAA), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::GRAPHICS, "Temporal AA-like stabilization (experimental)"),
+	ConfigSetting("FrameEffectsMotionBlur", SETTING(g_Config, bFrameEffectsMotionBlur), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::GRAPHICS, "Frame-blend motion blur (experimental)"),
 	ConfigSetting("DepthRasterMode", SETTING(g_Config, iDepthRasterMode), &DefaultDepthRaster, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Lens flare occlusion").Choices(depthRasterModeNames),
 	ConfigSetting("SoftwareRenderer", SETTING(g_Config, bSoftwareRendering), false, CfgFlag::PER_GAME)
