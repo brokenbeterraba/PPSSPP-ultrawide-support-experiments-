@@ -94,6 +94,8 @@ set(GPU_SOURCES
 	${GPU_NEON}
 	Common/Draw2D.cpp
 	Common/Draw2D.h
+	Common/FrameEffects.cpp
+	Common/FrameEffects.h
 	Common/DepthBufferCommon.cpp
 	Common/DepthRaster.cpp
 	Common/DepthRaster.h
