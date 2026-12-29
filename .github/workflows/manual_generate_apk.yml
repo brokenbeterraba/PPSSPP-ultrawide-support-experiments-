@@ -69,6 +69,41 @@ jobs:
           echo "Base comum: $BASE"
           echo "Tag local de build: $BUILD_TAG"
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install pinned Android native toolchains
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_ROOT" ]; then
+            echo "::error::Android SDK root was not configured."
+            exit 1
+          fi
+
+          # Gradle previously failed while downloading/unpacking CMake 3.22.1.
+          # Install the exact CMake and NDK versions before Gradle configures CMake.
+          for attempt in 1 2 3; do
+            echo "Installing Android CMake and NDK (attempt $attempt/3)..."
+            if sdkmanager --sdk_root="$SDK_ROOT" --install \
+              "cmake;3.22.1" \
+              "ndk;29.0.14206865"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Could not install the pinned Android CMake/NDK packages after 3 attempts."
+              exit 1
+            fi
+            sleep 15
+          done
+
+          test -x "$SDK_ROOT/cmake/3.22.1/bin/cmake"
+          test -x "$SDK_ROOT/ndk/29.0.14206865/ndk-build"
+          "$SDK_ROOT/cmake/3.22.1/bin/cmake" --version
+          echo "Android CMake and NDK are installed and ready."
+
       - name: Setup JDK
         uses: actions/setup-java@v6.3.0
         with:
