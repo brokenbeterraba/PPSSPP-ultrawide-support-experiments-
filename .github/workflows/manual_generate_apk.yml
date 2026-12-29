@@ -31,6 +31,58 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
+      - name: Verify native graphics features
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile Tools/validate_frame_effects.py
+          python3 Tools/validate_frame_effects.py
+          git diff --check
+
+          grep -q 'bScreenAspectEnabled' Core/Config.h
+          grep -q 'fScreenAspectRatio' Core/Config.h
+          grep -q 'fRenderDistance' Core/Config.h
+          grep -q '"FPS limit"' Core/Config.cpp
+          grep -q 'ZeroLabel("Unlimited")' Core/Config.cpp
+          grep -q 'GetRenderProjMatrix' GPU/GPUState.cpp
+          grep -q 'GetRenderProjMatrix' GPU/Common/ShaderUniforms.cpp
+          grep -q 'GetRenderProjMatrix' GPU/GLES/ShaderManagerGLES.cpp
+          grep -q 'GetRenderProjMatrix' GPU/Software/TransformUnit.cpp
+          grep -q 'GetRenderProjMatrix' GPU/Common/SoftwareTransformCommon.cpp
+          grep -q 'GetRenderProjMatrix' GPU/Common/DrawEngineCommon.cpp
+          grep -q 'iFPSLimit' Core/HLE/sceDisplay.cpp
+          grep -q 'iFPSLimit' Core/Config.h
+          grep -q 'Display refresh rate' Core/Config.cpp
+          grep -q 'PersistentJitCache' Core/Config.cpp
+          grep -q 'bPersistentJitCache' UI/Settings/SystemPage.cpp
+          grep -q 'PersistentIRCache' Core/MIPS/IR/IRJit.cpp
+          grep -q 'RecoverTemporaryFiles' Core/MIPS/IR/IRJit.cpp
+          grep -q 'XXH3_64bits(recordData.data(), recordData.size())' Core/MIPS/IR/IRJit.cpp
+          grep -q 'CacheKeyHash' Core/MIPS/IR/IRJit.cpp
+          grep -q 'CacheIndexEntry' Core/MIPS/IR/IRJit.cpp
+          grep -q 'IsPersistentIRRegisterSafe' Core/MIPS/IR/IRJit.cpp
+          grep -q 'std::string(PPSSPP_GIT_VERSION) != "unknown"' Core/MIPS/IR/IRJit.cpp
+          grep -q 'StringFromFormat("%s", PPSSPP_GIT_VERSION)' Core/MIPS/IR/IRJit.cpp
+          grep -q 'PPSSPP_GIT_VERSION, __DATE__, __TIME__' Core/MIPS/IR/IRJit.cpp
+          grep -q 'pendingBlocks_' Core/MIPS/IR/IRJit.cpp
+          grep -q 'writeDisabled_' Core/MIPS/IR/IRJit.cpp
+          grep -q 'const u64 recordSize = 64 + payloadSize' Core/MIPS/IR/IRJit.cpp
+          grep -q 'entry.recordOffset = recordOffset' Core/MIPS/IR/IRJit.cpp
+          grep -q 'unordered_map<CacheKey, CacheIndexEntry, CacheKeyHash> index_' Core/MIPS/IR/IRJit.cpp
+          ! grep -q 'unordered_map<CacheKey, CachedBlock, CacheKeyHash> blocks_' Core/MIPS/IR/IRJit.cpp
+          grep -q 'IRPersistentCacheState' Core/MIPS/IR/IRFrontend.h
+          grep -q 'SetPersistentCacheState(cachedOutputState)' Core/MIPS/IR/IRJit.cpp
+          grep -q 'outputState.prefixS' Core/MIPS/IR/IRJit.cpp
+          ! grep -q 'GetPersistentCacheContext(em_address) == cacheContext' Core/MIPS/IR/IRJit.cpp
+          grep -q 'File::IOFile output(temporaryPath' Core/MIPS/IR/IRJit.cpp
+          ! grep -q 'MakeRoomForRecord' Core/MIPS/IR/IRJit.cpp
+          ! grep -q 'evicting least-recently-used' Core/MIPS/IR/IRJit.cpp
+          grep -q 'ClearPersistentJitCacheForGame' Core/MIPS/IR/IRJit.cpp
+          grep -q 'Clear persistent JIT cache' UI/Settings/SystemPage.cpp
+          grep -q 'persistentCacheOptionsHash_' Core/MIPS/IR/IRJit.h
+          grep -q 'GetPersistentCacheContext' Core/MIPS/IR/IRFrontend.h
+          echo "All graphics features are part of the native C++ source; no patch script is used."
+
       - name: Prepare official version base
         shell: bash
         run: |
@@ -107,18 +159,9 @@ jobs:
             echo "::error::sdkmanager is not available after Android SDK preparation."
             exit 1
           fi
-          if [ -z "$SDK_ROOT" ]; then
-            echo "::error::Android SDK root was not configured."
-            exit 1
-          fi
 
           # Gradle previously failed while downloading/unpacking CMake 3.22.1.
-          # Install the exact CMake and NDK versions before Gradle configures CMake.
-          SDKMANAGER="$(command -v sdkmanager)"
-          if [ -z "$SDKMANAGER" ]; then
-            echo "::error::sdkmanager is not available on PATH."
-            exit 1
-          fi
+          # Install the exact CMake, NDK and compile SDK versions before Gradle configures CMake.
           for attempt in 1 2 3; do
             echo "Installing Android CMake and NDK (attempt $attempt/3)..."
             if "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
@@ -153,58 +196,6 @@ jobs:
           key: ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-${{ hashFiles('android/build.gradle*', 'android/*.gradle*', 'build.gradle*', 'settings.gradle*', 'gradle/libs.versions.toml') }}
           restore-keys: |
             ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-
-
-      - name: Verify native graphics features
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m py_compile Tools/validate_frame_effects.py
-          python3 Tools/validate_frame_effects.py
-          git diff --check
-
-          grep -q 'bScreenAspectEnabled' Core/Config.h
-          grep -q 'fScreenAspectRatio' Core/Config.h
-          grep -q 'fRenderDistance' Core/Config.h
-          grep -q '"FPS limit"' Core/Config.cpp
-          grep -q 'ZeroLabel("Unlimited")' Core/Config.cpp
-          grep -q 'GetRenderProjMatrix' GPU/GPUState.cpp
-          grep -q 'GetRenderProjMatrix' GPU/Common/ShaderUniforms.cpp
-          grep -q 'GetRenderProjMatrix' GPU/GLES/ShaderManagerGLES.cpp
-          grep -q 'GetRenderProjMatrix' GPU/Software/TransformUnit.cpp
-          grep -q 'GetRenderProjMatrix' GPU/Common/SoftwareTransformCommon.cpp
-          grep -q 'GetRenderProjMatrix' GPU/Common/DrawEngineCommon.cpp
-          grep -q 'iFPSLimit' Core/HLE/sceDisplay.cpp
-          grep -q 'iFPSLimit' Core/Config.h
-          grep -q 'Display refresh rate' Core/Config.cpp
-          grep -q 'PersistentJitCache' Core/Config.cpp
-          grep -q 'bPersistentJitCache' UI/Settings/SystemPage.cpp
-          grep -q 'PersistentIRCache' Core/MIPS/IR/IRJit.cpp
-          grep -q 'RecoverTemporaryFiles' Core/MIPS/IR/IRJit.cpp
-          grep -q 'XXH3_64bits(recordData.data(), recordData.size())' Core/MIPS/IR/IRJit.cpp
-          grep -q 'CacheKeyHash' Core/MIPS/IR/IRJit.cpp
-          grep -q 'CacheIndexEntry' Core/MIPS/IR/IRJit.cpp
-          grep -q 'IsPersistentIRRegisterSafe' Core/MIPS/IR/IRJit.cpp
-          grep -q 'std::string(PPSSPP_GIT_VERSION) != "unknown"' Core/MIPS/IR/IRJit.cpp
-          grep -q 'StringFromFormat("%s", PPSSPP_GIT_VERSION)' Core/MIPS/IR/IRJit.cpp
-          grep -q 'PPSSPP_GIT_VERSION, __DATE__, __TIME__' Core/MIPS/IR/IRJit.cpp
-          grep -q 'pendingBlocks_' Core/MIPS/IR/IRJit.cpp
-          grep -q 'writeDisabled_' Core/MIPS/IR/IRJit.cpp
-          grep -q 'const u64 recordSize = 64 + payloadSize' Core/MIPS/IR/IRJit.cpp
-          grep -q 'entry.recordOffset = recordOffset' Core/MIPS/IR/IRJit.cpp
-          grep -q 'unordered_map<CacheKey, CacheIndexEntry, CacheKeyHash> index_' Core/MIPS/IR/IRJit.cpp
-          ! grep -q 'unordered_map<CacheKey, CachedBlock, CacheKeyHash> blocks_' Core/MIPS/IR/IRJit.cpp
-          grep -q 'IRPersistentCacheState' Core/MIPS/IR/IRFrontend.h
-          grep -q 'SetPersistentCacheState(cachedOutputState)' Core/MIPS/IR/IRJit.cpp
-          grep -q 'outputState.prefixS' Core/MIPS/IR/IRJit.cpp
-          ! grep -q 'GetPersistentCacheContext(em_address) == cacheContext' Core/MIPS/IR/IRJit.cpp
-          grep -q 'File::IOFile output(temporaryPath' Core/MIPS/IR/IRJit.cpp
-          ! grep -q 'MakeRoomForRecord' Core/MIPS/IR/IRJit.cpp
-          ! grep -q 'evicting least-recently-used' Core/MIPS/IR/IRJit.cpp
-          grep -q 'ClearPersistentJitCacheForGame' Core/MIPS/IR/IRJit.cpp
-          grep -q 'Clear persistent JIT cache' UI/Settings/SystemPage.cpp
-          grep -q 'persistentCacheOptionsHash_' Core/MIPS/IR/IRJit.h
-          grep -q 'GetPersistentCacheContext' Core/MIPS/IR/IRFrontend.h
-          echo "All graphics features are part of the native C++ source; no patch script is used."
 
       - name: Validate Android version
         shell: bash
