@@ -34,7 +34,7 @@ require("GPU/Common/FrameEffects.cpp", [
     "CreateShaderModule(ShaderStage::Fragment", "CreateGraphicsPipeline",
     "effectMode < 0.5", "effectMode > 0.5", "historyWeight",
     "EnsureTargets(width, height, requiredTargets)", "MultiSampleLevel() != 0",
-    "sizeof(FrameEffectsVertex) == 16", "sizeof(FrameEffectsUniforms) == 64",
+    "sizeof(FrameEffectsVertex) == 16", "sizeof(FrameEffectsUniforms) == 64", "char fragmentCode[16384]",
 ])
 require("GPU/Common/GEFrameScene.h", [
     "CaptureDepthConvention", "HasStableDepthConvention",
