@@ -1580,7 +1580,7 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 						z *= invLength;
 						const float *view = gstate.viewMatrix;
 						light.screenVector[0] = view[0] * x + view[3] * y + view[6] * z;
-						light.screenVector[1] = view[1] * x + view[4] * y + view[7] * z;
+						light.screenVector[1] = -(view[1] * x + view[4] * y + view[7] * z);
 						light.screenVectorValid = std::isfinite(light.screenVector[0]) && std::isfinite(light.screenVector[1]) &&
 							(light.screenVector[0] * light.screenVector[0] + light.screenVector[1] * light.screenVector[1]) > 0.000001f;
 					}
@@ -1592,9 +1592,9 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 					const float clipX = x * vp[0] + y * vp[4] + z * vp[8] + vp[12];
 					const float clipY = x * vp[1] + y * vp[5] + z * vp[9] + vp[13];
 					const float clipW = x * vp[3] + y * vp[7] + z * vp[11] + vp[15];
-					if (std::fabs(clipW) > 0.0001f) {
+					if (clipW > 0.0001f) {
 						light.screenVector[0] = clipX / clipW * 0.5f + 0.5f;
-						light.screenVector[1] = clipY / clipW * 0.5f + 0.5f;
+						light.screenVector[1] = 0.5f - clipY / clipW * 0.5f;
 						light.screenVectorIsPosition = true;
 						light.screenVectorValid = std::isfinite(light.screenVector[0]) && std::isfinite(light.screenVector[1]) &&
 							light.screenVector[0] >= -1.0f && light.screenVector[0] <= 2.0f &&
