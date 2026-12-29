@@ -31,3 +31,15 @@ A true temporal reconstruction path needs an explicit motion-vector attachment (
 ## JIT I/O policy
 
 Persistent IR serialization must not write files in the block-compilation path. The writer should move to PPSSPP's low-priority I/O worker, snapshotting owned byte strings on the emulation thread and writing independently. The emulation thread may continue using the validated on-disk index while an append is in flight. Pending snapshots must be bounded so slow flash storage never causes unbounded RAM growth.
+
+## Open-source references consulted
+
+- [Dolphin's shader cache](https://github.com/dolphin-emu/dolphin/blob/master/Source/Core/VideoCommon/ShaderCache.h) separates shader/pipeline identity, disk caches and asynchronous compilation. The PPSSPP changes here apply that separation only to the persistent IR writer; they do not import Dolphin code.
+- [Playdead's temporal reprojection implementation](https://github.com/playdeadgames/temporal) uses a velocity buffer, reprojection and neighborhood clipping. This project currently has no general GE velocity buffer, so the new pass uses only conservative history clamping and must not be described as full TAA.
+- [PPSSPP graphics guidance](https://github.com/hrydgard/ppsspp-site/blob/main/docs/settings/graphics.md) notes hardware transform should stay enabled and that software skinning can be faster on older devices because it can combine draw calls. The current changes leave the existing PSP geometry path intact instead of replacing it with a costly CPU readback.
+- [AMD FidelityFX Super Resolution 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR) is a separate spatial-upscaling path worth evaluating later. It is not bundled into this first GPU-effects pass.
+
+## Deliberately not added
+
+There is no neural-network inference running on the phone. A general model would consume the same scarce CPU/GPU bandwidth and memory that the emulator needs; it cannot make MIPS instructions execute directly on an ARM CPU. A future lightweight runtime tuner should use measured frame costs and capability checks, not an always-on model or user-facing performance profiles.
+
