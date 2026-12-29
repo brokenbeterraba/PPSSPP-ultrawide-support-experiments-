@@ -182,9 +182,11 @@ bool FrameEffects::EnsurePipeline() {
 		return false;
 	if (!sampler_) {
 		Draw::SamplerStateDesc desc{};
-		desc.magFilter = Draw::TextureFilter::LINEAR;
-		desc.minFilter = Draw::TextureFilter::LINEAR;
-		desc.mipFilter = Draw::TextureFilter::LINEAR;
+		// Source and history targets match the output dimensions exactly. Nearest sampling
+		// preserves texel centers and avoids unnecessary filtering on mobile tile GPUs.
+		desc.magFilter = Draw::TextureFilter::NEAREST;
+		desc.minFilter = Draw::TextureFilter::NEAREST;
+		desc.mipFilter = Draw::TextureFilter::NEAREST;
 		desc.wrapU = Draw::TextureAddressMode::CLAMP_TO_EDGE;
 		desc.wrapV = Draw::TextureAddressMode::CLAMP_TO_EDGE;
 		desc.wrapW = Draw::TextureAddressMode::CLAMP_TO_EDGE;
@@ -271,7 +273,8 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	};
 
 	Draw::RenderPassInfo pass{};
-	pass.color = Draw::RPAction::CLEAR;
+	// The fullscreen pass writes every color pixel with blending disabled; don't clear first.
+	pass.color = Draw::RPAction::DONT_CARE;
 	pass.depth = Draw::RPAction::DONT_CARE;
 	pass.stencil = Draw::RPAction::DONT_CARE;
 	pass.clearColor = 0;
