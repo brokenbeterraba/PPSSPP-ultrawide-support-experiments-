@@ -1563,6 +1563,7 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 	// Keep only compact GE light metadata. Depth itself remains GPU-resident and is
 	// sampled by FrameEffects; the emulation thread must not copy geometry for this path.
 	if (frameScene_.CapturesLights() && !gstate.isModeThrough()) {
+		frameScene_.CaptureDepthConvention(gstate.getViewportZScale());
 		for (int lightIndex = 0; lightIndex < GEFrameScene::MAX_LIGHTS; ++lightIndex) {
 			GEFrameSceneLight light{};
 			light.enabled = gstate.isLightingEnabled() && gstate.isLightChanEnabled(lightIndex);
