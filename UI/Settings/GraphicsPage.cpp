@@ -283,7 +283,7 @@ void BuildGraphicsSettings(SettingsPage *page) {
 	}).Hint("TAA-like temporal stabilization using previous-frame color. Requires single-sample rendering; it can reduce shimmer but may ghost during fast motion.");
 	page->Setting(&g_Config.bFrameEffectsMotionBlur).EnabledFunc([] {
 		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0;
-	}).Hint("Light frame blending using previous-frame color. Requires single-sample rendering; it is not velocity-based directional motion blur and may smear moving HUD elements.");
+	}).Hint("Difference-gated frame trails using previous-frame color. This is a lightweight motion-blend approximation, not velocity-based directional blur; fast-moving HUD elements may leave a faint trail.");
 
 	page->Header("Render distance");
 	page->Setting(&g_Config.fRenderDistance).LiveUpdate().Hint("Scales the far clipping plane of perspective projections. Lower values can reduce distant rasterization and pixel work, but do not eliminate draw calls or all vertex processing. Games may still apply their own object-distance limits.");
