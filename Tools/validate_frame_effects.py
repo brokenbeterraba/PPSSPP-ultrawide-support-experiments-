@@ -39,6 +39,9 @@ require("GPU/Common/FrameEffects.cpp", [
 require("android/build.gradle.kts", [
     '"-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"',
 ])
+require("GPU/Common/DrawEngineCommon.h", [
+    "virtual void BeginFrame();",
+])
 require("GPU/Common/GEFrameScene.h", [
     "CaptureDepthConvention", "HasStableDepthConvention",
     "DepthReversed()", "DepthFar()", "DepthScale()",
