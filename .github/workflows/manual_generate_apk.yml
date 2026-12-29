@@ -226,9 +226,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: android/.cxx
-          key: ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-${{ hashFiles('android/build.gradle*', 'android/*.gradle*', 'build.gradle*', 'settings.gradle*', 'gradle/libs.versions.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-
+          key: ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-ndk29-api37-${{ hashFiles('android/build.gradle*', 'android/*.gradle*', 'build.gradle*', 'settings.gradle*', 'gradle/wrapper/gradle-wrapper.properties', '**/CMakeLists.txt', '**/*.cmake', '**/*.cpp', '**/*.cc', '**/*.c', '**/*.h', '**/*.hpp', '**/*.S', '**/*.s', '**/*.mm', 'android/jni/Android.mk', 'android/jni/Application.mk') }}
 
       - name: Validate Android version
         shell: bash
@@ -261,7 +259,9 @@ jobs:
 
           echo "Compilando variante: $VARIANT"
 
-          ./gradlew --no-daemon --parallel --build-cache \
+          export CMAKE_BUILD_PARALLEL_LEVEL=2
+
+          ./gradlew --no-daemon --max-workers=2 --build-cache \
             "assemble${VARIANT}" \
             --stacktrace
 
