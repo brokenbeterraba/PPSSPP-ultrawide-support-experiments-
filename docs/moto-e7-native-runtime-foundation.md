@@ -12,7 +12,7 @@ The persistent cache stores validated IR, not raw machine code. That avoids assu
 
 The PSP GE already maps its command stream to PPSSPP's hardware transform, draw engine, texture cache and framebuffer manager. The useful optimization is to stay on that path: keep game color and depth in GPU framebuffers, compose effects in one Thin3D pass, and never read a frame back to the CPU just to apply an image effect. This is shared across Vulkan and OpenGL ES through Thin3D.
 
-The new FrameEffects stage is independent of the legacy user post-shader chain. It runs before presentation and keeps the PSP source framebuffer resident on the GPU. Targets are reused and invalidated on resize/device loss. The stage skips video frames, multisampled targets and stereo-layer targets.
+The new FrameEffects stage is independent of the legacy user PostShader chain. Its render pipeline, history buffers, settings and lifetime are owned by the new FrameEffects module; Thin3D's shader writer is used only to emit backend-compatible shader source, not to run the old post-shader stack. It runs before presentation and keeps the PSP source framebuffer resident on the GPU. When all switches are off, it returns the original framebuffer without allocating targets or compiling the effect pipeline. Targets are reused and invalidated on resize/device loss. The stage skips video frames, multisampled targets and stereo-layer targets.
 
 ## Optional real-time image effects
 
@@ -30,7 +30,7 @@ A true temporal reconstruction path needs an explicit motion-vector attachment (
 
 ## JIT I/O policy
 
-Persistent IR serialization must not write files in the block-compilation path. The writer should move to PPSSPP's low-priority I/O worker, snapshotting owned byte strings on the emulation thread and writing independently. The emulation thread may continue using the validated on-disk index while an append is in flight. Pending snapshots must be bounded so slow flash storage never causes unbounded RAM growth.
+Persistent IR serialization must not write files in the block-compilation path. The writer now snapshots records and sends file operations to PPSSPP's low-priority I/O worker. The pending IR blocks are bounded to approximately 2 MiB before additional cache records are skipped for that session; gameplay and normal JIT compilation continue. Appends keep old record offsets stable, and the emulation thread can still read validated records while the worker appends. This is an IR cache, not a serialized ARM64 native-code cache: a hit saves MIPS decode and IR construction, but the backend still emits host code for the current process.
 
 ## Open-source references consulted
 
