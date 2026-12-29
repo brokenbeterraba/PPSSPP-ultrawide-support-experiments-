@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APK_DIR="${1:?Usage: validate_android_apk.sh APK_DIR BUILD_VARIANT SDK_ROOT NDK_ROOT}"
+VARIANT="${2:?Missing build variant}"
+SDK_ROOT="${3:?Missing Android SDK root}"
+NDK_ROOT="${4:?Missing Android NDK root}"
+
+APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+READELF="$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+
+for tool in "$APKSIGNER" "$AAPT" "$READELF"; do
+  if [ -z "$tool" ] || [ ! -x "$tool" ]; then
+    echo "::error::Required APK validation tool is missing: $tool"
+    exit 1
+  fi
+done
+
+case "$VARIANT" in
+  VR*) EXPECTED_ABIS=(arm64-v8a) ;;
+  Legacy*) EXPECTED_ABIS=(armeabi-v7a arm64-v8a) ;;
+  *) EXPECTED_ABIS=(armeabi-v7a arm64-v8a x86_64) ;;
+esac
+
+shopt -s nullglob
+APKS=("$APK_DIR"/*.apk)
+if [ "${#APKS[@]}" -eq 0 ]; then
+  echo "::error::No APK was found in $APK_DIR"
+  exit 1
+fi
+
+for apk in "${APKS[@]}"; do
+  echo "Validating APK: $apk"
+  unzip -tq "$apk"
+  "$APKSIGNER" verify --verbose "$apk" >/dev/null
+
+  BADGING="$("$AAPT" dump badging "$apk")"
+  grep -q "sdkVersion:'21'" <<< "$BADGING" || {
+    echo "::error::APK does not declare minSdk 21: $apk"
+    exit 1
+  }
+
+  case "$VARIANT" in
+    VR*) EXPECTED_PACKAGE="org.ppsspp.ppssppvr" ;;
+    Legacy*) EXPECTED_PACKAGE="org.ppsspp.ppsspplegacy" ;;
+    *) EXPECTED_PACKAGE="org.ppsspp.ppsspp" ;;
+  esac
+  grep -Fq "name='$EXPECTED_PACKAGE'" <<< "$BADGING" || {
+    echo "::error::Unexpected application ID in $apk; expected $EXPECTED_PACKAGE"
+    exit 1
+  }
+
+  CONTENTS="$(unzip -Z1 "$apk")"
+  for abi in "${EXPECTED_ABIS[@]}"; do
+    JNI_PATH="lib/$abi/libppsspp_jni.so"
+    CPP_PATH="lib/$abi/libc++_shared.so"
+    grep -Fxq "$JNI_PATH" <<< "$CONTENTS" || {
+      echo "::error::Missing native PPSSPP library for $abi in $apk"
+      exit 1
+    }
+    grep -Fxq "$CPP_PATH" <<< "$CONTENTS" || {
+      echo "::error::Missing shared C++ runtime for $abi in $apk"
+      exit 1
+    }
+
+    ELF_HEADER="$(unzip -p "$apk" "$JNI_PATH" | "$READELF" --file-header -)"
+    case "$abi" in
+      arm64-v8a) grep -Eq 'Machine:.*AArch64' <<< "$ELF_HEADER" ;;
+      armeabi-v7a) grep -Eq 'Machine:.*ARM' <<< "$ELF_HEADER" ;;
+      x86_64) grep -Eq 'Machine:.*X86-64' <<< "$ELF_HEADER" ;;
+    esac || {
+      echo "::error::ELF architecture mismatch for $abi in $apk"
+      exit 1
+    }
+  done
+
+  echo "APK integrity, signature, package ID, minSdk, native ABI libraries and ELF headers passed."
+done
+
+echo "Android APK validation passed for variant $VARIANT."
