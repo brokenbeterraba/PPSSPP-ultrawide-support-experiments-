@@ -1,6 +1,12 @@
 name: Manual Generate Android APK
 
 on:
+  push:
+    branches:
+      - work/moto-e7-native-render-foundation
+    paths:
+      - 'Core/MIPS/IR/IRJit.cpp'
+      - '.github/workflows/manual_generate_apk.yml'
   workflow_dispatch:
     inputs:
       buildVariant:
