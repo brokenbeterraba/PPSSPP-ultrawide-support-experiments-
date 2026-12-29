@@ -36,6 +36,9 @@ require("GPU/Common/FrameEffects.cpp", [
     "EnsureTargets(width, height, requiredTargets)", "MultiSampleLevel() != 0",
     "sizeof(FrameEffectsVertex) == 16", "sizeof(FrameEffectsUniforms) == 64", "char fragmentCode[16384]",
 ])
+require("android/build.gradle.kts", [
+    '"-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"',
+])
 require("GPU/Common/GEFrameScene.h", [
     "CaptureDepthConvention", "HasStableDepthConvention",
     "DepthReversed()", "DepthFar()", "DepthScale()",
