@@ -337,6 +337,7 @@ public:
 
 	void Init(int msaaLevel);
 	virtual void BeginFrame(const DisplayLayoutConfig &config);
+	void ResetFrameEffectsHistory() { frameEffects_.Reset(); }
 	void SetDisplayFramebuffer(u32 framebuf, u32 stride, GEBufferFormat format);
 	void DestroyFramebuf(VirtualFramebuffer *v);
 
