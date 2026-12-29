@@ -101,7 +101,12 @@ jobs:
         run: |
           set -euo pipefail
 
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager is not available after Android SDK preparation."
+            exit 1
+          fi
           if [ -z "$SDK_ROOT" ]; then
             echo "::error::Android SDK root was not configured."
             exit 1
@@ -118,7 +123,8 @@ jobs:
             echo "Installing Android CMake and NDK (attempt $attempt/3)..."
             if "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
               "cmake;3.22.1" \
-              "ndk;29.0.14206865"; then
+              "ndk;29.0.14206865" \
+              "platforms;android-37"; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
