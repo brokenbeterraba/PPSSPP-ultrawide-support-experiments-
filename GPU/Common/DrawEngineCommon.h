@@ -29,6 +29,7 @@
 #include "GPU/GPUDefinitions.h"
 #include "GPU/Common/GPUStateUtils.h"
 #include "GPU/Common/IndexGenerator.h"
+#include "GPU/Common/GEFrameScene.h"
 #include "GPU/Common/VertexDecoderCommon.h"
 
 class VertexDecoder;
@@ -78,7 +79,7 @@ public:
 
 	void Init();
 
-	virtual void BeginFrame() {}
+	void BeginFrame() override;
 
 	void SetGPUCommon(GPUCommon *gpuCommon) {
 		gpuCommon_ = gpuCommon;
@@ -143,6 +144,8 @@ public:
 	virtual void NotifyConfigChanged();
 
 	bool DescribeCodePtr(const u8 *ptr, std::string &name) const;
+	const GEFrameScene &GetFrameScene() const { return frameScene_; }
+
 	int GetNumDrawCalls() const {
 		return numDrawVerts_;
 	}
@@ -277,6 +280,7 @@ protected:
 		gpuStats.perFrame.numVertexDecodes += numDrawVerts_;
 		gpuStats.perFrame.numVertsSubmitted += vertexCountInDrawCalls_;
 		gpuStats.perFrame.numVertsDecoded += numDecodedVerts_;
+		frameScene_.EndBatch();
 
 		indexGen.Reset();
 		numDecodedVerts_ = 0;
@@ -409,6 +413,8 @@ protected:
 	bool BatchTrianglesReversed() const { return numDrawInds_ > 0 && !drawInds_[0].clockwise; }
 
 	DeferredInds drawInds_[MAX_DEFERRED_DRAW_INDS];
+	u32 sceneDrawIDs_[MAX_DEFERRED_DRAW_INDS]{};
+	GEFrameScene frameScene_;
 
 	const VertexDecoder *dec_ = nullptr;
 	u32 lastVType_ = -1;  // corresponds to dec_.  Could really just pick it out of dec_...
