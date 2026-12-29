@@ -605,6 +605,7 @@ EXEC_AND_LIB_FILES := \
   $(SRC)/GPU/GeConstants.cpp \
   $(SRC)/GPU/GeDisasm.cpp \
   $(SRC)/GPU/Common/Draw2D.cpp \
+  $(SRC)/GPU/Common/FrameEffects.cpp \
   $(SRC)/GPU/Common/TextureShaderCommon.cpp \
   $(SRC)/GPU/Common/DepalettizeShaderCommon.cpp \
   $(SRC)/GPU/Common/FragmentShaderGenerator.cpp \
