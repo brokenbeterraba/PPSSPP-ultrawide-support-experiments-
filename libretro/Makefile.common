@@ -587,6 +587,7 @@ SOURCES_C += \
 
 SOURCES_CXX += \
 	$(GPUCOMMONDIR)/Draw2D.cpp \
+	$(GPUCOMMONDIR)/FrameEffects.cpp \
 	$(GPUCOMMONDIR)/VertexDecoderCommon.cpp \
 	$(GPUCOMMONDIR)/VertexDecoderHandwritten.cpp \
 	$(GPUCOMMONDIR)/GPUStateUtils.cpp \
