@@ -69,8 +69,32 @@ jobs:
           echo "Base comum: $BASE"
           echo "Tag local de build: $BUILD_TAG"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Prepare Android SDK environment
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_ROOT/cmdline-tools" ]; then
+            echo "::error::Android command-line tools were not found at $SDK_ROOT."
+            exit 1
+          fi
+
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -perm -u+x | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager executable was not found."
+            find "$SDK_ROOT/cmdline-tools" -maxdepth 4 -type f -print || true
+            exit 1
+          fi
+
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "Using SDK manager: $SDKMANAGER"
+          "$SDKMANAGER" --version
+
+          # Accept licenses explicitly; avoid setup-android's obsolete 'tools' package request.
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses <<< "$(printf 'y\\n%.0s' {1..100})"
 
       - name: Install pinned Android native toolchains
         shell: bash
@@ -87,7 +111,7 @@ jobs:
           # Install the exact CMake and NDK versions before Gradle configures CMake.
           for attempt in 1 2 3; do
             echo "Installing Android CMake and NDK (attempt $attempt/3)..."
-            if sdkmanager --sdk_root="$SDK_ROOT" --install \
+            if "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
               "cmake;3.22.1" \
               "ndk;29.0.14206865"; then
               break
