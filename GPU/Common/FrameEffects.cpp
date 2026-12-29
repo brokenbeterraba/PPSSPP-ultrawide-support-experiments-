@@ -67,6 +67,7 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 
 	char fragmentCode[8192];
 	ShaderWriter fragmentWriter(fragmentCode, language, ShaderStage::Fragment);
+	fragmentWriter.HighPrecisionFloat();
 	fragmentWriter.DeclareSamplers(g_frameEffectsSamplers);
 	fragmentWriter.BeginFSMain(g_frameEffectsUniformDefs, g_frameEffectsVaryings);
 	fragmentWriter.C("  vec4 currentColor = ");
