@@ -109,7 +109,10 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.C("          float blockerDepth = ");
 	fragmentWriter.SampleTexture2D("depthTex", "sampleUV");
 	fragmentWriter.C(".r;\n");
-	fragmentWriter.C("          float blocker = clamp((centerDepth - blockerDepth - shadowDepthBias) * 32.0, 0.0, 1.0);\n");
+		fragmentWriter.C("          float depthDelta = max(centerDepth - blockerDepth - shadowDepthBias, 0.0);
+");
+		fragmentWriter.C("          float blocker = smoothstep(0.002, 0.030, depthDelta);
+");
 	fragmentWriter.C("          directionalShadow = max(directionalShadow, blocker * (1.0 - float(rayStep) * 0.16));\n");
 	fragmentWriter.C("        }\n      }\n    } else {\n");
 	fragmentWriter.C("      float depthLeft = ");
@@ -122,7 +125,7 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord + vec2(0.0, texelSize.y)");
 	fragmentWriter.C(".r;\n");
 	fragmentWriter.C("      float depthEdge = max(max(abs(centerDepth - depthLeft), abs(centerDepth - depthRight)), max(abs(centerDepth - depthUp), abs(centerDepth - depthDown)));\n");
-	fragmentWriter.C("      contact = clamp((depthEdge - 0.0025) * 10.0, 0.0, 1.0);\n    }\n");
+	fragmentWriter.C("      contact = smoothstep(0.0025, 0.0200, depthEdge);\n    }\n");
 	fragmentWriter.C("    float shadow = max(contact * 0.35, directionalShadow);\n");
 	fragmentWriter.C("    currentColor.rgb *= 1.0 - shadow * shadowStrength;\n  }\n");
 
@@ -146,7 +149,10 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.C("    historyColor = clamp(historyColor, neighborhoodMin - vec3(0.035), neighborhoodMax + vec3(0.035));\n");
 	fragmentWriter.C("    float historyDifference = dot(abs(currentColor.rgb - historyColor), vec3(0.3333333));\n");
 	fragmentWriter.C("    float stability = clamp(1.0 - historyDifference * 10.0, 0.0, 1.0);\n");
-	fragmentWriter.C("    float historyWeight = clamp(temporalStrength + motionBlurStrength, 0.0, 0.20) * stability;\n");
+	fragmentWriter.C("    float temporalWeight = clamp(temporalStrength, 0.0, 0.12) * stability;\n");
+	fragmentWriter.C("    float movingPixels = smoothstep(0.015, 0.10, historyDifference);\n");
+	fragmentWriter.C("    float motionTrailWeight = clamp(motionBlurStrength, 0.0, 0.08) * movingPixels * 0.30;\n");
+	fragmentWriter.C("    float historyWeight = max(temporalWeight, motionTrailWeight);\n");
 	fragmentWriter.C("    currentColor.rgb = mix(currentColor.rgb, historyColor, historyWeight);\n  }\n");
 	fragmentWriter.EndFSMain("currentColor");
 
