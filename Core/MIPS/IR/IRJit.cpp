@@ -21,6 +21,8 @@
 #include "ppsspp_config.h"
 #include <set>
 #include <algorithm>
+#include <condition_variable>
+#include <mutex>
 
 #include "ext/xxhash.h"
 #include "Common/Profiler/Profiler.h"
@@ -29,6 +31,7 @@
 #include "Common/Serialize/Serializer.h"
 #include "Common/StringUtils.h"
 #include "Common/File/FileUtil.h"
+#include "Common/Thread/ThreadManager.h"
 
 #include "Core/Config.h"
 #include "Core/Core.h"
@@ -61,6 +64,7 @@ namespace {
 static constexpr char PERSISTENT_IR_CACHE_MAGIC[] = "PPSSIR03";
 static constexpr u32 PERSISTENT_IR_CACHE_VERSION = 3;
 static constexpr u32 PERSISTENT_IR_CACHE_MAX_INSTRUCTIONS = 8192;
+static constexpr size_t PERSISTENT_IR_CACHE_MAX_PENDING_BYTES = 2 * 1024 * 1024;
 // Reuse caches across repeated builds of a known revision. Without Git metadata,
  // fall back to a per-build identity to avoid unsafe reuse of unknown source.
 static const std::string PERSISTENT_IR_CACHE_BUILD_ID =
@@ -226,6 +230,7 @@ private:
 		u32 mipsBytes = 0;
 		u64 sourceHash = 0;
 		u64 irHash = 0;
+		size_t memoryBytes = 0;
 		IRPersistentCacheState outputState{};
 		std::vector<IRInst> instructions;
 	};
@@ -236,6 +241,131 @@ private:
 		u64 sourceHash = 0;
 		u64 irHash = 0;
 		u64 recordOffset = 0;
+	};
+	struct FlushRecord {
+		CacheKey key{};
+		std::string bytes;
+		CacheIndexEntry entry{};
+	};
+	struct FlushResult {
+		std::mutex mutex;
+		std::condition_variable condition;
+		bool done = false;
+		bool success = false;
+		std::string error;
+		std::vector<std::pair<CacheKey, CacheIndexEntry>> entries;
+
+		void Complete(bool ok, std::vector<std::pair<CacheKey, CacheIndexEntry>> &&written, std::string message) {
+			std::lock_guard<std::mutex> guard(mutex);
+			if (done)
+				return;
+			success = ok;
+			entries = std::move(written);
+			error = std::move(message);
+			done = true;
+			condition.notify_all();
+		}
+
+		void Wait() {
+			std::unique_lock<std::mutex> lock(mutex);
+			condition.wait(lock, [this] { return done; });
+		}
+	};
+	class FlushTask final : public Task {
+	public:
+		FlushTask(const Path &path, bool createNew, std::string header, std::vector<FlushRecord> records,
+			const std::shared_ptr<FlushResult> &result)
+			: path_(path), createNew_(createNew), header_(std::move(header)), records_(std::move(records)), result_(result) {}
+
+		TaskType Type() const override { return TaskType::IO_BLOCKING; }
+		TaskPriority Priority() const override { return TaskPriority::LOW; }
+		bool Cancellable() const override { return true; }
+		void Cancel() override { result_->Complete(false, {}, "I/O task cancelled during shutdown"); }
+
+		void Run() override {
+			std::vector<std::pair<CacheKey, CacheIndexEntry>> written;
+			std::string error;
+			if (!Write(&written, &error)) {
+				result_->Complete(false, {}, std::move(error));
+				return;
+			}
+			result_->Complete(true, std::move(written), "");
+		}
+
+	private:
+		bool Write(std::vector<std::pair<CacheKey, CacheIndexEntry>> *written, std::string *error) {
+			const Path temporaryPath(path_.ToString() + ".tmp");
+			const Path backupPath(path_.ToString() + ".bak");
+			const Path outputPath = createNew_ ? temporaryPath : path_;
+			if (createNew_)
+				File::Delete(temporaryPath, true);
+
+			File::IOFile output(outputPath, createNew_ ? "wb" : "ab");
+			if (!output) {
+				*error = "could not open cache output";
+				return false;
+			}
+			if (createNew_ && !output.WriteBytes(header_.data(), header_.size())) {
+				output.Close();
+				File::Delete(temporaryPath, true);
+				*error = "could not write cache header";
+				return false;
+			}
+
+			u64 offset = createNew_ ? header_.size() : output.GetSize();
+			written->reserve(records_.size());
+			for (const FlushRecord &record : records_) {
+				if (!output.WriteBytes(record.bytes.data(), record.bytes.size())) {
+					output.Close();
+					if (createNew_)
+						File::Delete(temporaryPath, true);
+					*error = "could not append a cache record";
+					return false;
+				}
+				CacheIndexEntry entry = record.entry;
+				entry.recordOffset = offset;
+				written->emplace_back(record.key, entry);
+				offset += record.bytes.size();
+			}
+
+			const bool flushed = output.Flush();
+			const bool closed = output.Close();
+			if (!flushed || !closed) {
+				if (createNew_)
+					File::Delete(temporaryPath, true);
+				*error = "cache output flush/close failed";
+				return false;
+			}
+
+			if (!createNew_)
+				return true;
+
+			const bool hadOriginal = File::Exists(path_);
+			if (hadOriginal) {
+				File::Delete(backupPath, true);
+				if (!File::Rename(path_, backupPath)) {
+					File::Delete(temporaryPath, true);
+					*error = "could not preserve the previous cache";
+					return false;
+				}
+			}
+			if (!File::Rename(temporaryPath, path_)) {
+				if (hadOriginal)
+					File::Rename(backupPath, path_);
+				File::Delete(temporaryPath, true);
+				*error = "could not atomically install the new cache";
+				return false;
+			}
+			if (hadOriginal)
+				File::Delete(backupPath, true);
+			return true;
+		}
+
+		Path path_;
+		bool createNew_;
+		std::string header_;
+		std::vector<FlushRecord> records_;
+		std::shared_ptr<FlushResult> result_;
 	};
 
 public:
@@ -250,7 +380,7 @@ public:
 	}
 
 	~PersistentIRCache() {
-		Flush();
+		Flush(true);
 		readFile_.Close();
 		if (cacheLookups_ > 0) {
 			INFO_LOG(Log::JIT, "Persistent IR cache for %s: %llu hits / %llu block lookups (%zu indexed blocks)",
@@ -263,6 +393,7 @@ public:
 		if (!space || !Memory::IsValidAddress(address) || g_breakpoints.HasMemChecks())
 			return false;
 
+		CompleteAsyncFlush();
 		++cacheLookups_;
 		const CacheKey key{ address, context };
 
@@ -273,6 +404,7 @@ public:
 				g_breakpoints.RangeContainsBreakPoint(address, block.mipsBytes))
 				return false;
 			if (XXH3_64bits(space->GetPointerUnchecked(address), block.mipsBytes) != block.sourceHash) {
+				pendingBytes_ -= std::min(pendingBytes_, block.memoryBytes);
 				pendingBlocks_.erase(pending);
 				index_.erase(key);
 				needsRewrite_ = true;
@@ -285,6 +417,9 @@ public:
 			return true;
 		}
 
+		// Avoid contending with the worker while it appends/replaces the cache file.
+		if (flushResult_)
+			return false;
 		auto it = index_.find(key);
 		if (it == index_.end())
 			return false;
@@ -408,10 +543,11 @@ public:
 
 	void StoreBlock(u32 address, u64 context, const Memory::AddressSpace *space, u32 mipsBytes,
 		const std::vector<IRInst> &instructions, const IRPersistentCacheState &outputState) {
-		if (writeDisabled_ || !space || g_breakpoints.HasMemChecks() || !Memory::IsValidRange(address, mipsBytes) ||
-			g_breakpoints.RangeContainsBreakPoint(address, mipsBytes) || mipsBytes < 4 ||
-			(mipsBytes & 3) != 0 || mipsBytes > 0x10000 || !IsPersistentIRBlockSafe(instructions) ||
-			!IsPersistentIRCacheStateSafe(outputState))
+		CompleteAsyncFlush();
+		if (writeDisabled_ || needsRewrite_ && headerValid_ || !space || g_breakpoints.HasMemChecks() ||
+			!Memory::IsValidRange(address, mipsBytes) || g_breakpoints.RangeContainsBreakPoint(address, mipsBytes) ||
+			mipsBytes < 4 || (mipsBytes & 3) != 0 || mipsBytes > 0x10000 ||
+			!IsPersistentIRBlockSafe(instructions) || !IsPersistentIRCacheStateSafe(outputState))
 			return;
 
 		const CacheKey key{ address, context };
@@ -421,11 +557,94 @@ public:
 		block.sourceHash = XXH3_64bits(space->GetPointerUnchecked(address), mipsBytes);
 		block.instructions = instructions;
 		block.irHash = XXH3_64bits(payload.data(), payload.size());
+		block.memoryBytes = sizeof(CachedBlock) + sizeof(IRInst) * instructions.size();
 		block.outputState = outputState;
+
+		auto previous = pendingBlocks_.find(key);
+		const size_t previousBytes = previous != pendingBlocks_.end() ? previous->second.memoryBytes : 0;
+		const size_t nextBytes = pendingBytes_ - std::min(pendingBytes_, previousBytes) + block.memoryBytes;
+		if (nextBytes > PERSISTENT_IR_CACHE_MAX_PENDING_BYTES) {
+			Flush();
+			CompleteAsyncFlush();
+			if (pendingBytes_ - std::min(pendingBytes_, previousBytes) + block.memoryBytes > PERSISTENT_IR_CACHE_MAX_PENDING_BYTES)
+				return;
+			previous = pendingBlocks_.find(key);
+		}
+		pendingBytes_ = pendingBytes_ - std::min(pendingBytes_, previousBytes) + block.memoryBytes;
 		pendingBlocks_[key] = std::move(block);
 		pending_.push_back(key);
-		if (pending_.size() >= 32)
+		if (pendingBlocks_.size() >= 32)
 			Flush();
+	}
+
+	void Flush(bool waitForCompletion = false) {
+		CompleteAsyncFlush();
+		if (flushResult_) {
+			if (!waitForCompletion)
+				return;
+			flushResult_->Wait();
+			CompleteAsyncFlush();
+		}
+		if (writeDisabled_)
+			return;
+		if (pendingBlocks_.empty() && !needsRewrite_)
+			return;
+		if (headerValid_ && needsRewrite_) {
+			// Rebuilding an invalid index is only allowed at teardown, never on the JIT hot path.
+			if (waitForCompletion) {
+				RewriteAll();
+				if (needsRewrite_)
+					DisableWrites();
+			}
+			return;
+		}
+		if (!waitForCompletion && !g_threadManager.IsInitialized())
+			return;
+
+		std::vector<CacheKey> keys;
+		keys.reserve(pendingBlocks_.size());
+		for (const auto &it : pendingBlocks_)
+			keys.push_back(it.first);
+		std::sort(keys.begin(), keys.end(), [](const CacheKey &a, const CacheKey &b) {
+			return a.address < b.address || (a.address == b.address && a.context < b.context);
+		});
+
+		std::vector<FlushRecord> records;
+		records.reserve(keys.size());
+		for (const CacheKey &key : keys) {
+			auto it = pendingBlocks_.find(key);
+			if (it == pendingBlocks_.end())
+				continue;
+			FlushRecord record;
+			record.key = key;
+			record.bytes = SerializeRecord(key, it->second);
+			record.entry = MakeIndexEntry(0, it->second);
+			records.push_back(std::move(record));
+		}
+		if (records.empty() && headerValid_)
+			return;
+
+		const bool createNew = !headerValid_;
+		if (createNew) {
+			// A missing or invalid header has no reusable index. Start a clean file using only validated IR.
+			index_.clear();
+			needsRewrite_ = false;
+		}
+		auto result = std::make_shared<FlushResult>();
+		FlushTask *task = new FlushTask(path_, createNew, createNew ? MakeHeader() : std::string(), std::move(records), result);
+		flushResult_ = result;
+		readFile_.Close();
+
+		if (!waitForCompletion && g_threadManager.IsInitialized()) {
+			g_threadManager.EnqueueTask(task);
+			return;
+		}
+
+		task->Run();
+		task->Release();
+		CompleteAsyncFlush();
+		if (waitForCompletion && !pendingBlocks_.empty() && !writeDisabled_)
+			Flush(true);
 	}
 
 	void Flush() {
@@ -686,6 +905,7 @@ private:
 			writeDisabled_ = true;
 			pending_.clear();
 			pendingBlocks_.clear();
+			pendingBytes_ = 0;
 		}
 	}
 
@@ -857,11 +1077,50 @@ private:
 	std::unordered_map<CacheKey, CachedBlock, CacheKeyHash> pendingBlocks_;
 	std::vector<CacheKey> pending_;
 	File::IOFile readFile_;
+	std::shared_ptr<FlushResult> flushResult_;
+	size_t pendingBytes_ = 0;
 	u64 cacheLookups_ = 0;
 	u64 cacheHits_ = 0;
 	bool headerValid_ = false;
 	bool needsRewrite_ = false;
 	bool writeDisabled_ = false;
+
+	void CompleteAsyncFlush() {
+		if (!flushResult_)
+			return;
+		std::shared_ptr<FlushResult> result = flushResult_;
+		std::vector<std::pair<CacheKey, CacheIndexEntry>> written;
+		bool success = false;
+		std::string error;
+		{
+			std::lock_guard<std::mutex> guard(result->mutex);
+			if (!result->done)
+				return;
+			success = result->success;
+			written = std::move(result->entries);
+			error = std::move(result->error);
+		}
+		flushResult_.reset();
+		if (!success) {
+			WARN_LOG(Log::JIT, "Persistent IR cache write failed for %s: %s", gameID_.c_str(), error.c_str());
+			DisableWrites();
+			return;
+		}
+		for (const auto &entry : written) {
+			index_[entry.first] = entry.second;
+			auto pending = pendingBlocks_.find(entry.first);
+			if (pending != pendingBlocks_.end() &&
+				pending->second.sourceHash == entry.second.sourceHash && pending->second.irHash == entry.second.irHash) {
+				pendingBytes_ -= std::min(pendingBytes_, pending->second.memoryBytes);
+				pendingBlocks_.erase(pending);
+			}
+		}
+		pending_.clear();
+		pending_.reserve(pendingBlocks_.size());
+		for (const auto &entry : pendingBlocks_)
+			pending_.push_back(entry.first);
+		headerValid_ = true;
+	}
 };
 
 bool ClearPersistentJitCacheForGame(const std::string &gameID) {
