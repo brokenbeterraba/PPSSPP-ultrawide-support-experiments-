@@ -280,6 +280,8 @@ protected:
 		gpuStats.perFrame.numVertexDecodes += numDrawVerts_;
 		gpuStats.perFrame.numVertsSubmitted += vertexCountInDrawCalls_;
 		gpuStats.perFrame.numVertsDecoded += numDecodedVerts_;
+		if (frameScene_.Enabled() && g_Config.bFrameEffectsContactShadows)
+			frameScene_.CaptureCurrentBatch(decIndex_, (u32)indexGen.VertexCount());
 		frameScene_.EndBatch();
 
 		indexGen.Reset();
