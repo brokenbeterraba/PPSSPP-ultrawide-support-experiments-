@@ -512,6 +512,9 @@
     <ClCompile Include="Common\Draw2D.cpp">
       <Filter>Common</Filter>
     </ClCompile>
+    <ClCompile Include="Common\FrameEffects.cpp">
+      <Filter>Common</Filter>
+    </ClCompile>
     <ClCompile Include="Common\TextureShaderCommon.cpp">
       <Filter>Common</Filter>
     </ClCompile>
