@@ -19,7 +19,7 @@ public:
 
 private:
 	bool EnsurePipeline();
-	bool EnsureTargets(int width, int height);
+	bool EnsureTargets(int width, int height, bool needHistory);
 	void ReleaseTargets();
 
 	Draw::DrawContext *draw_ = nullptr;
