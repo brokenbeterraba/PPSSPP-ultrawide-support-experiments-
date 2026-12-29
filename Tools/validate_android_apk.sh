@@ -42,6 +42,15 @@ for apk in "${APKS[@]}"; do
   }
 
   case "$VARIANT" in
+    VR*|Legacy*) EXPECTED_TARGET_SDK="29" ;;
+    *) EXPECTED_TARGET_SDK="37" ;;
+  esac
+  grep -q "targetSdkVersion:'$EXPECTED_TARGET_SDK'" <<< "$BADGING" || {
+    echo "::error::Unexpected targetSdk in $apk; expected $EXPECTED_TARGET_SDK"
+    exit 1
+  }
+
+  case "$VARIANT" in
     VR*) EXPECTED_PACKAGE="org.ppsspp.ppssppvr" ;;
     Legacy*) EXPECTED_PACKAGE="org.ppsspp.ppsspplegacy" ;;
     *) EXPECTED_PACKAGE="org.ppsspp.ppsspp" ;;
