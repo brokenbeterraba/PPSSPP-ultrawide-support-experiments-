@@ -825,6 +825,9 @@ u32 GPUCommon::Break(int mode) {
 
 void GPUCommon::PSPFrame() {
 	immCount_ = 0;
+	// Begin the GE scene capture before this PSP frame's display lists are consumed.
+	if (drawEngineCommon_)
+		drawEngineCommon_->BeginFrame();
 	DecimateVideos();
 	if (dumpNextFrame_) {
 		NOTICE_LOG(Log::G3D, "DUMPING THIS FRAME");
