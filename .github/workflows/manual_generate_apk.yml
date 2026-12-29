@@ -1,13 +1,16 @@
 name: Manual Generate Android APK
 
 on:
+  push:
+    branches:
+      - work/moto-e7-native-render-foundation
   workflow_dispatch:
     inputs:
       buildVariant:
         type: choice
         description: Build Variant
         required: true
-        default: LegacyOptimized
+        default: NormalOptimized
         options:
           - NormalOptimized
           - NormalDebug
@@ -20,7 +23,7 @@ permissions:
 
 jobs:
   apk:
-    name: Generate ${{ github.event.inputs.buildVariant || 'LegacyOptimized' }} APK
+    name: Generate ${{ github.event.inputs.buildVariant || 'NormalOptimized' }} APK
     runs-on: ubuntu-24.04
     timeout-minutes: 120
 
@@ -80,9 +83,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: android/.cxx
-          key: ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'LegacyOptimized' }}-${{ hashFiles('android/build.gradle*', 'android/*.gradle*', 'build.gradle*', 'settings.gradle*', 'gradle/libs.versions.toml') }}
+          key: ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-${{ hashFiles('android/build.gradle*', 'android/*.gradle*', 'build.gradle*', 'settings.gradle*', 'gradle/libs.versions.toml') }}
           restore-keys: |
-            ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'LegacyOptimized' }}-
+            ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-
 
       - name: Verify native graphics features
         shell: bash
@@ -162,7 +165,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          VARIANT="${{ github.event.inputs.buildVariant || 'LegacyOptimized' }}"
+          VARIANT="${{ github.event.inputs.buildVariant || 'NormalOptimized' }}"
 
           echo "Compilando variante: $VARIANT"
 
@@ -199,7 +202,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: android-${{ github.event.inputs.buildVariant || 'LegacyOptimized' }}-build
+          name: android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-build
           path: ppsspp/*.apk
           if-no-files-found: error
           retention-days: 14
