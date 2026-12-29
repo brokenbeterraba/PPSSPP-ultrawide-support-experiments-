@@ -21,6 +21,7 @@
 #include "ppsspp_config.h"
 #include <set>
 #include <algorithm>
+#include <memory>
 #include <condition_variable>
 #include <mutex>
 
@@ -544,7 +545,7 @@ public:
 	void StoreBlock(u32 address, u64 context, const Memory::AddressSpace *space, u32 mipsBytes,
 		const std::vector<IRInst> &instructions, const IRPersistentCacheState &outputState) {
 		CompleteAsyncFlush();
-		if (writeDisabled_ || needsRewrite_ && headerValid_ || !space || g_breakpoints.HasMemChecks() ||
+		if (writeDisabled_ || (needsRewrite_ && headerValid_) || !space || g_breakpoints.HasMemChecks() ||
 			!Memory::IsValidRange(address, mipsBytes) || g_breakpoints.RangeContainsBreakPoint(address, mipsBytes) ||
 			mipsBytes < 4 || (mipsBytes & 3) != 0 || mipsBytes > 0x10000 ||
 			!IsPersistentIRBlockSafe(instructions) || !IsPersistentIRCacheStateSafe(outputState))
@@ -561,14 +562,16 @@ public:
 		block.outputState = outputState;
 
 		auto previous = pendingBlocks_.find(key);
-		const size_t previousBytes = previous != pendingBlocks_.end() ? previous->second.memoryBytes : 0;
-		const size_t nextBytes = pendingBytes_ - std::min(pendingBytes_, previousBytes) + block.memoryBytes;
+		size_t previousBytes = previous != pendingBlocks_.end() ? previous->second.memoryBytes : 0;
+		size_t nextBytes = pendingBytes_ - std::min(pendingBytes_, previousBytes) + block.memoryBytes;
 		if (nextBytes > PERSISTENT_IR_CACHE_MAX_PENDING_BYTES) {
 			Flush();
 			CompleteAsyncFlush();
-			if (pendingBytes_ - std::min(pendingBytes_, previousBytes) + block.memoryBytes > PERSISTENT_IR_CACHE_MAX_PENDING_BYTES)
-				return;
 			previous = pendingBlocks_.find(key);
+			previousBytes = previous != pendingBlocks_.end() ? previous->second.memoryBytes : 0;
+			nextBytes = pendingBytes_ - std::min(pendingBytes_, previousBytes) + block.memoryBytes;
+			if (nextBytes > PERSISTENT_IR_CACHE_MAX_PENDING_BYTES)
+				return;
 		}
 		pendingBytes_ = pendingBytes_ - std::min(pendingBytes_, previousBytes) + block.memoryBytes;
 		pendingBlocks_[key] = std::move(block);
@@ -1055,6 +1058,7 @@ private:
 		index_ = std::move(rewrittenIndex);
 		pending_.clear();
 		pendingBlocks_.clear();
+		pendingBytes_ = 0;
 		headerValid_ = true;
 		needsRewrite_ = false;
 		readFile_.Open(path_, "rb");
