@@ -2043,8 +2043,9 @@ void FramebufferManagerCommon::PrepareCopyDisplayToOutput(const DisplayLayoutCon
 			g_Config.bFrameEffectsContactShadows, g_Config.bFrameEffectsTemporalAA, g_Config.bFrameEffectsMotionBlur, gpu->VideoIsPlaying());
 		presentation_->SourceFramebuffer(displayFramebuffer ? displayFramebuffer : vfb->fbo, actualWidth, actualHeight);
 		// Custom effects do not use the legacy post-shader chain. Preserve the user's
-		// existing presentation settings when all custom effects are disabled.
-		const OutputFlags presentationFlags = frameEffectsEnabled ? flags | OutputFlags::NO_POST_SHADER : flags;
+		// existing presentation settings if the custom GPU path could not run.
+		const bool frameEffectsApplied = displayFramebuffer && displayFramebuffer != vfb->fbo;
+		const OutputFlags presentationFlags = frameEffectsApplied ? flags | OutputFlags::NO_POST_SHADER : flags;
 		presentation_->RunPostshaderPasses(config, presentationFlags, uvRotation, u0, v0, u1, v1);
 	}
 }
