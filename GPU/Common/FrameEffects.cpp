@@ -144,11 +144,12 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.C("    vec3 historyColor = ");
 	fragmentWriter.SampleTexture2D("historyTex", "v_texcoord");
 	fragmentWriter.C(".rgb;\n");
+	fragmentWriter.C("    float frameDifference = dot(abs(currentColor.rgb - historyColor), vec3(0.3333333));\n");
 	fragmentWriter.C("    historyColor = clamp(historyColor, neighborhoodMin - vec3(0.035), neighborhoodMax + vec3(0.035));\n");
 	fragmentWriter.C("    float historyDifference = dot(abs(currentColor.rgb - historyColor), vec3(0.3333333));\n");
 	fragmentWriter.C("    float stability = clamp(1.0 - historyDifference * 10.0, 0.0, 1.0);\n");
 	fragmentWriter.C("    float temporalWeight = clamp(temporalStrength, 0.0, 0.12) * stability;\n");
-	fragmentWriter.C("    float movingPixels = smoothstep(0.015, 0.10, historyDifference);\n");
+	fragmentWriter.C("    float movingPixels = smoothstep(0.015, 0.10, frameDifference);\n");
 	fragmentWriter.C("    float motionTrailWeight = clamp(motionBlurStrength, 0.0, 0.08) * movingPixels * 0.30;\n");
 	fragmentWriter.C("    float historyWeight = max(temporalWeight, motionTrailWeight);\n");
 	fragmentWriter.C("    currentColor.rgb = mix(currentColor.rgb, historyColor, historyWeight);\n  }\n");
@@ -270,11 +271,13 @@ void FrameEffects::DeviceLost() {
 	ReleaseTargets();
 	ReleaseObject(pipeline_);
 	ReleaseObject(sampler_);
+	historySource_ = nullptr;
 	draw_ = nullptr;
 }
 
 void FrameEffects::DeviceRestore(Draw::DrawContext *draw) {
 	draw_ = draw;
+	historySource_ = nullptr;
 	Reset();
 }
 
@@ -286,6 +289,10 @@ void FrameEffects::Reset() {
 Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene) {
 	if (!source || !draw_)
 		return source;
+	if (historySource_ != source) {
+		historySource_ = source;
+		Reset();
+	}
 	if (videoPlaying || source->MultiSampleLevel() != 0 || source->Layers() != 1) {
 		ReleaseTargets();
 		return source;
