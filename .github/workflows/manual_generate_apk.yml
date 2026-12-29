@@ -37,6 +37,7 @@ jobs:
           set -euo pipefail
           python3 -m py_compile Tools/validate_frame_effects.py
           python3 Tools/validate_frame_effects.py
+          bash -n Tools/validate_android_apk.sh
           git diff --check
 
           grep -q 'bScreenAspectEnabled' Core/Config.h
@@ -285,6 +286,17 @@ jobs:
 
           echo "===== APKs GERADOS ====="
           ls -lh ppsspp/
+
+      - name: Validate APK integrity and native architectures
+        shell: bash
+        run: |
+          set -euo pipefail
+          VARIANT="${{ github.event.inputs.buildVariant || 'NormalOptimized' }}"
+          bash Tools/validate_android_apk.sh \
+            ppsspp \
+            "$VARIANT" \
+            "$ANDROID_HOME" \
+            "$ANDROID_HOME/ndk/29.0.14206865"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
