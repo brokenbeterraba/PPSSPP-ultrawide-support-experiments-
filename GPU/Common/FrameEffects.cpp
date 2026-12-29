@@ -247,7 +247,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	if (!source || !draw_)
 		return source;
 	if (videoPlaying || source->MultiSampleLevel() != 0 || source->Layers() != 1) {
-		Reset();
+		ReleaseTargets();
 		return source;
 	}
 	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
