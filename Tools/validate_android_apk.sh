@@ -73,18 +73,54 @@ for apk in "${APKS[@]}"; do
       exit 1
     }
 
-    ELF_FILE="$(mktemp)"
-    unzip -p "$apk" "$JNI_PATH" > "$ELF_FILE"
-    ELF_HEADER="$("$READELF" --file-header "$ELF_FILE")"
-    rm -f "$ELF_FILE"
-    case "$abi" in
-      arm64-v8a) grep -Eq 'Machine:.*AArch64' <<< "$ELF_HEADER" ;;
-      armeabi-v7a) grep -Eq 'Machine:.*ARM' <<< "$ELF_HEADER" ;;
-      x86_64) grep -Eq 'Machine:.*X86-64' <<< "$ELF_HEADER" ;;
-    esac || {
-      echo "::error::ELF architecture mismatch for $abi in $apk"
+    ABI_LIBS="$(grep -E "^lib/$abi/[^/]+\\.so$" <<< "$CONTENTS" || true)"
+    if [ -z "$ABI_LIBS" ]; then
+      echo "::error::No native shared libraries were packaged for $abi in $apk"
       exit 1
-    }
+    fi
+
+    while IFS= read -r so_path; do
+      ELF_FILE="$(mktemp)"
+      unzip -p "$apk" "$so_path" > "$ELF_FILE"
+      ELF_HEADER="$("$READELF" --file-header "$ELF_FILE")"
+
+      if [ "$so_path" = "$JNI_PATH" ]; then
+        case "$abi" in
+          arm64-v8a) grep -Eq 'Machine:.*AArch64' <<< "$ELF_HEADER" ;;
+          armeabi-v7a) grep -Eq 'Machine:.*ARM' <<< "$ELF_HEADER" ;;
+          x86_64) grep -Eq 'Machine:.*X86-64' <<< "$ELF_HEADER" ;;
+        esac || {
+          echo "::error::ELF architecture mismatch for $abi in $apk"
+          rm -f "$ELF_FILE"
+          exit 1
+        }
+      fi
+
+      # 64-bit Android native libraries must have 16 KiB-compatible PT_LOAD alignment.
+      if [ "$abi" = "arm64-v8a" ] || [ "$abi" = "x86_64" ]; then
+        LOAD_ALIGNMENTS="$("$READELF" --program-headers --wide "$ELF_FILE" | awk '$1 == "LOAD" { print $NF }')"
+        if [ -z "$LOAD_ALIGNMENTS" ]; then
+          echo "::error::No ELF LOAD segments found in $so_path"
+          rm -f "$ELF_FILE"
+          exit 1
+        fi
+        while IFS= read -r alignment; do
+          hex="${alignment#0x}"
+          if ! [[ "$hex" =~ ^[0-9a-fA-F]+$ ]]; then
+            echo "::error::Invalid ELF segment alignment '$alignment' in $so_path"
+            rm -f "$ELF_FILE"
+            exit 1
+          fi
+          alignment_value=$((16#$hex))
+          if [ "$alignment_value" -lt 16384 ]; then
+            echo "::error::16 KiB page compatibility failure: $so_path has PT_LOAD alignment $alignment"
+            rm -f "$ELF_FILE"
+            exit 1
+          fi
+        done <<< "$LOAD_ALIGNMENTS"
+      fi
+      rm -f "$ELF_FILE"
+    done <<< "$ABI_LIBS"
   done
 
   echo "APK integrity, signature, package ID, minSdk, native ABI libraries and ELF headers passed."
