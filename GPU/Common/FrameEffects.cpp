@@ -30,6 +30,7 @@ struct alignas(16) FrameEffectsUniforms {
 	float shadowDepthBias;
 	float lightValid;
 	float effectMode;
+	float depthReversed;
 };
 
 static const InputDef g_frameEffectsInputs[] = {
@@ -51,6 +52,7 @@ static const UniformDef g_frameEffectsUniformDefs[] = {
 	{ "float", "shadowDepthBias", 8 },
 	{ "float", "lightValid", 9 },
 	{ "float", "effectMode", 10 },
+	{ "float", "depthReversed", 11 },
 };
 static const UniformBufferDesc g_frameEffectsUniformDesc = {
 	sizeof(FrameEffectsUniforms),
@@ -66,6 +68,7 @@ static const UniformBufferDesc g_frameEffectsUniformDesc = {
 		{ "shadowDepthBias", -1, 8, UniformType::FLOAT1, 40 },
 		{ "lightValid", -1, 9, UniformType::FLOAT1, 44 },
 		{ "effectMode", -1, 10, UniformType::FLOAT1, 48 },
+		{ "depthReversed", -1, 11, UniformType::FLOAT1, 52 },
 	}
 };
 static const SamplerDef g_frameEffectsSamplers[] = {
@@ -96,9 +99,9 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 
 	// Use real PSP GE light state to orient a bounded screen-space ray march.
 	// This is a depth-buffer shadow approximation, not yet a replayed light-space map.
-	fragmentWriter.C("  if (effectMode < 0.5 && shadowStrength > 0.0) {\n    float centerDepth = ");
+	fragmentWriter.C("  if (effectMode < 0.5 && shadowStrength > 0.0) {\n    float rawCenterDepth = ");
 	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord");
-	fragmentWriter.C(".r;\n");
+	fragmentWriter.C(".r;\n    float centerDepth = depthReversed > 0.5 ? 1.0 - rawCenterDepth : rawCenterDepth;\n");
 	fragmentWriter.C("    float surfaceMask = 1.0 - step(0.9999, centerDepth);\n");
 	fragmentWriter.C("    float contact = 0.0;\n");
 	fragmentWriter.C("    float directionalShadow = 0.0;\n");
@@ -110,22 +113,25 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.C("        float stepScale = float(rayStep) * shadowStepPixels;\n");
 	fragmentWriter.C("        vec2 sampleUV = v_texcoord + rayDirection * texelSize * stepScale;\n");
 	fragmentWriter.C("        if (sampleUV.x > 0.0 && sampleUV.x < 1.0 && sampleUV.y > 0.0 && sampleUV.y < 1.0) {\n");
-	fragmentWriter.C("          float blockerDepth = ");
+	fragmentWriter.C("          float rawBlockerDepth = ");
 	fragmentWriter.SampleTexture2D("depthTex", "sampleUV");
-	fragmentWriter.C(".r;\n");
+	fragmentWriter.C(".r;\n          float blockerDepth = depthReversed > 0.5 ? 1.0 - rawBlockerDepth : rawBlockerDepth;\n");
 	fragmentWriter.C("          float depthDelta = max(centerDepth - blockerDepth - shadowDepthBias, 0.0);\n");
 	fragmentWriter.C("          float blocker = smoothstep(0.002, 0.030, depthDelta);\n");
 	fragmentWriter.C("          directionalShadow = max(directionalShadow, blocker * (1.0 - float(rayStep) * 0.16));\n");
 	fragmentWriter.C("        }\n      }\n    } else {\n");
-	fragmentWriter.C("      float depthLeft = ");
+	fragmentWriter.C("      float rawDepthLeft = ");
 	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord - vec2(texelSize.x, 0.0)");
-	fragmentWriter.C(".r;\n      float depthRight = ");
+	fragmentWriter.C(".r;\n      float depthLeft = depthReversed > 0.5 ? 1.0 - rawDepthLeft : rawDepthLeft;\n");
+	fragmentWriter.C("      float rawDepthRight = ");
 	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord + vec2(texelSize.x, 0.0)");
-	fragmentWriter.C(".r;\n      float depthUp = ");
+	fragmentWriter.C(".r;\n      float depthRight = depthReversed > 0.5 ? 1.0 - rawDepthRight : rawDepthRight;\n");
+	fragmentWriter.C("      float rawDepthUp = ");
 	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord - vec2(0.0, texelSize.y)");
-	fragmentWriter.C(".r;\n      float depthDown = ");
+	fragmentWriter.C(".r;\n      float depthUp = depthReversed > 0.5 ? 1.0 - rawDepthUp : rawDepthUp;\n");
+	fragmentWriter.C("      float rawDepthDown = ");
 	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord + vec2(0.0, texelSize.y)");
-	fragmentWriter.C(".r;\n");
+	fragmentWriter.C(".r;\n      float depthDown = depthReversed > 0.5 ? 1.0 - rawDepthDown : rawDepthDown;\n");
 	fragmentWriter.C("      float depthEdge = max(max(abs(centerDepth - depthLeft), abs(centerDepth - depthRight)), max(abs(centerDepth - depthUp), abs(centerDepth - depthDown)));\n");
 	fragmentWriter.C("      contact = smoothstep(0.0025, 0.0200, depthEdge);\n    }\n");
 	fragmentWriter.C("    float shadow = max(contact * 0.35, directionalShadow) * surfaceMask;\n");
@@ -305,7 +311,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		return source;
 	}
 	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
-	const bool useShadows = contactShadows && source->HasDepthStencil() && caps.textureDepthSupported;
+	const bool useShadows = contactShadows && source->HasDepthStencil() && caps.textureDepthSupported && scene && scene->HasStableDepthConvention();
 	const bool useTemporal = temporalAA || motionBlur;
 	if (!useShadows && !useTemporal) {
 		ReleaseTargets();
@@ -323,6 +329,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	float lightVectorY = 0.0f;
 	float lightIsPosition = 0.0f;
 	float lightValid = 0.0f;
+	const float depthReversed = useShadows && scene->DepthReversed() ? 1.0f : 0.0f;
 	if (useShadows && scene) {
 		const GEFrameSceneLight *light = scene->PreferredLight();
 		if (light && light->enabled && light->screenVectorValid) {
@@ -353,7 +360,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 			shadowStrength, temporalStrength, motionBlurStrength,
 			historyValid ? 1.0f : 0.0f,
 			lightVectorX, lightVectorY, lightIsPosition,
-			2.0f, 0.0010f, lightValid, effectMode,
+			2.0f, 0.0010f, lightValid, effectMode, depthReversed,
 		};
 		Draw::RenderPassInfo pass{};
 		pass.color = Draw::RPAction::DONT_CARE;
