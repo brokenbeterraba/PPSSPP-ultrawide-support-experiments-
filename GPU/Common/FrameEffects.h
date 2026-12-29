@@ -37,6 +37,7 @@ private:
 	int lastProcessedFrame_ = -1;
 	bool historyValid_ = false;
 	bool pipelineAttempted_ = false;
+	bool samplerAttempted_ = false;
 	bool targetAllocationFailed_ = false;
 	int failedTargetWidth_ = 0;
 	int failedTargetHeight_ = 0;
