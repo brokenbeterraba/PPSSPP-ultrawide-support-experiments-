@@ -15,6 +15,7 @@ public:
 	void DeviceLost();
 	void DeviceRestore(Draw::DrawContext *draw);
 	void Reset();
+	void Prepare(bool contactShadows, bool temporalAA, bool motionBlur);
 
 	Draw::Framebuffer *Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber);
 
