@@ -73,7 +73,10 @@ for apk in "${APKS[@]}"; do
       exit 1
     }
 
-    ELF_HEADER="$(unzip -p "$apk" "$JNI_PATH" | "$READELF" --file-header -)"
+    ELF_FILE="$(mktemp)"
+    unzip -p "$apk" "$JNI_PATH" > "$ELF_FILE"
+    ELF_HEADER="$("$READELF" --file-header "$ELF_FILE")"
+    rm -f "$ELF_FILE"
     case "$abi" in
       arm64-v8a) grep -Eq 'Machine:.*AArch64' <<< "$ELF_HEADER" ;;
       armeabi-v7a) grep -Eq 'Machine:.*ARM' <<< "$ELF_HEADER" ;;
