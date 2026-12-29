@@ -1,9 +1,6 @@
 name: Manual Generate Android APK
 
 on:
-  push:
-    branches:
-      - work/moto-e7-native-render-foundation
   workflow_dispatch:
     inputs:
       buildVariant:
