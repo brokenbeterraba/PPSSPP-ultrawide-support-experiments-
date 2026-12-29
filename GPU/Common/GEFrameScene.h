@@ -19,8 +19,9 @@ class GEFrameScene {
 public:
 	static constexpr int MAX_LIGHTS = 4;
 
-	void BeginFrame(bool enabled) {
+	void BeginFrame(bool enabled, bool captureLights) {
 		enabled_ = enabled;
+		captureLights_ = enabled && captureLights;
 		lightMask_ = 0;
 		preferredLight_ = -1;
 		for (GEFrameSceneLight &light : lights_)
@@ -29,6 +30,10 @@ public:
 
 	bool Enabled() const {
 		return enabled_;
+	}
+
+	bool CapturesLights() const {
+		return captureLights_;
 	}
 
 	u32 LightMask() const {
@@ -44,7 +49,7 @@ public:
 	}
 
 	void CaptureLight(int index, const GEFrameSceneLight &light) {
-		if (!enabled_ || index < 0 || index >= MAX_LIGHTS)
+		if (!captureLights_ || index < 0 || index >= MAX_LIGHTS)
 			return;
 
 		lights_[index] = light;
@@ -53,17 +58,21 @@ public:
 		else
 			lightMask_ &= ~(1u << index);
 
-		// Prefer a directional light because its projected direction is useful over
-		// the whole frame; point/spot lights are only a screen-space approximation.
-		if (light.enabled && light.screenVectorValid && preferredLight_ < 0)
-			preferredLight_ = index;
-		if (light.enabled && light.screenVectorValid && light.directional && preferredLight_ >= 0 &&
-			!lights_[preferredLight_].directional)
-			preferredLight_ = index;
+		// Recompute the preferred light so changes later in the frame cannot leave
+		// a stale light selected after it is disabled or loses a valid projection.
+		preferredLight_ = -1;
+		for (int candidate = 0; candidate < MAX_LIGHTS; ++candidate) {
+			const GEFrameSceneLight &current = lights_[candidate];
+			if (!current.enabled || !current.screenVectorValid)
+				continue;
+			if (preferredLight_ < 0 || (current.directional && !lights_[preferredLight_].directional))
+				preferredLight_ = candidate;
+		}
 	}
 
 private:
 	bool enabled_ = false;
+	bool captureLights_ = false;
 	u32 lightMask_ = 0;
 	int preferredLight_ = -1;
 	GEFrameSceneLight lights_[MAX_LIGHTS]{};
