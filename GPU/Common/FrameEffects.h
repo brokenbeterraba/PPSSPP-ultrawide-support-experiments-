@@ -31,4 +31,5 @@ private:
 	int height_ = 0;
 	int writeIndex_ = 0;
 	bool historyValid_ = false;
+	Draw::Framebuffer *historySource_ = nullptr;
 };
