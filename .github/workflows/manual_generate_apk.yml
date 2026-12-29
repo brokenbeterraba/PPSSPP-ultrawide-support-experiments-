@@ -164,6 +164,7 @@ jobs:
           # Keep these versions synchronized with android/build.gradle.kts.
           CMAKE_VERSION="3.22.1"
           NDK_VERSION="29.0.14206865"
+          BUILD_TOOLS_VERSION="36.0.0"
           COMPILE_SDK="37"
           COMPILE_SDK_MINOR="0"
           PLATFORM_PACKAGE="platforms;android-${COMPILE_SDK}.${COMPILE_SDK_MINOR}"
@@ -190,6 +191,7 @@ jobs:
 
           install_package "cmake;$CMAKE_VERSION"
           install_package "ndk;$NDK_VERSION"
+          install_package "build-tools;$BUILD_TOOLS_VERSION"
 
           # API 37 is published as the minor platform package android-37.0.
           # Query the preview-inclusive catalog and install that exact package.
@@ -206,6 +208,8 @@ jobs:
 
           test -x "$SDK_ROOT/cmake/$CMAKE_VERSION/bin/cmake"
           test -x "$SDK_ROOT/ndk/$NDK_VERSION/ndk-build"
+          test -x "$SDK_ROOT/build-tools/$BUILD_TOOLS_VERSION/aapt"
+          test -x "$SDK_ROOT/build-tools/$BUILD_TOOLS_VERSION/apksigner"
           test -s "$SDK_ROOT/platforms/$PLATFORM_DIR/android.jar"
           "$SDK_ROOT/cmake/$CMAKE_VERSION/bin/cmake" --version
           "$SDK_ROOT/ndk/$NDK_VERSION/ndk-build" --version
