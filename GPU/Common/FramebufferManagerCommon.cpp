@@ -2042,13 +2042,11 @@ void FramebufferManagerCommon::PrepareCopyDisplayToOutput(const DisplayLayoutCon
 		const DrawEngineCommon *drawEngine = gpu->GetDrawEngineCommon();
 		const GEFrameScene *frameScene = drawEngine ? &drawEngine->GetFrameScene() : nullptr;
 		Draw::Framebuffer *displayFramebuffer = frameEffects_.Process(vfb->fbo,
-			g_Config.bFrameEffectsContactShadows, g_Config.bFrameEffectsTemporalAA, g_Config.bFrameEffectsMotionBlur, videoPlaying, frameScene);
+			g_Config.bFrameEffectsContactShadows, g_Config.bFrameEffectsTemporalAA, g_Config.bFrameEffectsMotionBlur, videoPlaying, frameScene, gpuStats.totals.numFlips);
 		presentation_->SourceFramebuffer(displayFramebuffer ? displayFramebuffer : vfb->fbo, actualWidth, actualHeight);
-		// Custom effects do not use the legacy post-shader chain. Preserve the user's
-		// existing presentation settings if the custom GPU path could not run.
-		const bool frameEffectsApplied = displayFramebuffer && displayFramebuffer != vfb->fbo;
-		const OutputFlags presentationFlags = frameEffectsApplied ? flags | OutputFlags::NO_POST_SHADER : flags;
-		presentation_->RunPostshaderPasses(config, presentationFlags, uvRotation, u0, v0, u1, v1);
+		// The custom GPU effects run before, and remain compatible with, the user's
+		// configured legacy post-shader chain.
+		presentation_->RunPostshaderPasses(config, flags, uvRotation, u0, v0, u1, v1);
 	}
 }
 
