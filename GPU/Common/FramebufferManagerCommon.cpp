@@ -75,6 +75,8 @@ FramebufferManagerCommon::~FramebufferManagerCommon() {
 }
 
 void FramebufferManagerCommon::Init(int msaaLevel) {
+	// Warm optional GPU pipelines before the first presented game frame.
+	frameEffects_.Prepare(g_Config.bFrameEffectsContactShadows, g_Config.bFrameEffectsTemporalAA, g_Config.bFrameEffectsMotionBlur);
 	// We may need to override the render size if the shader is upscaling or SSAA.
 	NotifyDisplayResized();
 	NotifyRenderResized(displayLayoutConfigCopy_, msaaLevel);
@@ -117,6 +119,8 @@ void FramebufferManagerCommon::CheckPostShaders(const DisplayLayoutConfig &confi
 }
 
 void FramebufferManagerCommon::BeginFrame(const DisplayLayoutConfig &config) {
+	// Also prepare here in case per-game settings were applied after GPU initialization.
+	frameEffects_.Prepare(g_Config.bFrameEffectsContactShadows, g_Config.bFrameEffectsTemporalAA, g_Config.bFrameEffectsMotionBlur);
 	DecimateFBOs();
 	presentation_->BeginFrame(config);
 	currentRenderVfb_ = nullptr;
