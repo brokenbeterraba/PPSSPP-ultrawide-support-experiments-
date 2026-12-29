@@ -43,6 +43,7 @@ struct GEFrameSceneDraw {
 	u32 vertexCount = 0;
 	u32 framebufferAddress = 0;
 	u32 textureAddress = 0;
+	u32 vertexStart = 0;
 	u32 indexStart = 0;
 	u32 indexCount = 0;
 	u32 batchIndex = 0xFFFFFFFF;
@@ -173,11 +174,12 @@ public:
 		return (u32)draws_.size() - 1;
 	}
 
-	void SetDrawIndexRange(u32 drawIndex, u32 firstIndex, u32 indexCount) {
+	void SetDrawIndexRange(u32 drawIndex, u32 firstIndex, u32 indexCount, u32 vertexStart) {
 		if (drawIndex >= draws_.size())
 			return;
 		draws_[drawIndex].indexStart = firstIndex;
 		draws_[drawIndex].indexCount = indexCount;
+		draws_[drawIndex].vertexStart = vertexStart;
 	}
 
 	void CaptureCamera(const float viewProjection[16], const float view[12], const float projection[16]) {
@@ -248,13 +250,18 @@ public:
 		batch.firstIndex = (u32)indices_.size();
 		batch.indexCount = indexCount;
 		vertices_.insert(vertices_.end(), currentDecodedVertices_.begin(), currentDecodedVertices_.end());
-		indices_.insert(indices_.end(), indices, indices + indexCount);
+		for (u32 i = 0; i < indexCount; ++i)
+			indices_.push_back((u16)(batch.firstVertex + indices[i]));
 		batches_.push_back(batch);
 		const u32 batchIndex = (u32)batches_.size() - 1;
-		for (u32 i = currentBatchFirstDraw_; i < draws_.size(); ++i)
+		for (u32 i = currentBatchFirstDraw_; i < draws_.size(); ++i) {
 			draws_[i].batchIndex = batchIndex;
-		currentDecodedVertices_.clear();
-		currentBatchFirstDraw_ = INVALID_DRAW;
+			draws_[i].vertexStart += batch.firstVertex;
+			draws_[i].indexStart += batch.firstIndex;
+		}
+		// Do not clear staged vertices or the draw range here. Some backends can
+		// decode/submit the same deferred batch in multiple pieces; EndBatch owns
+		// the single reset after the backend has consumed its final index buffer.
 		return batchIndex;
 	}
 
