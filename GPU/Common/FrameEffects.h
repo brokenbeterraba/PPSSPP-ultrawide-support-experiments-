@@ -16,20 +16,24 @@ public:
 	void DeviceRestore(Draw::DrawContext *draw);
 	void Reset();
 
-	Draw::Framebuffer *Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene);
+	Draw::Framebuffer *Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber);
 
 private:
 	bool EnsurePipeline();
-	bool EnsureTargets(int width, int height, bool needHistory);
+	bool EnsureTargets(int width, int height, int targetCount);
 	void ReleaseTargets();
 
 	Draw::DrawContext *draw_ = nullptr;
 	Draw::Pipeline *pipeline_ = nullptr;
 	Draw::SamplerState *sampler_ = nullptr;
-	Draw::Framebuffer *targets_[2]{};
+	// Temporal history ping-pong targets plus a separate intermediate for the
+	// shadow pass when both shadowing and temporal effects are enabled.
+	Draw::Framebuffer *targets_[3]{};
+	int targetCount_ = 0;
 	int width_ = 0;
 	int height_ = 0;
 	int writeIndex_ = 0;
+	int lastOutputIndex_ = 0;
+	int lastProcessedFrame_ = -1;
 	bool historyValid_ = false;
-	Draw::Framebuffer *historySource_ = nullptr;
 };
