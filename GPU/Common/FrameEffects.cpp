@@ -195,15 +195,16 @@ bool FrameEffects::EnsurePipeline() {
 	return pipeline_ && sampler_;
 }
 
-bool FrameEffects::EnsureTargets(int width, int height) {
-	if (targets_[0] && targets_[1] && width_ == width && height_ == height)
+bool FrameEffects::EnsureTargets(int width, int height, bool needHistory) {
+	const bool hasRequiredTargets = targets_[0] && (needHistory == (targets_[1] != nullptr));
+	if (hasRequiredTargets && width_ == width && height_ == height)
 		return true;
 	if (!draw_ || width <= 0 || height <= 0)
 		return false;
 	Draw::FramebufferDesc desc{ width, height, 1, 1, 0, false, "frame-effects-target" };
 	Draw::Framebuffer *first = draw_->CreateFramebuffer(desc);
-	Draw::Framebuffer *second = draw_->CreateFramebuffer(desc);
-	if (!first || !second) {
+	Draw::Framebuffer *second = needHistory ? draw_->CreateFramebuffer(desc) : nullptr;
+	if (!first || (needHistory && !second)) {
 		if (first) first->Release();
 		if (second) second->Release();
 		return false;
@@ -253,12 +254,12 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	const bool useShadows = contactShadows && source->HasDepthStencil() && caps.textureDepthSupported;
 	const bool useTemporal = temporalAA || motionBlur;
 	if (!useShadows && !useTemporal) {
-		Reset();
+		ReleaseTargets();
 		return source;
 	}
 	const int width = source->Width();
 	const int height = source->Height();
-	if (!EnsurePipeline() || !EnsureTargets(width, height))
+	if (!EnsurePipeline() || !EnsureTargets(width, height, useTemporal))
 		return source;
 
 	const int outputIndex = useTemporal ? writeIndex_ : 0;
