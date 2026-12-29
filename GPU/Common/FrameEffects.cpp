@@ -31,6 +31,8 @@ struct alignas(16) FrameEffectsUniforms {
 	float lightValid;
 	float effectMode;
 	float depthReversed;
+	float depthFar;
+	float depthScale;
 };
 
 static const InputDef g_frameEffectsInputs[] = {
@@ -53,6 +55,8 @@ static const UniformDef g_frameEffectsUniformDefs[] = {
 	{ "float", "lightValid", 9 },
 	{ "float", "effectMode", 10 },
 	{ "float", "depthReversed", 11 },
+	{ "float", "depthFar", 12 },
+	{ "float", "depthScale", 13 },
 };
 static const UniformBufferDesc g_frameEffectsUniformDesc = {
 	sizeof(FrameEffectsUniforms),
@@ -69,6 +73,8 @@ static const UniformBufferDesc g_frameEffectsUniformDesc = {
 		{ "lightValid", -1, 9, UniformType::FLOAT1, 44 },
 		{ "effectMode", -1, 10, UniformType::FLOAT1, 48 },
 		{ "depthReversed", -1, 11, UniformType::FLOAT1, 52 },
+		{ "depthFar", -1, 12, UniformType::FLOAT1, 56 },
+		{ "depthScale", -1, 13, UniformType::FLOAT1, 60 },
 	}
 };
 static const SamplerDef g_frameEffectsSamplers[] = {
@@ -102,7 +108,7 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.C("  if (effectMode < 0.5 && shadowStrength > 0.0) {\n    float rawCenterDepth = ");
 	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord");
 	fragmentWriter.C(".r;\n    float centerDepth = depthReversed > 0.5 ? 1.0 - rawCenterDepth : rawCenterDepth;\n");
-	fragmentWriter.C("    float surfaceMask = 1.0 - step(0.9999, centerDepth);\n");
+	fragmentWriter.C("    float surfaceMask = step(0.001, abs(centerDepth - depthFar));\n");
 	fragmentWriter.C("    float contact = 0.0;\n");
 	fragmentWriter.C("    float directionalShadow = 0.0;\n");
 	fragmentWriter.C("    if (lightValid > 0.5) {\n");
@@ -116,7 +122,7 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.C("          float rawBlockerDepth = ");
 	fragmentWriter.SampleTexture2D("depthTex", "sampleUV");
 	fragmentWriter.C(".r;\n          float blockerDepth = depthReversed > 0.5 ? 1.0 - rawBlockerDepth : rawBlockerDepth;\n");
-	fragmentWriter.C("          float depthDelta = max(centerDepth - blockerDepth - shadowDepthBias, 0.0);\n");
+	fragmentWriter.C("          float depthDelta = max((centerDepth - blockerDepth - shadowDepthBias) * depthScale, 0.0);\n");
 	fragmentWriter.C("          float blocker = smoothstep(0.002, 0.030, depthDelta);\n");
 	fragmentWriter.C("          directionalShadow = max(directionalShadow, blocker * (1.0 - float(rayStep) * 0.16));\n");
 	fragmentWriter.C("        }\n      }\n    } else {\n");
@@ -132,7 +138,7 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.C("      float rawDepthDown = ");
 	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord + vec2(0.0, texelSize.y)");
 	fragmentWriter.C(".r;\n      float depthDown = depthReversed > 0.5 ? 1.0 - rawDepthDown : rawDepthDown;\n");
-	fragmentWriter.C("      float depthEdge = max(max(abs(centerDepth - depthLeft), abs(centerDepth - depthRight)), max(abs(centerDepth - depthUp), abs(centerDepth - depthDown)));\n");
+	fragmentWriter.C("      float depthEdge = max(max(abs(centerDepth - depthLeft), abs(centerDepth - depthRight)), max(abs(centerDepth - depthUp), abs(centerDepth - depthDown))) * depthScale;\n");
 	fragmentWriter.C("      contact = smoothstep(0.0025, 0.0200, depthEdge);\n    }\n");
 	fragmentWriter.C("    float shadow = max(contact * 0.35, directionalShadow) * surfaceMask;\n");
 	fragmentWriter.C("    currentColor.rgb *= 1.0 - shadow * shadowStrength;\n  }\n");
@@ -330,6 +336,8 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	float lightIsPosition = 0.0f;
 	float lightValid = 0.0f;
 	const float depthReversed = useShadows && scene->DepthReversed() ? 1.0f : 0.0f;
+	const float depthFar = useShadows ? scene->DepthFar() : 1.0f;
+	const float depthScale = useShadows ? scene->DepthScale() : 1.0f;
 	if (useShadows && scene) {
 		const GEFrameSceneLight *light = scene->PreferredLight();
 		if (light && light->enabled && light->screenVectorValid) {
@@ -360,7 +368,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 			shadowStrength, temporalStrength, motionBlurStrength,
 			historyValid ? 1.0f : 0.0f,
 			lightVectorX, lightVectorY, lightIsPosition,
-			2.0f, 0.0010f, lightValid, effectMode, depthReversed,
+			2.0f, 0.0010f, lightValid, effectMode, depthReversed, depthFar, depthScale,
 		};
 		Draw::RenderPassInfo pass{};
 		pass.color = Draw::RPAction::DONT_CARE;
