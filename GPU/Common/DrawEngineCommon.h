@@ -79,7 +79,7 @@ public:
 
 	void Init();
 
-	void BeginFrame();
+	virtual void BeginFrame();
 
 	void SetGPUCommon(GPUCommon *gpuCommon) {
 		gpuCommon_ = gpuCommon;
