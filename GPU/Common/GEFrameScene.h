@@ -12,6 +12,7 @@ struct GEFrameSceneLight {
 	bool enabled = false;
 	bool directional = false;
 	bool screenVectorIsPosition = false;
+	bool screenVectorValid = false;
 };
 
 class GEFrameScene {
@@ -54,9 +55,9 @@ public:
 
 		// Prefer a directional light because its projected direction is useful over
 		// the whole frame; point/spot lights are only a screen-space approximation.
-		if (light.enabled && preferredLight_ < 0)
+		if (light.enabled && light.screenVectorValid && preferredLight_ < 0)
 			preferredLight_ = index;
-		if (light.enabled && light.directional && preferredLight_ >= 0 &&
+		if (light.enabled && light.screenVectorValid && light.directional && preferredLight_ >= 0 &&
 			!lights_[preferredLight_].directional)
 			preferredLight_ = index;
 	}
