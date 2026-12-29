@@ -96,6 +96,7 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.C("  if (shadowStrength > 0.0) {\n    float centerDepth = ");
 	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord");
 	fragmentWriter.C(".r;\n");
+	fragmentWriter.C("    float surfaceMask = 1.0 - step(0.9999, centerDepth);\n");
 	fragmentWriter.C("    float contact = 0.0;\n");
 	fragmentWriter.C("    float directionalShadow = 0.0;\n");
 	fragmentWriter.C("    if (lightValid > 0.5) {\n");
@@ -124,7 +125,7 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.C(".r;\n");
 	fragmentWriter.C("      float depthEdge = max(max(abs(centerDepth - depthLeft), abs(centerDepth - depthRight)), max(abs(centerDepth - depthUp), abs(centerDepth - depthDown)));\n");
 	fragmentWriter.C("      contact = smoothstep(0.0025, 0.0200, depthEdge);\n    }\n");
-	fragmentWriter.C("    float shadow = max(contact * 0.35, directionalShadow);\n");
+	fragmentWriter.C("    float shadow = max(contact * 0.35, directionalShadow) * surfaceMask;\n");
 	fragmentWriter.C("    currentColor.rgb *= 1.0 - shadow * shadowStrength;\n  }\n");
 
 	// Neighborhood clamping limits history ghosting. No general PSP GE motion-vector buffer exists.
