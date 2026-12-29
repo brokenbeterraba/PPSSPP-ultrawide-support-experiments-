@@ -16,6 +16,8 @@ struct FrameEffectsVertex {
 	float v;
 };
 
+static_assert(sizeof(FrameEffectsVertex) == 16, "FrameEffects vertex layout must match the input offsets");
+
 struct alignas(16) FrameEffectsUniforms {
 	float texelSizeX;
 	float texelSizeY;
@@ -34,6 +36,7 @@ struct alignas(16) FrameEffectsUniforms {
 	float depthFar;
 	float depthScale;
 };
+static_assert(sizeof(FrameEffectsUniforms) == 64, "FrameEffects uniform offsets must match the 64-byte buffer");
 
 static const InputDef g_frameEffectsInputs[] = {
 	{ "vec2", "a_position", Draw::SEM_POSITION },
