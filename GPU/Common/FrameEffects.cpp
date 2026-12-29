@@ -241,7 +241,12 @@ FrameEffects::~FrameEffects() {
 bool FrameEffects::EnsurePipeline() {
 	if (!draw_)
 		return false;
-	if (!pipeline_ && !BuildFrameEffectsPipeline(draw_, &pipeline_))
+	if (!pipeline_ && !pipelineAttempted_) {
+		pipelineAttempted_ = true;
+		if (!BuildFrameEffectsPipeline(draw_, &pipeline_))
+			return false;
+	}
+	if (!pipeline_)
 		return false;
 	if (!sampler_) {
 		Draw::SamplerStateDesc desc{};
@@ -263,6 +268,9 @@ bool FrameEffects::EnsureTargets(int width, int height, int targetCount) {
 		return false;
 	if (targetCount_ == targetCount && targets_[0] && width_ == width && height_ == height)
 		return true;
+	if (targetAllocationFailed_ && failedTargetCount_ == targetCount &&
+		failedTargetWidth_ == width && failedTargetHeight_ == height)
+		return false;
 	if (!draw_ || width <= 0 || height <= 0)
 		return false;
 	Draw::FramebufferDesc desc{ width, height, 1, 1, 0, false, "frame-effects-target" };
@@ -274,10 +282,16 @@ bool FrameEffects::EnsureTargets(int width, int height, int targetCount) {
 				if (target)
 					target->Release();
 			}
+			targetAllocationFailed_ = true;
+			failedTargetWidth_ = width;
+			failedTargetHeight_ = height;
+			failedTargetCount_ = targetCount;
 			return false;
 		}
 	}
 	ReleaseTargets();
+	targetAllocationFailed_ = false;
+	failedTargetWidth_ = failedTargetHeight_ = failedTargetCount_ = 0;
 	for (int i = 0; i < targetCount; ++i)
 		targets_[i] = created[i];
 	targetCount_ = targetCount;
@@ -293,6 +307,8 @@ void FrameEffects::ReleaseTargets() {
 	targetCount_ = 0;
 	width_ = 0;
 	height_ = 0;
+	targetAllocationFailed_ = false;
+	failedTargetWidth_ = failedTargetHeight_ = failedTargetCount_ = 0;
 	Reset();
 }
 
@@ -300,11 +316,14 @@ void FrameEffects::DeviceLost() {
 	ReleaseTargets();
 	ReleaseObject(pipeline_);
 	ReleaseObject(sampler_);
+	pipelineAttempted_ = false;
 	draw_ = nullptr;
 }
 
 void FrameEffects::DeviceRestore(Draw::DrawContext *draw) {
 	draw_ = draw;
+	pipelineAttempted_ = false;
+	targetAllocationFailed_ = false;
 	Reset();
 }
 
