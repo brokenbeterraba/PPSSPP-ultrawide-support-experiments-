@@ -97,7 +97,8 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	vertexWriter.C("  gl_Position = vec4(a_position, 0.0, 1.0);\n");
 	vertexWriter.EndVSMain(g_frameEffectsVaryings);
 
-	char fragmentCode[8192];
+	// ShaderWriter appends without capacity checks; leave headroom for backend-specific expansions.
+	char fragmentCode[16384];
 	ShaderWriter fragmentWriter(fragmentCode, language, ShaderStage::Fragment);
 	fragmentWriter.HighPrecisionFloat();
 	fragmentWriter.DeclareSamplers(g_frameEffectsSamplers);
