@@ -2039,8 +2039,10 @@ void FramebufferManagerCommon::PrepareCopyDisplayToOutput(const DisplayLayoutCon
 		int actualHeight = (vfb->bufferHeight * vfb->renderHeight) / vfb->height;
 		const bool videoPlaying = gpu->VideoIsPlaying();
 		presentation_->UpdateUniforms(videoPlaying);
+		const DrawEngineCommon *drawEngine = gpu->GetDrawEngineCommon();
+		const GEFrameScene *frameScene = drawEngine ? &drawEngine->GetFrameScene() : nullptr;
 		Draw::Framebuffer *displayFramebuffer = frameEffects_.Process(vfb->fbo,
-			g_Config.bFrameEffectsContactShadows, g_Config.bFrameEffectsTemporalAA, g_Config.bFrameEffectsMotionBlur, videoPlaying);
+			g_Config.bFrameEffectsContactShadows, g_Config.bFrameEffectsTemporalAA, g_Config.bFrameEffectsMotionBlur, videoPlaying, frameScene);
 		presentation_->SourceFramebuffer(displayFramebuffer ? displayFramebuffer : vfb->fbo, actualWidth, actualHeight);
 		// Custom effects do not use the legacy post-shader chain. Preserve the user's
 		// existing presentation settings if the custom GPU path could not run.
