@@ -164,6 +164,9 @@ jobs:
           CMAKE_VERSION="3.22.1"
           NDK_VERSION="29.0.14206865"
           COMPILE_SDK="37"
+          COMPILE_SDK_MINOR="0"
+          PLATFORM_PACKAGE="platforms;android-${COMPILE_SDK}.${COMPILE_SDK_MINOR}"
+          PLATFORM_DIR="android-${COMPILE_SDK}.${COMPILE_SDK_MINOR}"
 
           install_package() {
             local package="$1"
@@ -187,29 +190,25 @@ jobs:
           install_package "cmake;$CMAKE_VERSION"
           install_package "ndk;$NDK_VERSION"
 
-          # API 37 may be published on a preview channel. Inspect available packages
-          # before installing so an unavailable package is reported independently.
+          # API 37 is published as the minor platform package android-37.0.
+          # Query the preview-inclusive catalog and install that exact package.
           AVAILABLE_PLATFORMS="$(mktemp)"
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --list --channel=3 > "$AVAILABLE_PLATFORMS"
-          if grep -Eq "^[[:space:]]*platforms;android-$COMPILE_SDK[[:space:]]*\\|" "$AVAILABLE_PLATFORMS"; then
-            install_package "platforms;android-$COMPILE_SDK" 3 || {
-              echo "::error::Android API $COMPILE_SDK is listed but could not be installed."
-              exit 1
-            }
-          elif "$SDKMANAGER" --sdk_root="$SDK_ROOT" --list > "$AVAILABLE_PLATFORMS.stable" && grep -Eq "^[[:space:]]*platforms;android-$COMPILE_SDK[[:space:]]*\\|" "$AVAILABLE_PLATFORMS.stable"; then
-            install_package "platforms;android-$COMPILE_SDK"
-          else
-            echo "::error::Android compileSdk $COMPILE_SDK from android/build.gradle.kts is not available in the configured SDK repositories."
-            echo "Available platform packages:"
-            grep -E 'platforms;android-[0-9]+' "$AVAILABLE_PLATFORMS" | tail -n 30 || true
+          if ! grep -Fq "$PLATFORM_PACKAGE" "$AVAILABLE_PLATFORMS"; then
+            echo "::error::Required Android platform package $PLATFORM_PACKAGE was not listed by sdkmanager."
+            echo "Available API 37 packages:"
+            grep -F "platforms;android-37" "$AVAILABLE_PLATFORMS" || true
             exit 1
           fi
 
+          install_package "$PLATFORM_PACKAGE" 3
+
           test -x "$SDK_ROOT/cmake/$CMAKE_VERSION/bin/cmake"
           test -x "$SDK_ROOT/ndk/$NDK_VERSION/ndk-build"
-          test -d "$SDK_ROOT/platforms/android-$COMPILE_SDK"
+          test -s "$SDK_ROOT/platforms/$PLATFORM_DIR/android.jar"
           "$SDK_ROOT/cmake/$CMAKE_VERSION/bin/cmake" --version
-          echo "Android CMake, NDK and compile SDK $COMPILE_SDK are installed and ready."
+          "$SDK_ROOT/ndk/$NDK_VERSION/ndk-build" --version
+          echo "Android CMake, NDK and compile SDK $COMPILE_SDK.$COMPILE_SDK_MINOR are installed and ready."
 
       - name: Setup JDK
         uses: actions/setup-java@v6.3.0
