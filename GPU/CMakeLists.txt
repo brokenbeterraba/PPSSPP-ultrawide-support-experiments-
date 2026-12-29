@@ -96,6 +96,7 @@ set(GPU_SOURCES
 	Common/Draw2D.h
 	Common/FrameEffects.cpp
 	Common/FrameEffects.h
+	Common/GEFrameScene.h
 	Common/DepthBufferCommon.cpp
 	Common/DepthRaster.cpp
 	Common/DepthRaster.h
