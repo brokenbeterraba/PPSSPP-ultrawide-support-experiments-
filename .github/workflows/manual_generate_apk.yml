@@ -94,7 +94,7 @@ jobs:
           "$SDKMANAGER" --version
 
           # Accept licenses explicitly; avoid setup-android's obsolete 'tools' package request.
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses <<< "$(printf 'y\\n%.0s' {1..100})"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses <<< "$(printf 'y\n%.0s' {1..100})"
 
       - name: Install pinned Android native toolchains
         shell: bash
