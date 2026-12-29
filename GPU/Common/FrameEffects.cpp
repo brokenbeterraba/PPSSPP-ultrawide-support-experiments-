@@ -434,7 +434,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 			{  1.0f,  1.0f, 1.0f, 1.0f },
 		};
 		draw_->DrawUP(vertices, 4);
-		draw_->Invalidate(Draw::InvalidationFlags::CACHED_RENDER_STATE);
+		draw_->Invalidate(InvalidationFlags::CACHED_RENDER_STATE);
 	};
 
 	Draw::Framebuffer *processed = source;
