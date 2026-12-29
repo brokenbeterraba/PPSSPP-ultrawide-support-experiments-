@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cmath>
+
 #include "Common/CommonTypes.h"
 #include "GPU/ge_constants.h"
 
@@ -26,6 +28,8 @@ public:
 		depthConventionCaptured_ = false;
 		depthConventionValid_ = true;
 		depthReversed_ = false;
+		depthFar_ = 1.0f;
+		depthScale_ = 1.0f;
 		for (GEFrameSceneLight &light : lights_)
 			light = {};
 	}
@@ -38,16 +42,27 @@ public:
 		return captureLights_;
 	}
 
-	void CaptureDepthConvention(float viewportZScale) {
-		if (!captureLights_ || viewportZScale == 0.0f) {
+	void CaptureDepthConvention(float viewportZScale, float viewportZCenter) {
+		const float absScale = viewportZScale < 0.0f ? -viewportZScale : viewportZScale;
+		if (!captureLights_ || !std::isfinite(viewportZScale) || !std::isfinite(viewportZCenter) || absScale < 1.0f) {
 			depthConventionValid_ = false;
 			return;
 		}
 		const bool reversed = viewportZScale < 0.0f;
+		const float scale = 32767.5f / absScale;
+		const float rawFar = (viewportZCenter + viewportZScale) / 65535.0f;
+		if (!std::isfinite(scale) || !std::isfinite(rawFar) || rawFar < 0.0f || rawFar > 1.0f) {
+			depthConventionValid_ = false;
+			return;
+		}
+		const float farDepth = reversed ? 1.0f - rawFar : rawFar;
 		if (!depthConventionCaptured_) {
 			depthReversed_ = reversed;
+			depthScale_ = scale;
+			depthFar_ = farDepth;
 			depthConventionCaptured_ = true;
-		} else if (depthReversed_ != reversed) {
+		} else if (depthReversed_ != reversed || std::fabs(depthScale_ - scale) > 0.001f ||
+			std::fabs(depthFar_ - farDepth) > 0.001f) {
 			depthConventionValid_ = false;
 		}
 	}
@@ -58,6 +73,14 @@ public:
 
 	bool DepthReversed() const {
 		return depthReversed_;
+	}
+
+	float DepthFar() const {
+		return depthFar_;
+	}
+
+	float DepthScale() const {
+		return depthScale_;
 	}
 
 	u32 LightMask() const {
@@ -100,6 +123,8 @@ private:
 	bool depthConventionCaptured_ = false;
 	bool depthConventionValid_ = true;
 	bool depthReversed_ = false;
+	float depthFar_ = 1.0f;
+	float depthScale_ = 1.0f;
 	u32 lightMask_ = 0;
 	int preferredLight_ = -1;
 	GEFrameSceneLight lights_[MAX_LIGHTS]{};
