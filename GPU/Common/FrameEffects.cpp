@@ -264,6 +264,14 @@ bool FrameEffects::EnsurePipeline() {
 	return pipeline_ && sampler_;
 }
 
+void FrameEffects::Prepare(bool contactShadows, bool temporalAA, bool motionBlur) {
+	if (!draw_)
+		return;
+	const bool depthSamplingAvailable = draw_->GetDeviceCaps().textureDepthSupported;
+	if (temporalAA || motionBlur || (contactShadows && depthSamplingAvailable))
+		EnsurePipeline();
+}
+
 bool FrameEffects::EnsureTargets(int width, int height, int targetCount) {
 	if (targetCount < 1 || targetCount > 3)
 		return false;
