@@ -2127,6 +2127,8 @@ void GPUCommon::DoState(PointerWrap &p) {
 			nextListID = 0;
 		}
 		recorder_.RestartAfterLoad();
+		if (framebufferManager_)
+			framebufferManager_->ResetFrameEffectsHistory();
 	}
 }
 
