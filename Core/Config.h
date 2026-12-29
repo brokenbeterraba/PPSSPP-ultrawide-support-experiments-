@@ -347,6 +347,9 @@ public:
 	bool bSoftwareDisableDithering;
 	bool bHardwareTransform;
 	bool bVendorBugChecksEnabled;
+	bool bFrameEffectsContactShadows = false;
+	bool bFrameEffectsTemporalAA = false;
+	bool bFrameEffectsMotionBlur = false;
 
 	// Speedhacks (more will be moved here):
 	bool bSkipBufferEffects;
