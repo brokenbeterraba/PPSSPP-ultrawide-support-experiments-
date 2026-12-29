@@ -1,6 +1,9 @@
 name: Manual Generate Android APK
 
 on:
+  push:
+    branches:
+      - work/moto-e7-native-render-foundation
   workflow_dispatch:
     inputs:
       buildVariant:
@@ -160,27 +163,51 @@ jobs:
             exit 1
           fi
 
-          # Gradle previously failed while downloading/unpacking CMake 3.22.1.
-          # Install the exact CMake, NDK and compile SDK versions before Gradle configures CMake.
-          for attempt in 1 2 3; do
-            echo "Installing Android CMake and NDK (attempt $attempt/3)..."
-            if "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
-              "cmake;3.22.1" \
-              "ndk;29.0.14206865" \
-              "platforms;android-37"; then
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "::error::Could not install the pinned Android CMake/NDK packages after 3 attempts."
-              exit 1
-            fi
-            sleep 15
-          done
+          # Keep these versions synchronized with android/build.gradle.kts.
+          CMAKE_VERSION="3.22.1"
+          NDK_VERSION="29.0.14206865"
+          COMPILE_SDK="37"
 
-          test -x "$SDK_ROOT/cmake/3.22.1/bin/cmake"
-          test -x "$SDK_ROOT/ndk/29.0.14206865/ndk-build"
-          "$SDK_ROOT/cmake/3.22.1/bin/cmake" --version
-          echo "Android CMake and NDK are installed and ready."
+          install_package() {
+            local package="$1"
+            local attempt
+            for attempt in 1 2 3; do
+              echo "Installing $package (attempt $attempt/3)..."
+              if "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "$package"; then
+                return 0
+              fi
+              if [ "$attempt" -lt 3 ]; then sleep 15; fi
+            done
+            echo "::error::Failed to install required Android SDK package: $package"
+            return 1
+          }
+
+          install_package "cmake;$CMAKE_VERSION"
+          install_package "ndk;$NDK_VERSION"
+
+          # API 37 may be published on a preview channel. Inspect available packages
+          # before installing so an unavailable package is reported independently.
+          AVAILABLE_PLATFORMS="$(mktemp)"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --list --channel=3 > "$AVAILABLE_PLATFORMS"
+          if grep -Fq "platforms;android-$COMPILE_SDK" "$AVAILABLE_PLATFORMS"; then
+            install_package "platforms;android-$COMPILE_SDK" || {
+              echo "::error::Android API $COMPILE_SDK is listed but could not be installed."
+              exit 1
+            }
+          elif grep -Fq "platforms;android-$COMPILE_SDK" < <("$SDKMANAGER" --sdk_root="$SDK_ROOT" --list); then
+            install_package "platforms;android-$COMPILE_SDK"
+          else
+            echo "::error::Android compileSdk $COMPILE_SDK from android/build.gradle.kts is not available in the configured SDK repositories."
+            echo "Available platform packages:"
+            grep -E 'platforms;android-[0-9]+' "$AVAILABLE_PLATFORMS" | tail -n 30 || true
+            exit 1
+          fi
+
+          test -x "$SDK_ROOT/cmake/$CMAKE_VERSION/bin/cmake"
+          test -x "$SDK_ROOT/ndk/$NDK_VERSION/ndk-build"
+          test -d "$SDK_ROOT/platforms/android-$COMPILE_SDK"
+          "$SDK_ROOT/cmake/$CMAKE_VERSION/bin/cmake" --version
+          echo "Android CMake, NDK and compile SDK $COMPILE_SDK are installed and ready."
 
       - name: Setup JDK
         uses: actions/setup-java@v6.3.0
