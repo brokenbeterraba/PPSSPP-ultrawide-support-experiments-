@@ -61,8 +61,9 @@ public:
 	static constexpr size_t MAX_VERTICES = 16384;
 	static constexpr size_t MAX_INDICES = 32768;
 
-	void BeginFrame(bool enabled) {
+	void BeginFrame(bool enabled, bool captureGeometry = true) {
 		enabled_ = enabled;
+		captureGeometry_ = enabled && captureGeometry;
 		++frameNumber_;
 		draws_.clear();
 		batches_.clear();
@@ -207,7 +208,7 @@ public:
 	}
 
 	void CaptureDecodedVertices(u32 firstVertex, const u8 *decoded, u32 count, u32 stride, u32 positionOffset) {
-		if (!enabled_ || !decoded || count == 0 || firstVertex >= MAX_VERTICES || count > MAX_VERTICES - firstVertex)
+		if (!captureGeometry_ || !decoded || count == 0 || firstVertex >= MAX_VERTICES || count > MAX_VERTICES - firstVertex)
 			return;
 		const size_t wanted = (size_t)firstVertex + count;
 		if (currentDecodedVertices_.size() < wanted)
@@ -225,7 +226,7 @@ public:
 	// Indices refer to the matching decoded-vertex batch, so the captured geometry can
 	// later be replayed by a shadow-depth pass without decoding guest memory again.
 	u32 CaptureCurrentBatch(const u16 *indices, u32 indexCount) {
-		if (!enabled_ || currentBatchFirstDraw_ == INVALID_DRAW)
+		if (!captureGeometry_ || currentBatchFirstDraw_ == INVALID_DRAW)
 			return 0xFFFFFFFF;
 		const bool validVertices = !currentDecodedVertices_.empty() &&
 			currentDecodedVertices_.size() <= MAX_VERTICES;
@@ -264,6 +265,7 @@ public:
 
 private:
 	bool enabled_ = false;
+	bool captureGeometry_ = false;
 	u32 frameNumber_ = 0;
 	u32 droppedDraws_ = 0;
 	u32 droppedGeometryBatches_ = 0;
