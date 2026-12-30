@@ -51,7 +51,7 @@ require("GPU/Common/GEFrameScene.h", [
 require("GPU/Common/GEFrameScene.h", [
     "void CaptureDraw(bool throughMode, bool hardwareTransform, bool skinned, bool alphaTest, bool alphaBlend",
     "bool colorTest, bool clearMode, bool stencilTest, bool antiAlias",
-    "HardwareTransformDraws()", "ShadowReplayCandidates()",
+    "HardwareTransformDraws()", "ShadowReplayCandidates()", "SubmittedElements()",
     "ShadowReplayRejectedSkinned()", "ShadowReplayRejectedClipped()",
     "ShadowReplayRejectedState()", "ShadowReplayRejectedPrimitive()",
     "clipSpecialState", "trianglePrimitive",
@@ -75,7 +75,7 @@ require("GPU/Common/FrameEffects.cpp", [
     "shadowReplayCandidates=%u", "shadowRejectSkinned=%u",
     "shadowRejectClipped=%u", "shadowRejectState=%u", "shadowRejectPrimitive=%u",
     "softwareTransformBatches=%u", "throughModeBatches=%u",
-    "viewProjStable=%d", "viewProjInvertible=%d", "directionalLight3D=%d", "shadowPreflightReady=%d", "frameNumber < lastSceneStatsLogFrame_",
+    "viewProjStable=%d", "viewProjInvertible=%d", "directionalLight3D=%d", "shadowPreflightReady=%d", "elements=%u", "frameNumber < lastSceneStatsLogFrame_",
 ])
 
 require("GPU/Common/FramebufferManagerCommon.cpp", [
@@ -167,6 +167,9 @@ require("GPU/Common/FrameEffects.cpp", [
     "melhorias_crash_detectado.txt",
     "melhorias_modo_seguro.marker",
     "FrameEffects::RecoverCrashGuard()",
+    "#include <mutex>",
+    "static std::mutex g_frameEffectsCrashGuardMutex",
+    "std::lock_guard<std::mutex> lock(g_frameEffectsCrashGuardMutex)",
     "FrameEffects::ClearSafeMode()",
     "const Path crashMarkerPath = FrameEffectsCrashGuardPath()",
     "Could not clear the previous graphics crash marker; safe mode remains active",
