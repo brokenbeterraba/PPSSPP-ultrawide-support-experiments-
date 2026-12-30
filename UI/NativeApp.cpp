@@ -675,6 +675,11 @@ static void WriteGraphicsEnhancementsDiagnosticReport() {
 
 	fprintf(file, "PPSSPP - Relatorio de Melhorias Graficas\n");
 	fprintf(file, "Build: %s\n", PPSSPP_GIT_VERSION ? PPSSPP_GIT_VERSION : "unknown");
+	fprintf(file, "Modelo do dispositivo: %s\n", System_GetProperty(SYSPROP_DEVICE_MODEL).c_str());
+	fprintf(file, "Versao do sistema: %lld\n", (long long)System_GetPropertyInt(SYSPROP_SYSTEMVERSION));
+	fprintf(file, "Versao do driver grafico: %s\n", System_GetProperty(SYSPROP_GPUDRIVER_VERSION).c_str());
+	fprintf(file, "CPU: %s\n", System_GetProperty(SYSPROP_CPUINFO).c_str());
+	fprintf(file, "Resolucao da tela: %lldx%lld\n", (long long)System_GetPropertyInt(SYSPROP_DISPLAY_XRES), (long long)System_GetPropertyInt(SYSPROP_DISPLAY_YRES));
 	fprintf(file, "Backend configurado: %d\n", g_Config.iGPUBackend);
 	fprintf(file, "Renderizacao por software: %s\n", g_Config.bSoftwareRendering ? "sim" : "nao");
 	fprintf(file, "Pular efeitos de framebuffer: %s\n", g_Config.bSkipBufferEffects ? "sim" : "nao");
