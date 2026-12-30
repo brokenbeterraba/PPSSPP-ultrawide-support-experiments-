@@ -16,7 +16,7 @@ Evitar que uma configuração experimental que tenha contribuído para um crash 
 5. O renderer e a aba Melhorias consultam o mesmo estado. Enquanto o modo seguro estiver ativo, os três efeitos experimentais ficam bloqueados, inclusive quando um jogo carrega suas próprias configurações.
 6. Ao fechar normalmente, o marcador de execução é removido, mas o marcador persistente de modo seguro permanece. A aba Melhorias apresenta a ação **Sair do modo seguro e reativar os efeitos experimentais**. Somente depois dessa ação os perfis salvos voltam a valer.
 
-O marcador é limitado à instância principal do PPSSPP para não confundir a sessão de um segundo processo com o encerramento inesperado da primeira instância.
+O marcador é limitado à instância principal do PPSSPP para não confundir a sessão de um segundo processo com o encerramento inesperado da primeira instância. **As instâncias secundárias mantêm as melhorias experimentais bloqueadas**, porque não controlam o marcador compartilhado. Nelas, a aba Melhorias explica o bloqueio e não mostra a ação de saída do modo seguro; apenas a instância principal pode liberar os efeitos.
 
 ## O que o modo seguro não faz
 
@@ -25,6 +25,7 @@ O marcador é limitado à instância principal do PPSSPP para não confundir a s
 - Não apaga nem sobrescreve configurações individuais dos jogos.
 - Não prova que o último crash foi causado pelos efeitos; bloqueia os efeitos experimentais até que o usuário libere explicitamente o modo seguro.
 - Não substitui o mecanismo existente de fallback para crashes de inicialização do backend Vulkan.
+- Não permite que uma instância secundária ignore a proteção da instância principal.
 
 Se o diretório DUMP não puder ser escrito durante a execução normal, o log registra que não foi possível armar o marcador e a recuperação automática de um crash futuro não pode ser garantida. Se um marcador de crash já existir, mas o arquivo persistente de modo seguro não puder ser criado, o PPSSPP **não arquiva nem apaga** o marcador original. Ele mantém o modo seguro na sessão e conserva o marcador no encerramento normal, tentando novamente na próxima inicialização. As operações de gravação/remoção do marcador de execução também são repetidas em frames posteriores quando falham. A leitura, criação, arquivamento e remoção dos marcadores são serializadas com mutex, evitando disputa entre o callback da interface e o thread gráfico.
 
