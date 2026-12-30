@@ -420,7 +420,8 @@ void DrawEngineVulkan::Flush() {
 		}
 		if (vertexCount > 0 && frameScene_.CapturesLights()) {
 			const bool trianglePrimitive = prim == GE_PRIM_TRIANGLES || prim == GE_PRIM_TRIANGLE_STRIP || prim == GE_PRIM_TRIANGLE_FAN;
-			frameScene_.CaptureDraw(gstate.isModeThrough(), true, dec_->skinInDecode,
+			const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;
+			frameScene_.CaptureDraw(gstate.isModeThrough(), true, hasSkinning,
 				gstate.isAlphaTestEnabled(), gstate.isAlphaBlendEnabled(), gstate.isColorTestEnabled(), gstate.isModeClear(),
 				cpuClip.active, trianglePrimitive, vertexCount);
 		}
@@ -576,7 +577,8 @@ void DrawEngineVulkan::Flush() {
 			u32 ibOffset = (uint32_t)pushIndex_->Push(inds, sizeof(short) * result.drawIndexCount, 4, &ibuf);
 			renderManager->DrawIndexed(descSetIndex, ARRAY_SIZE(dynamicUBOOffsets), dynamicUBOOffsets, vbuf, vbOffset, ibuf, ibOffset, result.drawIndexCount, 1);
 			if (result.drawIndexCount > 0 && frameScene_.CapturesLights()) {
-				frameScene_.CaptureDraw(gstate.isModeThrough(), false, dec_->skinInDecode,
+				const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;
+				frameScene_.CaptureDraw(gstate.isModeThrough(), false, hasSkinning,
 					gstate.isAlphaTestEnabled(), gstate.isAlphaBlendEnabled(), gstate.isColorTestEnabled(), gstate.isModeClear(),
 					false, prim == GE_PRIM_TRIANGLES, vertexCount);
 			}
