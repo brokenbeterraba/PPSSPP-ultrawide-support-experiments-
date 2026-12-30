@@ -49,3 +49,8 @@ Depois de gerar um APK Vulkan para Android, verificar:
 ## Histórico temporal entre buffers
 
 A estabilização temporal preserva o histórico quando o jogo alterna normalmente entre framebuffers de apresentação — comportamento comum em PSP com double buffering. O histórico é invalidado quando o contador de quadros retrocede (por exemplo, após reinício ou carregamento de estado), para evitar misturar imagens de sessões/linhas do tempo diferentes. A deduplicação por número de quadro continua evitando avançar o histórico mais de uma vez quando a mesma apresentação é processada repetidamente.
+
+
+## Fallback de memória para efeitos combinados
+
+Quando sombras de contato e efeitos temporais estão ativos ao mesmo tempo, o caminho completo usa três targets intermediários. Se essa alocação falhar ou ultrapassar o orçamento de memória, o emulador tenta novamente com dois targets e mantém TAA/desfoque temporal, desativando apenas as sombras. Se a segunda alocação também falhar, os efeitos retornam ao framebuffer original sem interromper o jogo.
