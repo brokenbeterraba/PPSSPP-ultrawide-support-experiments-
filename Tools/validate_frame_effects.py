@@ -49,7 +49,10 @@ require("GPU/Common/GEFrameScene.h", [
 
 # Shadow-map feasibility census: metadata only, no guest geometry copies.
 require("GPU/Common/GEFrameScene.h", [
-    "void CaptureDraw(bool throughMode, bool hardwareTransformCandidate, bool skinned, int vertexCount)",
+    "void CaptureDraw(bool throughMode, bool hardwareTransform, bool skinned, bool alphaTest, bool alphaBlend",
+    "cpuClipped", "trianglePrimitive", "ShadowReplayCandidates()", "ShadowReplayRejectedSkinned()",
+    "ShadowReplayRejectedClipped()", "ShadowReplayRejectedState()", "ShadowReplayRejectedPrimitive()",
+    "HardwareTransformDraws()",
     "HardwareTransformCandidates()",
     "SoftwareTransformBatches()",
     "ThroughModeBatches()",
@@ -65,7 +68,12 @@ require("GPU/Common/DrawEngineCommon.cpp", [
 ])
 require("GPU/Common/FrameEffects.cpp", [
     "FrameEffects scene census:",
-    "hardwareTransformCandidates=%u",
+    "hardwareTransformDraws=%u",
+    "shadowReplayCandidates=%u",
+    "shadowRejectSkinned=%u",
+    "shadowRejectClipped=%u",
+    "shadowRejectState=%u",
+    "shadowRejectPrimitive=%u",
     "softwareTransformBatches=%u",
     "throughModeBatches=%u",
     "skinnedBatches=%u",
