@@ -171,7 +171,7 @@ require("UI/NativeApp.cpp", [
     "WriteGraphicsEnhancementsDiagnosticReport()", "GetSysDirectory(DIRECTORY_DUMP)",
 ])
 
-# Crash recovery is session-scoped and owned by FrameEffects, not the UI layer.
+# Persistent crash recovery is owned by FrameEffects, not the UI layer.
 require("GPU/Common/FrameEffects.h", [
     "static bool SafeModeActive();",
     "static bool RecoverCrashGuard();",
