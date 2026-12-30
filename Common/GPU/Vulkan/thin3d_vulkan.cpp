@@ -217,6 +217,10 @@ private:
 };
 
 bool VKShaderModule::Compile(VulkanContext *vulkan, const uint8_t *data, size_t size) {
+	if (!vulkan || !data || size == 0) {
+		WARN_LOG(Log::G3D, "Cannot compile empty or invalid Vulkan shader (%s)", tag_.c_str());
+		return false;
+	}
 	// We'll need this to free it later.
 	vulkan_ = vulkan;
 	// ShaderModule::Compile supplies an explicit byte count; do not read past it
