@@ -176,6 +176,15 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 		page->Description({I18NCat::GRAPHICS, "GraphicsEnhancementsDescription", "Opções gráficas avançadas. Alguns efeitos são experimentais e podem reduzir o desempenho ou variar conforme o jogo."});
 	}
 
+	// Make the activation path explicit: these options are per-game and Vulkan-only.
+	// Without this guidance, users can open the Improvements tab on OpenGL and see
+	// disabled controls without knowing why no visual change is appearing.
+	if (!FrameEffectsVulkanBackendAvailable(host)) {
+		page->Description("Para visualizar os efeitos experimentais, selecione Vulkan em Gráficos > Rendering e reinicie o PPSSPP. Depois volte a esta aba e ative pelo menos um efeito. As opções são salvas separadamente para cada jogo.");
+	} else {
+		page->Description("Vulkan ativo. Ative pelo menos um efeito abaixo para aplicá-lo ao jogo atual. Os efeitos começam desligados e as configurações são individuais por jogo.");
+	}
+
 	page->Header("Sombras e iluminação");
 	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
 		Draw::DrawContext *currentDraw = host->PageScreenManager()->getDrawContext();
