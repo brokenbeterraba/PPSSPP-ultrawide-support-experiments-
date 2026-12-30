@@ -23,6 +23,8 @@ static Path FrameEffectsCrashGuardPath() {
 	return GetSysDirectory(DIRECTORY_DUMP) / "melhorias_em_execucao.marker";
 }
 
+}  // namespace
+
 bool FrameEffects::SafeModeActive() {
 	return g_frameEffectsSafeMode.load();
 }
@@ -84,7 +86,10 @@ void FrameEffects::ClearCrashGuard() {
 	if (File::Exists(markerPath) && !File::Delete(markerPath, true)) {
 		WARN_LOG(Log::System, "Could not clear graphics enhancements crash guard during clean shutdown: %s", markerPath.c_str());
 	}
+	g_frameEffectsCrashGuardRequest.store(-1);
 }
+
+namespace {
 
 struct FrameEffectsVertex {
 	float x;
