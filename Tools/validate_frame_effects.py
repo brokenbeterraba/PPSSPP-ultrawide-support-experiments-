@@ -68,6 +68,21 @@ require("UI/Settings/GraphicsPage.cpp", [
     "bFrameEffectsMotionBlur",
 ])
 
+# Experimental effects are intentionally gated to Vulkan in both UI and render paths.
+require("UI/Settings/GraphicsPage.cpp", [
+    "FrameEffectsVulkanBackendAvailable(SettingsPageHost *host)",
+    "currentDraw->GetShaderLanguageDesc().shaderLanguage == GLSL_VULKAN",
+    "Available somente no Vulkan.",
+    "g_Config.bFrameEffectsContactShadows && FrameEffectsVulkanBackendAvailable(host)",
+])
+require("GPU/Common/FramebufferManagerCommon.cpp", [
+    "static bool FrameEffectsBackendSupported(const Draw::DrawContext *draw)",
+    "draw->GetShaderLanguageDesc().shaderLanguage == GLSL_VULKAN",
+    "frameEffectsSupported && g_Config.bFrameEffectsContactShadows",
+    "frameEffectsSupported && g_Config.bFrameEffectsTemporalAA",
+    "frameEffectsSupported && g_Config.bFrameEffectsMotionBlur",
+])
+
 # Every maintained native build system must compile the new translation unit.
 registrations = {
     "GPU/CMakeLists.txt": ["Common/FrameEffects.cpp", "Common/FrameEffects.h"],
