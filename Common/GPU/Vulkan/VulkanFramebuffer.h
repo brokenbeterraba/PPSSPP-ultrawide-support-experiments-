@@ -84,6 +84,7 @@ public:
 	}
 
 	void UpdateTag(const char *newTag);
+	bool IsValid() const { return valid_; }
 
 	bool HasDepth() const {
 		return depth.image != VK_NULL_HANDLE;
@@ -99,12 +100,13 @@ public:
 
 	VulkanContext *Vulkan() const { return vulkan_; }
 private:
-	static void CreateImage(VulkanContext *vulkan, VulkanBarrierBatch *barriers, VKRImage &img, int width, int height, int numLayers, VkSampleCountFlagBits sampleCount, VkFormat format, VkImageLayout initialLayout, bool color, const char *tag);
+	static bool CreateImage(VulkanContext *vulkan, VulkanBarrierBatch *barriers, VKRImage &img, int width, int height, int numLayers, VkSampleCountFlagBits sampleCount, VkFormat format, VkImageLayout initialLayout, bool color, const char *tag);
 
 	VkFramebuffer framebuf[(size_t)RenderPassType::TYPE_COUNT]{};
 
 	VulkanContext *vulkan_;
 	std::string tag_;
+	bool valid_ = false;
 };
 
 inline bool RenderPassTypeHasDepth(RenderPassType type) {
