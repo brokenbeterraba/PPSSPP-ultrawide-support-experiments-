@@ -11,6 +11,7 @@ public:
 	// Process-wide crash recovery shared by all FrameEffects instances.
 	static bool SafeModeActive();
 	static bool RecoverCrashGuard();
+	static bool ClearSafeMode();
 	static void UpdateCrashGuard(bool effectsActive);
 	static void ClearCrashGuard();
 	~FrameEffects();
