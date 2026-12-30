@@ -81,6 +81,38 @@ registrations = {
 for path, needles in registrations.items():
     require(path, needles, f"build registration {path}")
 
+# The fork's controls must live in a dedicated top-level tab, not as a link inside Graphics.
+require("UI/GameSettingsScreen.cpp", [
+    '"GameSettingsEnhancements", "Melhorias"', "&BuildEnhancementsSettings",
+])
+require("UI/Settings/MainSettingsPages.h", ["void BuildEnhancementsSettings(SettingsPage *page);"])
+
+# Keep native PPSSPP options out of the fork-specific Improvements page.
+ui = (ROOT / "UI/Settings/GraphicsPage.cpp").read_text(encoding="utf-8", errors="replace")
+start = ui.find("void BuildEnhancementsSettings(SettingsPage *page)")
+end = ui.find("void BuildGraphicsSettings(SettingsPage *page)", start)
+checks += 1
+if start < 0 or end < 0:
+    errors.append("Improvements page: function boundary is missing")
+else:
+    improvements_page = ui[start:end]
+    for native_setting in ("iInternalResolution", "bReplaceTextures", "iTexFiltering", "iAnisotropyLevel", "iTexScalingLevel", "bTexDeposterize"):
+        checks += 1
+        if native_setting in improvements_page:
+            errors.append(f"Improvements page: native PPSSPP setting {native_setting!r} leaked into the fork page")
+
+# A diagnostic TXT must be generated in the emulator's dump folder, and pipeline failures must be logged.
+require("UI/NativeApp.cpp", [
+    "GraphicsEnhancementsDiagnosticPath", "melhorias_diagnostico.txt",
+    "WriteGraphicsEnhancementsDiagnosticReport()", "GetSysDirectory(DIRECTORY_DUMP)",
+])
+require("GPU/Common/FrameEffects.cpp", [
+    "FrameEffects: failed to create vertex shader module",
+    "FrameEffects: failed to create fragment shader module",
+    "FrameEffects: graphics pipeline creation failed",
+    "FrameEffects: framebuffer allocation failed",
+])
+
 if errors:
     print(f"FrameEffects integration validation FAILED ({len(errors)} issue(s), {checks} checks):")
     for error in errors:
