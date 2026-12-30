@@ -25,7 +25,6 @@
 #include "Common/Data/Convert/ColorConv.h"
 #include "Common/LogReporting.h"
 #include "Common/System/Display.h"
-#include "Common/System/NativeApp.h"
 #include "Common/VR/PPSSPPVR.h"
 #include "Common/CommonTypes.h"
 #include "Common/StringUtils.h"
@@ -44,7 +43,7 @@
 
 static bool FrameEffectsBackendSupported(const Draw::DrawContext *draw) {
 	// The experimental frame-effects path is validated only on Vulkan.
-	return !NativeGraphicsEnhancementsSafeModeActive() && draw &&
+	return !FrameEffects::SafeModeActive() && draw &&
 		draw->GetShaderLanguageDesc().shaderLanguage == GLSL_VULKAN;
 }
 
@@ -88,7 +87,7 @@ FramebufferManagerCommon::~FramebufferManagerCommon() {
 void FramebufferManagerCommon::Init(int msaaLevel) {
 	// Warm optional GPU pipelines before the first presented game frame.
 	const bool frameEffectsSupported = FrameEffectsBackendSupported(draw_);
-	NativeUpdateGraphicsEnhancementsCrashGuard(frameEffectsSupported && FrameEffectsRequested());
+	FrameEffects::UpdateCrashGuard(frameEffectsSupported && FrameEffectsRequested());
 	frameEffects_.Prepare(frameEffectsSupported && g_Config.bFrameEffectsContactShadows,
 		frameEffectsSupported && g_Config.bFrameEffectsTemporalAA,
 		frameEffectsSupported && g_Config.bFrameEffectsMotionBlur);
@@ -136,7 +135,7 @@ void FramebufferManagerCommon::CheckPostShaders(const DisplayLayoutConfig &confi
 void FramebufferManagerCommon::BeginFrame(const DisplayLayoutConfig &config) {
 	// Also prepare here in case per-game settings were applied after GPU initialization.
 	const bool frameEffectsSupported = FrameEffectsBackendSupported(draw_);
-	NativeUpdateGraphicsEnhancementsCrashGuard(frameEffectsSupported && FrameEffectsRequested());
+	FrameEffects::UpdateCrashGuard(frameEffectsSupported && FrameEffectsRequested());
 	frameEffects_.Prepare(frameEffectsSupported && g_Config.bFrameEffectsContactShadows,
 		frameEffectsSupported && g_Config.bFrameEffectsTemporalAA,
 		frameEffectsSupported && g_Config.bFrameEffectsMotionBlur);
