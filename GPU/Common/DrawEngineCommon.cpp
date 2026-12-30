@@ -1560,8 +1560,11 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 	expandedVertsInDrawCalls_ += ExpandedVertexCount(prim, vertexCount);
 	seenPrims_ |= (1 << prim);
 
-	// Keep only compact GE light metadata. Depth itself remains GPU-resident and is
-	// sampled by FrameEffects; the emulation thread must not copy geometry for this path.
+	// Keep only compact GE metadata. Depth itself remains GPU-resident; this census
+	// records draw eligibility without copying guest geometry to the CPU.
+	if (frameScene_.CapturesLights()) {
+		frameScene_.CaptureDraw(gstate.isModeThrough(), CanUseHardwareTransform(prim), dec_->skinInDecode, vertexCount);
+	}
 	if (frameScene_.CapturesLights() && !gstate.isModeThrough()) {
 		frameScene_.CaptureDepthConvention(gstate.getViewportZScale(), gstate.getViewportZCenter());
 		for (int lightIndex = 0; lightIndex < GEFrameScene::MAX_LIGHTS; ++lightIndex) {
