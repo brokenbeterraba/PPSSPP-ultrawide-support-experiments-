@@ -423,7 +423,8 @@ void DrawEngineVulkan::Flush() {
 			const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;
 			frameScene_.CaptureDraw(gstate.isModeThrough(), true, hasSkinning,
 				gstate.isAlphaTestEnabled(), gstate.isAlphaBlendEnabled(), gstate.isColorTestEnabled(), gstate.isModeClear(),
-				gstate.isStencilTestEnabled(), gstate.isAntiAliasEnabled(), cpuClip.active, trianglePrimitive, vertexCount);
+				gstate.isStencilTestEnabled(), gstate.isAntiAliasEnabled(),
+				cpuClip.active || clipInfoFlags_ != ClipInfoFlags::Empty, trianglePrimitive, vertexCount);
 		}
 		if (useDepthRaster_) {
 			DepthRasterSubmitHW(prim, vertexCount, cpuClip);
@@ -580,7 +581,8 @@ void DrawEngineVulkan::Flush() {
 				const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;
 				frameScene_.CaptureDraw(gstate.isModeThrough(), false, hasSkinning,
 					gstate.isAlphaTestEnabled(), gstate.isAlphaBlendEnabled(), gstate.isColorTestEnabled(), gstate.isModeClear(),
-					gstate.isStencilTestEnabled(), gstate.isAntiAliasEnabled(), false, prim == GE_PRIM_TRIANGLES, vertexCount);
+					gstate.isStencilTestEnabled(), gstate.isAntiAliasEnabled(),
+					clipInfoFlags_ != ClipInfoFlags::Empty, prim == GE_PRIM_TRIANGLES, vertexCount);
 			}
 		} else if (action == SW_CLEAR) {
 			// Note: we won't get here if the clear is alpha but not color, or color but not alpha.
