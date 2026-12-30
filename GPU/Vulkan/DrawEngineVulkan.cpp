@@ -418,8 +418,12 @@ void DrawEngineVulkan::Flush() {
 		} else {
 			renderManager->Draw(descSetIndex, ARRAY_SIZE(dynamicUBOOffsets), dynamicUBOOffsets, vbuf, vbOffset, vertexCount, 0, cpuLitBuf, cpuLitOffset);
 		}
-		if (vertexCount > 0 && frameScene_.CapturesLights())
-			frameScene_.CaptureDraw(gstate.isModeThrough(), true, dec_->skinInDecode, vertexCount);
+		if (vertexCount > 0 && frameScene_.CapturesLights()) {
+			const bool trianglePrimitive = prim == GE_PRIM_TRIANGLES || prim == GE_PRIM_TRIANGLE_STRIP || prim == GE_PRIM_TRIANGLE_FAN;
+			frameScene_.CaptureDraw(gstate.isModeThrough(), true, dec_->skinInDecode,
+				gstate.isAlphaTestEnabled(), gstate.isAlphaBlendEnabled(), gstate.isColorTestEnabled(), gstate.isModeClear(),
+				cpuClip.active, trianglePrimitive, vertexCount);
+		}
 		if (useDepthRaster_) {
 			DepthRasterSubmitHW(prim, vertexCount, cpuClip);
 		}
@@ -571,8 +575,11 @@ void DrawEngineVulkan::Flush() {
 			u32 vbOffset = (uint32_t)pushVertex_->Push(result.drawBuffer, result.drawVertexCount * sizeof(TransformedVertex), 4, &vbuf);
 			u32 ibOffset = (uint32_t)pushIndex_->Push(inds, sizeof(short) * result.drawIndexCount, 4, &ibuf);
 			renderManager->DrawIndexed(descSetIndex, ARRAY_SIZE(dynamicUBOOffsets), dynamicUBOOffsets, vbuf, vbOffset, ibuf, ibOffset, result.drawIndexCount, 1);
-			if (result.drawIndexCount > 0 && frameScene_.CapturesLights())
-				frameScene_.CaptureDraw(gstate.isModeThrough(), false, dec_->skinInDecode, vertexCount);
+			if (result.drawIndexCount > 0 && frameScene_.CapturesLights()) {
+				frameScene_.CaptureDraw(gstate.isModeThrough(), false, dec_->skinInDecode,
+					gstate.isAlphaTestEnabled(), gstate.isAlphaBlendEnabled(), gstate.isColorTestEnabled(), gstate.isModeClear(),
+					false, prim == GE_PRIM_TRIANGLES, vertexCount);
+			}
 		} else if (action == SW_CLEAR) {
 			// Note: we won't get here if the clear is alpha but not color, or color but not alpha.
 			bool clearColor = gstate.isClearModeColorMask();
