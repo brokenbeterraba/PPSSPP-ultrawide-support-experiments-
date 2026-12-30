@@ -1428,6 +1428,7 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 	// We grab the keys before onKeyDown/... even see them. This is also better because it lets us
 	// distinguish devices.
 	@Override
+	@SuppressLint("GestureBackNavigation")
 	public boolean dispatchKeyEvent(KeyEvent event) {
 		if (m_hasNoNativeBinary) {
 			return super.dispatchKeyEvent(event);
@@ -1585,6 +1586,7 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 
 	@SuppressLint("NewApi")
 	@Override
+	@SuppressLint("GestureBackNavigation")
 	public boolean onKeyDown(int keyCode, KeyEvent event) {
 		if (m_hasNoNativeBinary) {
 			return super.onKeyDown(keyCode, event);
@@ -1625,6 +1627,7 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 
 	@SuppressLint("NewApi")
 	@Override
+	@SuppressLint("GestureBackNavigation")
 	public boolean onKeyUp(int keyCode, KeyEvent event) {
 		if (m_hasNoNativeBinary) {
 			return super.onKeyUp(keyCode, event);
