@@ -62,8 +62,9 @@ require("GPU/Common/DrawEngineCommon.cpp", [
     "without copying guest geometry to the CPU",
 ])
 require("GPU/Vulkan/DrawEngineVulkan.cpp", [
-    "frameScene_.CaptureDraw(gstate.isModeThrough(), true, dec_->skinInDecode,",
-    "frameScene_.CaptureDraw(gstate.isModeThrough(), false, dec_->skinInDecode,",
+    "const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;",
+    "frameScene_.CaptureDraw(gstate.isModeThrough(), true, hasSkinning,",
+    "frameScene_.CaptureDraw(gstate.isModeThrough(), false, hasSkinning,",
     "gstate.isAlphaTestEnabled()", "gstate.isAlphaBlendEnabled()", "gstate.isColorTestEnabled()",
     "cpuClip.active", "result.drawIndexCount > 0",
 ])
