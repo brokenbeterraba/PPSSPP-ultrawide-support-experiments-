@@ -201,7 +201,7 @@ require("UI/Settings/GraphicsPage.cpp", [
 
 # Census calls must follow the Vulkan command enqueue, never count failed pipeline attempts.
 vulkan_source = (ROOT / "GPU/Vulkan/DrawEngineVulkan.cpp").read_text(encoding="utf-8", errors="replace")
-hw_capture = vulkan_source.find("frameScene_.CaptureDraw(gstate.isModeThrough(), true, dec_->skinInDecode,")
+hw_capture = vulkan_source.find("frameScene_.CaptureDraw(gstate.isModeThrough(), true, hasSkinning,")
 hw_draw_indexed = vulkan_source.find("renderManager->DrawIndexed(")
 hw_draw = vulkan_source.find("renderManager->Draw(")
 checks += 1
@@ -210,7 +210,7 @@ if min(hw_capture, hw_draw_indexed, hw_draw) < 0 or hw_capture < max(hw_draw_ind
 
 sw_branch = vulkan_source.find("if (action == SW_DRAW_INDEXED)")
 sw_draw = vulkan_source.find("renderManager->DrawIndexed(", sw_branch) if sw_branch >= 0 else -1
-sw_capture = vulkan_source.find("frameScene_.CaptureDraw(gstate.isModeThrough(), false, dec_->skinInDecode,", sw_branch) if sw_branch >= 0 else -1
+sw_capture = vulkan_source.find("frameScene_.CaptureDraw(gstate.isModeThrough(), false, hasSkinning,", sw_branch) if sw_branch >= 0 else -1
 checks += 1
 if min(sw_branch, sw_draw, sw_capture) < 0 or sw_capture < sw_draw:
     errors.append("Vulkan census: SW draw must be counted only after the transformed DrawIndexed enqueue")
