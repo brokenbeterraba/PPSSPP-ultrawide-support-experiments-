@@ -54,7 +54,7 @@ require("GPU/Common/GEFrameScene.h", [
     "HardwareTransformDraws()", "ShadowReplayCandidates()",
     "ShadowReplayRejectedSkinned()", "ShadowReplayRejectedClipped()",
     "ShadowReplayRejectedState()", "ShadowReplayRejectedPrimitive()",
-    "cpuClipped", "trianglePrimitive",
+    "clipSpecialState", "trianglePrimitive",
 ])
 require("GPU/Common/DrawEngineCommon.cpp", [
     '#include "GPU/Common/FrameEffects.h"',
@@ -68,7 +68,7 @@ require("GPU/Vulkan/DrawEngineVulkan.cpp", [
     "frameScene_.CaptureDraw(gstate.isModeThrough(), false, hasSkinning,",
     "gstate.isAlphaTestEnabled()", "gstate.isAlphaBlendEnabled()", "gstate.isColorTestEnabled()",
     "gstate.isStencilTestEnabled()", "gstate.isAntiAliasEnabled()", "GE_VTYPE_WEIGHT_MASK",
-    "cpuClip.active", "result.drawIndexCount > 0",
+    "cpuClip.active || clipInfoFlags_ != ClipInfoFlags::Empty", "result.drawIndexCount > 0",
 ])
 require("GPU/Common/FrameEffects.cpp", [
     "FrameEffects scene census:", "hardwareTransformDraws=%u",
