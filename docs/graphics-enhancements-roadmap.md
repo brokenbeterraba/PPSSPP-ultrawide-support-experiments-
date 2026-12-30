@@ -29,6 +29,12 @@ Texture replacement is per-game and hash-based. It improves texture detail but d
 
 The render-manager unification design in `docs/render-manager-unification.md` already identifies shared frame editing, scene/HUD separation, depth prepasses, and replay as the architectural foundation. Implement these stages independently so every backend remains usable after each step.
 
+## Backend hardening notes (2026-12-29)
+
+- Vulkan shader-module creation now rejects a null device, null source, or zero-length source before compilation, and copies exactly the byte count supplied by the ShaderModule interface. It no longer assumes shader input is null-terminated.
+- OpenGL shader creation is queued to the GL render thread. A non-null GLRShader wrapper only confirms queue submission; it does not prove that the driver compiled or linked the shader. Runtime validation must inspect the asynchronous GL compile/link result rather than treating wrapper creation as success.
+- These changes are source-level hardening only. No Android build or visual validation has yet been confirmed for this branch.
+
 ## Implementation stages before claiming full functionality
 
 ### Stage A — make the existing post-process path safe
