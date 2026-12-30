@@ -45,6 +45,18 @@ O `GEFrameScene` agora também guarda o vetor direcional 3D da luz usado pelo es
 Hoje `FramebufferManagerCommon` executa `FrameEffects::Process` no framebuffer apresentado, depois de o jogo já ter desenhado a cena e seus elementos 2D. Portanto, os efeitos de tela podem afetar HUD/texto.
 
 A futura arquitetura de sombras precisa preservar a cena 3D separadamente ou inserir o passe de sombra antes do primeiro grupo de draws que compõe o HUD. Não basta executar um shadow map no framebuffer final e chamá-lo de scene-only.
+### 6. Vida útil dos buffers, descritores e comandos Vulkan
+
+A análise de `VulkanPushPool` e `VulkanRenderManager` confirmou uma janela possível de replay, mas com limites rígidos:
+
+- `VulkanPushPool::BeginFrame` seleciona blocos pelo índice do frame em voo. Os blocos são reutilizados quando esse slot volta a ser usado; o pool não é thread-safe e deve continuar sendo acessado pela thread que registra os draws.
+- `DrawEngineVulkan::pushVertex_` e `pushIndex_` devolvem `VkBuffer` e offsets de cada alocação. Esses handles podem ser referenciados por comandos adicionais durante o mesmo frame, mas não podem ser guardados para frames seguintes.
+- `VulkanRenderManager::Draw` e `DrawIndexed` não executam o draw imediatamente: eles adicionam comandos à lista do render step, copiando buffer handles, offsets, descriptor-set index, offsets dinâmicos de UBO e o segundo stream opcional.
+- `PushDescriptorSet` guarda os descritores em `VKRPipelineLayout::FrameData`. `ResetDescriptorLists(frame)` limpa essas listas quando o slot do frame começa a ser reutilizado. Portanto, o replay precisa ser gravado antes de `VulkanRenderManager::Finish`, no mesmo slot e usando um pipeline layout compatível.
+- `UB_VS_FS_Base` inclui `proj`, `view`, `world`, `vpScale`, `vpOffset`, raster offset e faixa de profundidade. `ShaderManagerVulkan::PushBaseBuffer` copia um snapshot desse bloco para o push pool. Um passe de luz não pode alterar um UBO já enviado: precisa criar um snapshot próprio com as matrizes/viewport da luz.
+- `PipelineManagerVulkan` identifica pipelines por raster state, shader IDs, formato de vértice e caminho HW/SW. O futuro pipeline precisa respeitar o `DecVtxFormat` de cada draw ou usar um vertex shader de profundidade que aceite explicitamente os mesmos atributos.
+
+Conclusão: guardar apenas `VkBuffer`/offset não é suficiente. Um draw packet completo deverá preservar os streams, índices, formato, descritores, UBOs relevantes, primitiva e estado de raster, e só poderá ser consumido na mesma janela de frame. Qualquer retenção além disso corre risco de usar buffers/descritores reciclados.
 
 ## Censo introduzido
 
@@ -66,7 +78,7 @@ A classificação de transformação ocorre em `DrawEngineVulkan::Flush`, depois
 
 1. Validar quais shaders/estados Vulkan podem ser repetidos sem depender de texturas, blending, clip planes ou UBOs que mudem o resultado de profundidade.
 2. Calcular bounds de cena/casters a partir das geometrias compatíveis e construir a matriz de vista/projeção da luz direcional. A câmera e o vetor 3D da luz já são capturados para diagnóstico, mas ainda não há bounds nem matriz de luz.
-3. Criar uma estrutura de draw packet temporária que mantenha referências aos buffers/offsets/índices e aos UBOs necessários, respeitando a vida útil do push pool e do command buffer.
+3. Criar uma estrutura de draw packet temporária que preserve streams, índices, formato `DecVtxFormat`, descriptor-set index, offsets dinâmicos, snapshots de UBO e estado de raster. O packet deve ser consumido antes de `Finish` no mesmo slot de frame; não pode sobreviver à reutilização do slot.
 4. Alocar um target de profundidade dedicado com formato/uso suportados, limites de memória e fallback automático. A implementação precisa confirmar como o render pass Vulkan do fork permite depth-only ou um attachment de cor descartável.
 5. Reexecutar apenas os draws que passaram pela validação real num passe de profundidade da luz, mantendo consistência de viewport, winding, depth convention e clipping.
 6. Separar a imagem da cena do HUD para aplicar a sombra antes da composição 2D.
@@ -100,7 +112,8 @@ O teste de referência será feito com `frametests.py`/homebrew de teste e depoi
 
 - O censo e a pré-seleção conservadora estão implementados; a elegibilidade final de cada caster ainda não é conhecida, pois não existe replay.
 - A estabilidade e invertibilidade de view/projection, a presença de uma direção de luz direcional 3D válida e `shadowPreflightReady` são registradas no diagnóstico. Esse último campo só indica que há ao menos um draw pré-selecionado, profundidade estável, câmera estável e luz direcional 3D; não prova que os draws podem ser reproduzidos num passe de luz. Ainda não há bounds de cena nem matriz de luz para o passe de sombras.
-- Não existe lista persistente de casters, passe adicional, shadow texture ou PCF.
+- Não existe lista temporária de draw packets, passe adicional, shadow texture ou PCF.
+- Os recursos Vulkan são frame-scoped; não há estrutura para replay nem cópia isolada de UBOs da luz.
 - A separação cena/HUD ainda não está implementada.
 - O relatório de censo só aparece quando o caminho de efeitos consegue executar `FrameEffects::Process`.
 - Compilação e teste no Moto E7 ainda não foram realizados.
