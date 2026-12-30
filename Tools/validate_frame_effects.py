@@ -261,8 +261,8 @@ if enhancements_start < 0 or enhancements_end < 0:
     errors.append("Improvements page: safe-mode gating boundary is missing")
 else:
     enhancements_block = enhancements_ui[enhancements_start:enhancements_end]
-    if enhancements_block.count("!FrameEffects::SafeModeActive()") != 4:
-        errors.append("Improvements page: all four experimental effect controls must be disabled in safe mode")
+    if enhancements_block.count("!FrameEffects::SafeModeActive()") != 5:
+        errors.append("Improvements page: all five experimental effect controls must be disabled in safe mode")
 
 
 
