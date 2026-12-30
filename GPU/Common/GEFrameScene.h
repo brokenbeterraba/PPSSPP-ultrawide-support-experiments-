@@ -161,8 +161,8 @@ public:
 	}
 
 	// Lightweight census of draw batches suitable for later shadow-map replay.
-	// A hardware-transform candidate is not yet a proven shadow caster: clipping and
-	// backend-specific fallbacks can still move it to the software path.
+	// A hardware-transform draw is only a prefiltered replay candidate; it is not yet
+	// proven compatible with a separate light-space pipeline.
 	void CaptureDraw(bool throughMode, bool hardwareTransform, bool skinned, bool alphaTest, bool alphaBlend,
 		bool colorTest, bool clearMode, bool cpuClipped, bool trianglePrimitive, int vertexCount) {
 		if (!captureLights_)
