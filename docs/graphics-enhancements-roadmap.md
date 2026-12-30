@@ -74,3 +74,14 @@ The render-manager unification design in `docs/render-manager-unification.md` al
 - OpenGL ES and Vulkan must pass the same test scenes: depth discontinuities, reversed depth, render-to-texture, HUD composition, resolution changes, pause/resume, and device loss/recreation.
 - Measure GPU time and memory at native resolution and 2x/3x internal resolution on low-end mobile hardware. Do not enable expensive presets by default.
 - A feature is not marked supported until it has a successful build and visual validation on both backends; compilation alone does not prove correct rendering.
+
+
+## OpenGL shader failure semantics (2026-12-30)
+
+Further inspection of `Common/GPU/OpenGL/GLQueueRunner.cpp` confirms that shader compilation is performed synchronously on the GL render thread when queued init steps are consumed. The result is stored in `GLRShader::failed` and the driver info log is retained in `GLRShader::error`. However, the current code sets `GLRShader::valid = true` after the compile attempt even when `GL_COMPILE_STATUS` is false. The field currently has no other in-repository readers, so changing it alone would not prevent an invalid program from being bound. Program link failure currently exits the create-program step before uniform setup, but the wrapper remains non-null and there is no explicit linked/ready state on `GLRProgram`.
+
+Do not add a blocking flush/wait to the normal shader creation path: shader and program creation are deliberately queued to the GL thread, and a synchronous wait can deadlock if called from that thread or disrupt frame scheduling. The next safe implementation step is to add explicit readiness/failure state and ensure failed programs are not bound or drawn, with a fallback path for optional frame effects. This needs a complete call-site/lifetime audit before code changes.
+
+### Temporary diagnostic log for device testing
+
+The next Android test build should produce a plain-text diagnostic log in the emulator's writable PPSSPP data directory, containing build/branch identifier, Android/API and GPU/driver information where available, selected graphics backend, frame-effects settings, and relevant shader/pipeline failure messages. Avoid logging ROM paths, account data, or other personal information. Keep this diagnostic output temporary and remove the automatic file generation after the graphics investigation is complete. The existing general file-logging setting is disabled by default, so merely relying on the normal logger will not satisfy this requirement; runtime path selection and opt-in/retention behavior still need implementation and verification.
