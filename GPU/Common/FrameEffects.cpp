@@ -524,6 +524,7 @@ void FrameEffects::ReleaseTargets() {
 
 void FrameEffects::DeviceLost() {
 	ReleaseTargets();
+	shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
 	ReleaseObject(pipeline_);
 	ReleaseObject(sampler_);
 	pipelineAttempted_ = false;
@@ -567,6 +568,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	}
 	if (videoPlaying || source->MultiSampleLevel() != 0 || source->Layers() != 1) {
 		ReleaseTargets();
+		shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
 		return source;
 	}
 	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
@@ -574,6 +576,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	const bool useTemporal = temporalAA || motionBlur;
 	if (!useShadows && !useTemporal) {
 		ReleaseTargets();
+		shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
 		return source;
 	}
 	const int width = source->Width();
