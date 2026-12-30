@@ -47,18 +47,13 @@ require("GPU/Common/GEFrameScene.h", [
     "DepthReversed()", "DepthFar()", "DepthScale()",
 ])
 
-# Shadow-map feasibility census: metadata only, no guest geometry copies.
+# Vulkan shadow-map feasibility census: actual queued draws and conservative prefiltering.
 require("GPU/Common/GEFrameScene.h", [
     "void CaptureDraw(bool throughMode, bool hardwareTransform, bool skinned, bool alphaTest, bool alphaBlend",
-    "cpuClipped", "trianglePrimitive", "ShadowReplayCandidates()", "ShadowReplayRejectedSkinned()",
-    "ShadowReplayRejectedClipped()", "ShadowReplayRejectedState()", "ShadowReplayRejectedPrimitive()",
-    "HardwareTransformDraws()",
-    "HardwareTransformCandidates()",
-    "SoftwareTransformBatches()",
-    "ThroughModeBatches()",
-    "SkinnedDrawBatches()",
-    "SubmittedVertices()",
-    "A hardware-transform candidate is not yet a proven shadow caster",
+    "HardwareTransformDraws()", "ShadowReplayCandidates()",
+    "ShadowReplayRejectedSkinned()", "ShadowReplayRejectedClipped()",
+    "ShadowReplayRejectedState()", "ShadowReplayRejectedPrimitive()",
+    "cpuClipped", "trianglePrimitive",
 ])
 require("GPU/Common/DrawEngineCommon.cpp", [
     '#include "GPU/Common/FrameEffects.h"',
@@ -66,42 +61,20 @@ require("GPU/Common/DrawEngineCommon.cpp", [
     "g_Config.bFrameEffectsContactShadows && !FrameEffects::SafeModeActive()",
     "without copying guest geometry to the CPU",
 ])
+require("GPU/Vulkan/DrawEngineVulkan.cpp", [
+    "frameScene_.CaptureDraw(gstate.isModeThrough(), true, dec_->skinInDecode,",
+    "frameScene_.CaptureDraw(gstate.isModeThrough(), false, dec_->skinInDecode,",
+    "gstate.isAlphaTestEnabled()", "gstate.isAlphaBlendEnabled()", "gstate.isColorTestEnabled()",
+    "cpuClip.active", "result.drawIndexCount > 0",
+])
 require("GPU/Common/FrameEffects.cpp", [
-    "FrameEffects scene census:",
-    "hardwareTransformDraws=%u",
-    "shadowReplayCandidates=%u",
-    "shadowRejectSkinned=%u",
-    "shadowRejectClipped=%u",
-    "shadowRejectState=%u",
-    "shadowRejectPrimitive=%u",
-    "softwareTransformBatches=%u",
-    "throughModeBatches=%u",
-    "skinnedBatches=%u",
+    "FrameEffects scene census:", "hardwareTransformDraws=%u",
+    "shadowReplayCandidates=%u", "shadowRejectSkinned=%u",
+    "shadowRejectClipped=%u", "shadowRejectState=%u", "shadowRejectPrimitive=%u",
+    "softwareTransformBatches=%u", "throughModeBatches=%u",
     "frameNumber < lastSceneStatsLogFrame_",
 ])
 
-# Shadow-map feasibility census: metadata only, no guest geometry copies.
-require("GPU/Common/GEFrameScene.h", [
-    "void CaptureDraw(bool throughMode, bool hardwareTransformCandidate, bool skinned, int vertexCount)",
-    "HardwareTransformCandidates()",
-    "SoftwareTransformBatches()",
-    "ThroughModeBatches()",
-    "SkinnedDrawBatches()",
-    "SubmittedVertices()",
-    "A hardware-transform candidate is not yet a proven shadow caster",
-])
-require("GPU/Common/DrawEngineCommon.cpp", [
-    "frameScene_.CaptureDraw(gstate.isModeThrough(), CanUseHardwareTransform(prim), dec_->skinInDecode, vertexCount)",
-    "without copying guest geometry to the CPU",
-])
-require("GPU/Common/FrameEffects.cpp", [
-    "FrameEffects scene census:",
-    "hardwareTransformCandidates=%u",
-    "softwareTransformBatches=%u",
-    "throughModeBatches=%u",
-    "skinnedBatches=%u",
-    "lastSceneStatsLogFrame_",
-])
 require("GPU/Common/FramebufferManagerCommon.cpp", [
     "frameEffects_.Process(", "gpuStats.totals.numFlips",
     "presentation_->RunPostshaderPasses(config, flags",
