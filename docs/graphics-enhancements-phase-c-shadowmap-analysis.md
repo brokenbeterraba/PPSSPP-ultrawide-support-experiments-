@@ -99,7 +99,7 @@ O teste de referência será feito com `frametests.py`/homebrew de teste e depoi
 ## Limitações atuais
 
 - O censo e a pré-seleção conservadora estão implementados; a elegibilidade final de cada caster ainda não é conhecida, pois não existe replay.
-- A estabilidade de view/projection e a presença de uma direção de luz direcional 3D válida são registradas no diagnóstico. Ainda não há bounds de cena nem matriz de luz para o passe de sombras.
+- A estabilidade de view/projection, a presença de uma direção de luz direcional 3D válida e `shadowPreflightReady` são registradas no diagnóstico. Esse último campo só indica que há ao menos um draw pré-selecionado, profundidade estável, câmera estável e luz direcional 3D; não prova que os draws podem ser reproduzidos num passe de luz. Ainda não há bounds de cena nem matriz de luz para o passe de sombras.
 - Não existe lista persistente de casters, passe adicional, shadow texture ou PCF.
 - A separação cena/HUD ainda não está implementada.
 - O relatório de censo só aparece quando o caminho de efeitos consegue executar `FrameEffects::Process`.
