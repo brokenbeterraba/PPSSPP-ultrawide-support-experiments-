@@ -10,6 +10,9 @@
 // GPU depth attachment, so copying decoded vertices would add CPU/RAM cost without use.
 struct GEFrameSceneLight {
 	float screenVector[2]{};
+	float geDirection[3]{};
+	float viewDirection[3]{};
+	bool direction3DValid = false;
 	bool enabled = false;
 	bool directional = false;
 	bool screenVectorIsPosition = false;
@@ -39,6 +42,8 @@ public:
 		submittedVertices_ = 0;
 		depthConventionCaptured_ = false;
 		depthConventionValid_ = true;
+		viewProjectionCaptured_ = false;
+		viewProjectionStable_ = true;
 		depthReversed_ = false;
 		depthFar_ = 1.0f;
 		depthScale_ = 1.0f;
@@ -78,6 +83,46 @@ public:
 			depthConventionValid_ = false;
 		}
 	}
+
+	void CaptureViewProjection(const float *view, const float *projection) {
+		if (!captureLights_ || !view || !projection)
+			return;
+		for (int i = 0; i < 12; ++i) {
+			if (!std::isfinite(view[i])) {
+				viewProjectionStable_ = false;
+				return;
+			}
+		}
+		for (int i = 0; i < 16; ++i) {
+			if (!std::isfinite(projection[i])) {
+				viewProjectionStable_ = false;
+				return;
+			}
+		}
+		if (!viewProjectionCaptured_) {
+			for (int i = 0; i < 12; ++i)
+				viewMatrix_[i] = view[i];
+			for (int i = 0; i < 16; ++i)
+				projectionMatrix_[i] = projection[i];
+			viewProjectionCaptured_ = true;
+			return;
+		}
+		for (int i = 0; i < 12; ++i) {
+			if (std::fabs(viewMatrix_[i] - view[i]) > 0.0001f)
+				viewProjectionStable_ = false;
+		}
+		for (int i = 0; i < 16; ++i) {
+			if (std::fabs(projectionMatrix_[i] - projection[i]) > 0.0001f)
+				viewProjectionStable_ = false;
+		}
+	}
+
+	bool HasStableViewProjection() const {
+		return viewProjectionCaptured_ && viewProjectionStable_;
+	}
+
+	const float *ViewMatrix() const { return viewMatrix_; }
+	const float *ProjectionMatrix() const { return projectionMatrix_; }
 
 	bool HasStableDepthConvention() const {
 		return depthConventionCaptured_ && depthConventionValid_;
@@ -186,6 +231,10 @@ private:
 	bool captureLights_ = false;
 	bool depthConventionCaptured_ = false;
 	bool depthConventionValid_ = true;
+	bool viewProjectionCaptured_ = false;
+	bool viewProjectionStable_ = true;
+	float viewMatrix_[12]{};
+	float projectionMatrix_[16]{};
 	bool depthReversed_ = false;
 	float depthFar_ = 1.0f;
 	float depthScale_ = 1.0f;
