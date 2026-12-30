@@ -25,6 +25,13 @@ public:
 		captureLights_ = enabled && captureLights;
 		lightMask_ = 0;
 		preferredLight_ = -1;
+		submittedDrawBatches_ = 0;
+		threeDDrawBatches_ = 0;
+		hardwareTransformCandidates_ = 0;
+		softwareTransformBatches_ = 0;
+		throughModeBatches_ = 0;
+		skinnedDrawBatches_ = 0;
+		submittedVertices_ = 0;
 		depthConventionCaptured_ = false;
 		depthConventionValid_ = true;
 		depthReversed_ = false;
@@ -95,6 +102,36 @@ public:
 		return preferredLight_ >= 0 ? &lights_[preferredLight_] : nullptr;
 	}
 
+	// Lightweight census of draw batches suitable for later shadow-map replay.
+	// A hardware-transform candidate is not yet a proven shadow caster: clipping and
+	// backend-specific fallbacks can still move it to the software path.
+	void CaptureDraw(bool throughMode, bool hardwareTransformCandidate, bool skinned, int vertexCount) {
+		if (!captureLights_)
+			return;
+		++submittedDrawBatches_;
+		if (throughMode) {
+			++throughModeBatches_;
+		} else if (hardwareTransformCandidate) {
+			++threeDDrawBatches_;
+			++hardwareTransformCandidates_;
+		} else {
+			++threeDDrawBatches_;
+			++softwareTransformBatches_;
+		}
+		if (skinned)
+			++skinnedDrawBatches_;
+		if (vertexCount > 0)
+			submittedVertices_ += (u32)vertexCount;
+	}
+
+	u32 SubmittedDrawBatches() const { return submittedDrawBatches_; }
+	u32 ThreeDDrawBatches() const { return threeDDrawBatches_; }
+	u32 HardwareTransformCandidates() const { return hardwareTransformCandidates_; }
+	u32 SoftwareTransformBatches() const { return softwareTransformBatches_; }
+	u32 ThroughModeBatches() const { return throughModeBatches_; }
+	u32 SkinnedDrawBatches() const { return skinnedDrawBatches_; }
+	u32 SubmittedVertices() const { return submittedVertices_; }
+
 	void CaptureLight(int index, const GEFrameSceneLight &light) {
 		if (!captureLights_ || index < 0 || index >= MAX_LIGHTS)
 			return;
@@ -127,5 +164,12 @@ private:
 	float depthScale_ = 1.0f;
 	u32 lightMask_ = 0;
 	int preferredLight_ = -1;
+	u32 submittedDrawBatches_ = 0;
+	u32 threeDDrawBatches_ = 0;
+	u32 hardwareTransformCandidates_ = 0;
+	u32 softwareTransformBatches_ = 0;
+	u32 throughModeBatches_ = 0;
+	u32 skinnedDrawBatches_ = 0;
+	u32 submittedVertices_ = 0;
 	GEFrameSceneLight lights_[MAX_LIGHTS]{};
 };
