@@ -266,7 +266,7 @@ bool VKRFramebuffer::CreateImage(VulkanContext *vulkan, VulkanBarrierBatch *barr
 		break;
 	default:
 		Crash();
-		return;
+		return false;
 	}
 
 	VkImageMemoryBarrier *barrier = barriers->Add(img.image, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, dstStage, 0);
