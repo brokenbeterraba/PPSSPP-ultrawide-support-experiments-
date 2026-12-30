@@ -61,7 +61,6 @@ require("GPU/Common/DrawEngineCommon.cpp", [
     '#include "GPU/Common/FrameEffects.h"',
     "g_Config.iGPUBackend == (int)GPUBackend::VULKAN",
     "g_Config.bFrameEffectsContactShadows && !FrameEffects::SafeModeActive()",
-    "frameScene_.CaptureDraw(gstate.isModeThrough(), CanUseHardwareTransform(prim), dec_->skinInDecode, vertexCount)",
     "without copying guest geometry to the CPU",
 ])
 require("GPU/Common/FrameEffects.cpp", [
@@ -218,3 +217,9 @@ if errors:
 
 print(f"FrameEffects integration validation passed: {checks} source, config, UI, pipeline and build-registration checks.")
 print("Note: platform builds and runtime GPU shader compilation are separate required validations.")
+
+# Vulkan draw census must use the final HW/SW decision made in Flush().
+require("GPU/Vulkan/DrawEngineVulkan.cpp", [
+    "frameScene_.CaptureDraw(gstate.isModeThrough(), true, dec_->skinInDecode, vertexCount)",
+    "frameScene_.CaptureDraw(gstate.isModeThrough(), false, dec_->skinInDecode, vertexCount)",
+])
