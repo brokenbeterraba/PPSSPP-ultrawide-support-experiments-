@@ -185,13 +185,13 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsVulkanBackendAvailable(host);
 	});
 	page->Setting(&g_Config.fFrameEffectsShadowDistance).LiveUpdate().EnabledFunc([host] {
-		return g_Config.bFrameEffectsContactShadows && FrameEffectsVulkanBackendAvailable(host);
+		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsVulkanBackendAvailable(host);
 	});
 	page->Setting(&g_Config.bFrameEffectsTemporalAA).EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && FrameEffectsVulkanBackendAvailable(host);
 	}).Hint("Disponível somente no Vulkan. Estabilização temporal de imagem baseada no quadro anterior; não substitui um TAA com vetores de movimento.");
 	page->Setting(&g_Config.bFrameEffectsMotionBlur).EnabledFunc([host] {
-		return FrameEffectsVulkanBackendAvailable(host);
+		return !FrameEffects::SafeModeActive() && FrameEffectsVulkanBackendAvailable(host);
 	}).Hint("Disponível somente no Vulkan. Mistura temporal simples de quadros; não é desfoque direcional com vetores de movimento.");
 
 	page->Header("Distância de renderização do jogo");
