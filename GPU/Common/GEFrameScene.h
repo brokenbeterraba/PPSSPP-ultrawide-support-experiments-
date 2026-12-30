@@ -117,7 +117,7 @@ public:
 		++submittedDrawBatches_;
 		if (throughMode) {
 			++throughModeBatches_;
-		} else if (hardwareTransformCandidate) {
+		} else if (hardwareTransform) {
 			++threeDDrawBatches_;
 			++hardwareTransformDraws_;
 		} else {
