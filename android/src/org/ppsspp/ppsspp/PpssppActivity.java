@@ -1428,6 +1428,7 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 	// We grab the keys before onKeyDown/... even see them. This is also better because it lets us
 	// distinguish devices.
 	@Override
+	// Hardware-key routing is separate from predictive system-back gestures.
 	@SuppressLint("GestureBackNavigation")
 	public boolean dispatchKeyEvent(KeyEvent event) {
 		if (m_hasNoNativeBinary) {
