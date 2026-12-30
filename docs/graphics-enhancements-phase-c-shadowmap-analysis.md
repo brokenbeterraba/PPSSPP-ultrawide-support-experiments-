@@ -38,13 +38,7 @@ Skinned meshes precisam de um caminho específico. O fato de um draw ser candida
 
 ### 4. Luzes atuais não bastam para uma matriz de sombra
 
-O `GEFrameScene` atual guarda um vetor 2D em espaço de tela para orientar a aproximação de contato. Uma shadow map precisa de dados 3D completos:
-- posição/direção original da luz no espaço GE;
-- transformação necessária para o espaço de mundo/vista;
-- limites de cena/caster para construir uma projeção ortográfica ou perspectiva da luz;
-- consistência com a matriz de mundo e, quando aplicável, com skinning.
-
-O vetor 2D atual não pode ser convertido de volta, com segurança, numa matriz de luz 3D.
+O `GEFrameScene` agora também guarda o vetor direcional 3D da luz usado pelo estado GE e sua transformação para o espaço de vista. Captura ainda a matriz de vista e a projeção da câmera, marcando o frame como instável quando elas variam entre draws ou contêm valores não finitos. Esses dados permitem um pré-requisito mais confiável para o futuro cálculo da matriz de luz, mas ainda não fornecem limites de caster, matriz de mundo de cada objeto nem uma projeção de sombra pronta. O vetor 2D de contato continua sendo usado apenas pelo efeito screen-space.
 
 ### 5. O passe atual acontece depois da composição
 
@@ -105,6 +99,7 @@ O teste de referência será feito com `frametests.py`/homebrew de teste e depoi
 ## Limitações atuais
 
 - O censo e a pré-seleção conservadora estão implementados; a elegibilidade final de cada caster ainda não é conhecida, pois não existe replay.
+- A estabilidade de view/projection é observada, mas ainda não há bounds de cena nem matrizes de luz para o passe de sombras.
 - Não existe lista persistente de casters, passe adicional, shadow texture ou PCF.
 - A separação cena/HUD ainda não está implementada.
 - O relatório de censo só aparece quando o caminho de efeitos consegue executar `FrameEffects::Process`.
