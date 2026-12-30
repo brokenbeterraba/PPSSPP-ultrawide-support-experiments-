@@ -164,7 +164,7 @@ public:
 	// A hardware-transform draw is only a prefiltered replay candidate; it is not yet
 	// proven compatible with a separate light-space pipeline.
 	void CaptureDraw(bool throughMode, bool hardwareTransform, bool skinned, bool alphaTest, bool alphaBlend,
-		bool colorTest, bool clearMode, bool cpuClipped, bool trianglePrimitive, int vertexCount) {
+		bool colorTest, bool clearMode, bool stencilTest, bool antiAlias, bool cpuClipped, bool trianglePrimitive, int vertexCount) {
 		if (!captureLights_)
 			return;
 		++submittedDrawBatches_;
@@ -189,7 +189,7 @@ public:
 				++shadowReplayRejectedSkinned_;
 			} else if (cpuClipped) {
 				++shadowReplayRejectedClipped_;
-			} else if (alphaTest || alphaBlend || colorTest || clearMode) {
+			} else if (alphaTest || alphaBlend || colorTest || clearMode || stencilTest || antiAlias) {
 				++shadowReplayRejectedState_;
 			} else if (!trianglePrimitive) {
 				++shadowReplayRejectedPrimitive_;
