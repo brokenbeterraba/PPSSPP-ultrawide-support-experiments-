@@ -5,16 +5,16 @@ Branch: `work/moto-e7-native-render-foundation`
 
 ## Objetivo
 
-Evitar que uma configuração experimental que tenha contribuído para um crash cause um ciclo de inicialização e crash repetido. O modo seguro é de sessão única: desativa os efeitos experimentais durante a próxima execução, sem sobrescrever as opções salvas de cada jogo.
+Evitar que uma configuração experimental que tenha contribuído para um crash cause um ciclo de inicialização e crash repetido. O modo seguro é persistente até o usuário sair dele pela aba Melhorias, sem sobrescrever as opções salvas de cada jogo.
 
 ## Funcionamento
 
 1. Quando o caminho experimental está realmente ativo no Vulkan e pelo menos um destes efeitos está ligado — sombras de contato, estabilização temporal ou mistura temporal — o subsistema `FrameEffects` cria `PSP/SYSTEM/DUMP/melhorias_em_execucao.marker` (ou o diretório DUMP equivalente da instalação).
 2. O estado é atualizado tanto na inicialização do framebuffer quanto no início dos frames, porque as configurações específicas de jogo podem ser aplicadas depois da criação do renderer.
 3. Num encerramento normal, `FrameEffects::ClearCrashGuard()` remove o marcador.
-4. Se o aplicativo encerrar inesperadamente, o marcador fica no disco. Na próxima inicialização, antes da criação dos pipelines gráficos, `FrameEffects::RecoverCrashGuard()` detecta-o, tenta arquivá-lo como `melhorias_crash_detectado.txt` e ativa o modo seguro para aquela sessão.
+4. Se o aplicativo encerrar inesperadamente, o marcador fica no disco. Na próxima inicialização, antes da criação dos pipelines gráficos, `FrameEffects::RecoverCrashGuard()` detecta-o, tenta arquivá-lo como `melhorias_crash_detectado.txt`, cria `melhorias_modo_seguro.marker` e ativa o modo seguro.
 5. O renderer e a aba Melhorias consultam o mesmo estado. Enquanto o modo seguro estiver ativo, os três efeitos experimentais ficam bloqueados, inclusive quando um jogo carrega suas próprias configurações.
-6. Ao fechar normalmente essa sessão protegida, o marcador ativo é removido. Na próxima inicialização normal, os perfis salvos voltam a valer e o usuário pode tentar os efeitos novamente.
+6. Ao fechar normalmente, o marcador de execução é removido, mas o marcador persistente de modo seguro permanece. A aba Melhorias apresenta a ação **Sair do modo seguro e reativar os efeitos experimentais**. Somente depois dessa ação os perfis salvos voltam a valer.
 
 O marcador é limitado à instância principal do PPSSPP para não confundir a sessão de um segundo processo com o encerramento inesperado da primeira instância.
 
@@ -34,7 +34,7 @@ Se o diretório DUMP não puder ser escrito, o log registra que não foi possív
 2. Fechar o PPSSPP normalmente e confirmar que o marcador desaparece.
 3. Ligar um efeito novamente, deixar o marcador presente e simular uma interrupção não limpa do processo. Não é necessário forçar um crash gráfico real: pode-se preservar o marcador manualmente para a execução seguinte.
 4. Abrir o PPSSPP. A aba Melhorias deve explicar que o modo seguro está ativo, os efeitos devem estar desabilitados e o relatório deve indicar a recuperação.
-5. Fechar normalmente e abrir novamente. O modo seguro temporário deve estar desativado.
+5. Fechar e abrir normalmente. O modo seguro deve continuar ativo até a ação explícita na aba Melhorias. Executar essa ação e confirmar que os controles voltam a ficar disponíveis.
 6. Repetir com um jogo que possua configurações por jogo, para confirmar que seus valores salvos não foram sobrescritos.
 
 ## Estado da validação
