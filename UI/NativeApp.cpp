@@ -110,7 +110,6 @@
 #include "Core/Config.h"
 #include "Core/ConfigValues.h"
 #include "Core/Core.h"
-#include "Core/Instance.h"
 #include "Core/Debugger/Breakpoints.h"
 #include "Core/FileLoaders/DiskCachingFileLoader.h"
 #include "Core/FrameTiming.h"
@@ -136,6 +135,7 @@
 #include "Core/TiltEventProcessor.h"
 
 #include "GPU/GPUCommon.h"
+#include "GPU/Common/FrameEffects.h"
 #include "GPU/Common/PresentationCommon.h"
 #include "UI/ImDebugger/ImDebugger.h"
 #include "UI/AudioCommon.h"
@@ -659,77 +659,6 @@ static void ClearFailedGPUBackends() {
 	File::Delete(failedBackendsFile);
 }
 
-// One-session fallback after an unclean exit while experimental frame effects were active.
-static bool g_graphicsEnhancementsSafeMode = false;
-static bool g_graphicsEnhancementsCrashGuardStateKnown = false;
-static bool g_graphicsEnhancementsCrashGuardRequested = false;
-
-static Path GraphicsEnhancementsCrashGuardPath() {
-	return GetSysDirectory(DIRECTORY_DUMP) / "melhorias_em_execucao.marker";
-}
-
-static bool RecoverGraphicsEnhancementsCrashGuard() {
-	if (!IsFirstInstance())
-		return false;
-	const Path markerPath = GraphicsEnhancementsCrashGuardPath();
-	if (!File::Exists(markerPath))
-		return false;
-
-	g_graphicsEnhancementsSafeMode = true;
-	const Path recoveredPath = markerPath.NavigateUp() / "melhorias_crash_detectado.txt";
-	File::Delete(recoveredPath, true);
-	bool preserved = File::Move(markerPath, recoveredPath);
-	if (!preserved) {
-		preserved = File::Copy(markerPath, recoveredPath);
-		if (preserved)
-			File::Delete(markerPath, true);
-	}
-	if (!preserved) {
-		// Leave the active marker in place: repeated safe startups are preferable to
-		// silently re-enabling effects when storage cannot preserve the crash record.
-		WARN_LOG(Log::System, "Graphics enhancements crash marker could not be archived; safe mode remains armed");
-	} else {
-		NOTICE_LOG(Log::System, "Previous session ended unexpectedly with graphics enhancements active; entering one-session safe mode");
-	}
-	return true;
-}
-
-bool NativeGraphicsEnhancementsSafeModeActive() {
-	return g_graphicsEnhancementsSafeMode;
-}
-
-void NativeUpdateGraphicsEnhancementsCrashGuard(bool effectsActive) {
-	if (!IsFirstInstance() || g_graphicsEnhancementsSafeMode)
-		return;
-	if (g_graphicsEnhancementsCrashGuardStateKnown && g_graphicsEnhancementsCrashGuardRequested == effectsActive)
-		return;
-
-	g_graphicsEnhancementsCrashGuardStateKnown = true;
-	g_graphicsEnhancementsCrashGuardRequested = effectsActive;
-	const Path markerPath = GraphicsEnhancementsCrashGuardPath();
-	if (effectsActive) {
-		File::CreateFullPath(markerPath.NavigateUp());
-		if (!File::Exists(markerPath) && !File::CreateEmptyFile(markerPath)) {
-			WARN_LOG(Log::System, "Could not arm graphics enhancements crash guard: %s", markerPath.c_str());
-		} else {
-			INFO_LOG(Log::System, "Graphics enhancements crash guard armed");
-		}
-	} else if (File::Exists(markerPath) && !File::Delete(markerPath, true)) {
-		WARN_LOG(Log::System, "Could not clear graphics enhancements crash guard: %s", markerPath.c_str());
-	} else {
-		INFO_LOG(Log::System, "Graphics enhancements crash guard disarmed");
-	}
-}
-
-void NativeClearGraphicsEnhancementsCrashGuard() {
-	if (!IsFirstInstance())
-		return;
-	const Path markerPath = GraphicsEnhancementsCrashGuardPath();
-	if (File::Exists(markerPath) && !File::Delete(markerPath, true)) {
-		WARN_LOG(Log::System, "Could not clear graphics enhancements crash guard during clean shutdown: %s", markerPath.c_str());
-	}
-}
-
 // Writes a compact, shareable snapshot of the graphics-enhancement configuration.
 // The normal PPSSPP log is appended to this file when no custom --log path was requested.
 static Path GraphicsEnhancementsDiagnosticPath() {
@@ -774,7 +703,7 @@ static void WriteGraphicsEnhancementsDiagnosticReport() {
 	fprintf(file, "Antialiasing temporal: %s\n", g_Config.bFrameEffectsTemporalAA ? "ativado" : "desativado");
 	fprintf(file, "Desfoque temporal: %s\n", g_Config.bFrameEffectsMotionBlur ? "ativado" : "desativado");
 	fprintf(file, "Distancia de renderizacao: %.3f\n", g_Config.fRenderDistance);
-	fprintf(file, "Modo seguro de Melhorias: %s\n", NativeGraphicsEnhancementsSafeModeActive() ? "ativado nesta sessao apos encerramento inesperado" : "desativado");
+	fprintf(file, "Modo seguro de Melhorias: %s\n", FrameEffects::SafeModeActive() ? "ativado nesta sessao apos encerramento inesperado" : "desativado");
 	fprintf(file, "\nOs logs de inicializacao e renderizacao serao acrescentados abaixo quando o log em arquivo estiver ativo.\n");
 	fclose(file);
 	INFO_LOG(Log::System, "Graphics enhancements diagnostic report: %s", reportPath.c_str());
@@ -1055,7 +984,7 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
 	PostLoadConfig();
 
 	// Inspect the previous session before any graphics-enhancement pipeline can be created.
-	RecoverGraphicsEnhancementsCrashGuard();
+	FrameEffects::RecoverCrashGuard();
 
 	// Keep a small diagnostic file inside PPSSPP's dump folder so graphics-effect failures
 	// can be investigated without requiring the user to collect logcat manually.
@@ -1064,7 +993,7 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
 		g_logManager.SetFileLogPath(GraphicsEnhancementsDiagnosticPath());
 		g_logManager.EnableOutput(LogOutput::File);
 	}
-	if (NativeGraphicsEnhancementsSafeModeActive()) {
+	if (FrameEffects::SafeModeActive()) {
 		WARN_LOG(Log::G3D, "Graphics enhancements are temporarily disabled for this session after an unclean previous exit. Close PPSSPP normally to clear safe mode.");
 	}
 
@@ -2305,7 +2234,7 @@ void NativeShutdown() {
 	System_Notify(SystemNotification::BEFORE_CONFIG_SAVE_ON_EXIT);
 
 	g_Config.Save("NativeShutdown");
-	NativeClearGraphicsEnhancementsCrashGuard();
+	FrameEffects::ClearCrashGuard();
 
 	g_i18nrepo.LogMissingKeys();
 
