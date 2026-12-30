@@ -27,7 +27,12 @@ public:
 		preferredLight_ = -1;
 		submittedDrawBatches_ = 0;
 		threeDDrawBatches_ = 0;
-		hardwareTransformCandidates_ = 0;
+		hardwareTransformDraws_ = 0;
+		shadowReplayCandidates_ = 0;
+		shadowReplayRejectedSkinned_ = 0;
+		shadowReplayRejectedClipped_ = 0;
+		shadowReplayRejectedState_ = 0;
+		shadowReplayRejectedPrimitive_ = 0;
 		softwareTransformBatches_ = 0;
 		throughModeBatches_ = 0;
 		skinnedDrawBatches_ = 0;
@@ -105,7 +110,8 @@ public:
 	// Lightweight census of draw batches suitable for later shadow-map replay.
 	// A hardware-transform candidate is not yet a proven shadow caster: clipping and
 	// backend-specific fallbacks can still move it to the software path.
-	void CaptureDraw(bool throughMode, bool hardwareTransformCandidate, bool skinned, int vertexCount) {
+	void CaptureDraw(bool throughMode, bool hardwareTransform, bool skinned, bool alphaTest, bool alphaBlend,
+		bool colorTest, bool clearMode, bool cpuClipped, bool trianglePrimitive, int vertexCount) {
 		if (!captureLights_)
 			return;
 		++submittedDrawBatches_;
@@ -113,7 +119,7 @@ public:
 			++throughModeBatches_;
 		} else if (hardwareTransformCandidate) {
 			++threeDDrawBatches_;
-			++hardwareTransformCandidates_;
+			++hardwareTransformDraws_;
 		} else {
 			++threeDDrawBatches_;
 			++softwareTransformBatches_;
@@ -122,11 +128,32 @@ public:
 			++skinnedDrawBatches_;
 		if (vertexCount > 0)
 			submittedVertices_ += (u32)vertexCount;
+
+		// Conservative first-pass eligibility: triangles only, HW transform, no CPU clip,
+		// skinning, alpha/color tests, blending, or clear-mode behavior.
+		if (!throughMode && hardwareTransform) {
+			if (skinned) {
+				++shadowReplayRejectedSkinned_;
+			} else if (cpuClipped) {
+				++shadowReplayRejectedClipped_;
+			} else if (alphaTest || alphaBlend || colorTest || clearMode) {
+				++shadowReplayRejectedState_;
+			} else if (!trianglePrimitive) {
+				++shadowReplayRejectedPrimitive_;
+			} else {
+				++shadowReplayCandidates_;
+			}
+		}
 	}
 
 	u32 SubmittedDrawBatches() const { return submittedDrawBatches_; }
 	u32 ThreeDDrawBatches() const { return threeDDrawBatches_; }
-	u32 HardwareTransformCandidates() const { return hardwareTransformCandidates_; }
+	u32 HardwareTransformDraws() const { return hardwareTransformDraws_; }
+	u32 ShadowReplayCandidates() const { return shadowReplayCandidates_; }
+	u32 ShadowReplayRejectedSkinned() const { return shadowReplayRejectedSkinned_; }
+	u32 ShadowReplayRejectedClipped() const { return shadowReplayRejectedClipped_; }
+	u32 ShadowReplayRejectedState() const { return shadowReplayRejectedState_; }
+	u32 ShadowReplayRejectedPrimitive() const { return shadowReplayRejectedPrimitive_; }
 	u32 SoftwareTransformBatches() const { return softwareTransformBatches_; }
 	u32 ThroughModeBatches() const { return throughModeBatches_; }
 	u32 SkinnedDrawBatches() const { return skinnedDrawBatches_; }
@@ -166,7 +193,12 @@ private:
 	int preferredLight_ = -1;
 	u32 submittedDrawBatches_ = 0;
 	u32 threeDDrawBatches_ = 0;
-	u32 hardwareTransformCandidates_ = 0;
+	u32 hardwareTransformDraws_ = 0;
+	u32 shadowReplayCandidates_ = 0;
+	u32 shadowReplayRejectedSkinned_ = 0;
+	u32 shadowReplayRejectedClipped_ = 0;
+	u32 shadowReplayRejectedState_ = 0;
+	u32 shadowReplayRejectedPrimitive_ = 0;
 	u32 softwareTransformBatches_ = 0;
 	u32 throughModeBatches_ = 0;
 	u32 skinnedDrawBatches_ = 0;
