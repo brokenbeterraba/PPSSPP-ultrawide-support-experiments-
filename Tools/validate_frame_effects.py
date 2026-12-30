@@ -58,6 +58,32 @@ require("GPU/Common/GEFrameScene.h", [
     "A hardware-transform candidate is not yet a proven shadow caster",
 ])
 require("GPU/Common/DrawEngineCommon.cpp", [
+    '#include "GPU/Common/FrameEffects.h"',
+    "g_Config.iGPUBackend == (int)GPUBackend::VULKAN",
+    "g_Config.bFrameEffectsContactShadows && !FrameEffects::SafeModeActive()",
+    "frameScene_.CaptureDraw(gstate.isModeThrough(), CanUseHardwareTransform(prim), dec_->skinInDecode, vertexCount)",
+    "without copying guest geometry to the CPU",
+])
+require("GPU/Common/FrameEffects.cpp", [
+    "FrameEffects scene census:",
+    "hardwareTransformCandidates=%u",
+    "softwareTransformBatches=%u",
+    "throughModeBatches=%u",
+    "skinnedBatches=%u",
+    "frameNumber < lastSceneStatsLogFrame_",
+])
+
+# Shadow-map feasibility census: metadata only, no guest geometry copies.
+require("GPU/Common/GEFrameScene.h", [
+    "void CaptureDraw(bool throughMode, bool hardwareTransformCandidate, bool skinned, int vertexCount)",
+    "HardwareTransformCandidates()",
+    "SoftwareTransformBatches()",
+    "ThroughModeBatches()",
+    "SkinnedDrawBatches()",
+    "SubmittedVertices()",
+    "A hardware-transform candidate is not yet a proven shadow caster",
+])
+require("GPU/Common/DrawEngineCommon.cpp", [
     "frameScene_.CaptureDraw(gstate.isModeThrough(), CanUseHardwareTransform(prim), dec_->skinInDecode, vertexCount)",
     "without copying guest geometry to the CPU",
 ])
