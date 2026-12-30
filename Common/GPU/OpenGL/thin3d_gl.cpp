@@ -1593,6 +1593,10 @@ Framebuffer *OpenGLContext::CreateFramebuffer(const FramebufferDesc &desc) {
 	_dbg_assert_(desc.numLayers == 1);
 
 	GLRFramebuffer *framebuffer = renderManager_.CreateFramebuffer(desc.width, desc.height, desc.z_stencil, desc.tag);
+	if (!framebuffer) {
+		ERROR_LOG(Log::G3D, "Failed to create OpenGL framebuffer '%s' (%dx%d)", desc.tag ? desc.tag : "untagged", desc.width, desc.height);
+		return nullptr;
+	}
 	OpenGLFramebuffer *fbo = new OpenGLFramebuffer(&renderManager_, framebuffer);
 	return fbo;
 }

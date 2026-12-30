@@ -17,7 +17,7 @@ public:
 	void Reset();
 	void Prepare(bool contactShadows, bool temporalAA, bool motionBlur);
 
-	Draw::Framebuffer *Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber);
+	Draw::Framebuffer *Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber, float shadowStrength, float shadowDistancePixels);
 
 private:
 	bool EnsurePipeline();

@@ -350,6 +350,8 @@ public:
 	bool bFrameEffectsContactShadows = false;
 	bool bFrameEffectsTemporalAA = false;
 	bool bFrameEffectsMotionBlur = false;
+	float fFrameEffectsShadowStrength = 0.35f;
+	float fFrameEffectsShadowDistance = 20.0f;  // Maximum screen-space ray length in pixels.
 
 	// Speedhacks (more will be moved here):
 	bool bSkipBufferEffects;

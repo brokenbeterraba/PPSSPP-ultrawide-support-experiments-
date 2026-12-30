@@ -1,6 +1,7 @@
 // Copyright (c) 2026- PPSSPP project contributors.
 // Licensed under GPL-2.0-or-later.
 
+#include <algorithm>
 #include <cstring>
 #include <cmath>
 
@@ -131,16 +132,16 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.C("          directionalShadow = max(directionalShadow, blocker * (1.0 - float(rayStep) * 0.16));\n");
 	fragmentWriter.C("        }\n      }\n    } else {\n");
 	fragmentWriter.C("      float rawDepthLeft = ");
-	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord - vec2(texelSize.x, 0.0)");
+	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord - vec2(texelSize.x * shadowStepPixels, 0.0)");
 	fragmentWriter.C(".r;\n      float depthLeft = depthReversed > 0.5 ? 1.0 - rawDepthLeft : rawDepthLeft;\n");
 	fragmentWriter.C("      float rawDepthRight = ");
-	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord + vec2(texelSize.x, 0.0)");
+	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord + vec2(texelSize.x * shadowStepPixels, 0.0)");
 	fragmentWriter.C(".r;\n      float depthRight = depthReversed > 0.5 ? 1.0 - rawDepthRight : rawDepthRight;\n");
 	fragmentWriter.C("      float rawDepthUp = ");
-	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord - vec2(0.0, texelSize.y)");
+	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord - vec2(0.0, texelSize.y * shadowStepPixels)");
 	fragmentWriter.C(".r;\n      float depthUp = depthReversed > 0.5 ? 1.0 - rawDepthUp : rawDepthUp;\n");
 	fragmentWriter.C("      float rawDepthDown = ");
-	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord + vec2(0.0, texelSize.y)");
+	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord + vec2(0.0, texelSize.y * shadowStepPixels)");
 	fragmentWriter.C(".r;\n      float depthDown = depthReversed > 0.5 ? 1.0 - rawDepthDown : rawDepthDown;\n");
 	fragmentWriter.C("      float depthEdge = max(max(abs(centerDepth - depthLeft), abs(centerDepth - depthRight)), max(abs(centerDepth - depthUp), abs(centerDepth - depthDown))) * depthScale;\n");
 	fragmentWriter.C("      contact = smoothstep(0.0025, 0.0200, depthEdge);\n    }\n");
@@ -346,7 +347,7 @@ void FrameEffects::Reset() {
 	lastProcessedFrame_ = -1;
 }
 
-Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber) {
+Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber, float shadowStrength, float shadowDistancePixels) {
 	if (!source || !draw_)
 		return source;
 	if (videoPlaying || source->MultiSampleLevel() != 0 || source->Layers() != 1) {
@@ -363,6 +364,9 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	const int width = source->Width();
 	const int height = source->Height();
 	const int requiredTargets = useTemporal ? (useShadows ? 3 : 2) : 1;
+	const float effectiveShadowStrength = std::clamp(shadowStrength, 0.0f, 1.0f);
+	// Five depth samples are taken along each ray; this setting controls their maximum screen-space reach.
+	const float shadowStepPixels = std::clamp(shadowDistancePixels, 5.0f, 80.0f) / 5.0f;
 	if (!EnsurePipeline() || !EnsureTargets(width, height, requiredTargets)) {
 		Reset();
 		return source;
@@ -398,14 +402,14 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	// Both passes share one pipeline, but use separate targets. Temporal clipping
 	// therefore sees the already shaded color, not the unshaded source neighbors.
 	auto drawPass = [&](Draw::Framebuffer *input, Draw::Framebuffer *output, Draw::Framebuffer *depthInput,
-		Draw::Framebuffer *historyInput, float shadowStrength, float temporalStrength,
-		float motionBlurStrength, bool historyValid, float effectMode) {
+		Draw::Framebuffer *historyInput, float passShadowStrength, float temporalStrength,
+		float motionBlurStrength, float passShadowStepPixels, bool historyValid, float effectMode) {
 		const FrameEffectsUniforms uniforms{
 			1.0f / (float)width, 1.0f / (float)height,
-			shadowStrength, temporalStrength, motionBlurStrength,
+			passShadowStrength, temporalStrength, motionBlurStrength,
 			historyValid ? 1.0f : 0.0f,
 			lightVectorX, lightVectorY, lightIsPosition,
-			2.0f, 0.0010f, lightValid, effectMode, depthReversed, depthFar, depthScale,
+			passShadowStepPixels, 0.0010f, lightValid, effectMode, depthReversed, depthFar, depthScale,
 		};
 		Draw::RenderPassInfo pass{};
 		pass.color = Draw::RPAction::DONT_CARE;
@@ -440,7 +444,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	Draw::Framebuffer *processed = source;
 	if (useShadows) {
 		Draw::Framebuffer *shadowTarget = useTemporal ? targets_[2] : targets_[0];
-		drawPass(source, shadowTarget, source, nullptr, 0.14f, 0.0f, 0.0f, false, 0.0f);
+		drawPass(source, shadowTarget, source, nullptr, effectiveShadowStrength, 0.0f, 0.0f, shadowStepPixels, false, 0.0f);
 		processed = shadowTarget;
 	}
 
@@ -454,7 +458,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		drawPass(processed, targets_[outputIndex], nullptr,
 			useHistory ? targets_[historyIndex] : processed,
 			0.0f, temporalAA ? 0.10f : 0.0f, motionBlur ? 0.08f : 0.0f,
-			useHistory, 1.0f);
+			2.0f, useHistory, 1.0f);
 		if (!duplicateFrame) {
 			historyValid_ = true;
 			lastProcessedFrame_ = frameNumber;

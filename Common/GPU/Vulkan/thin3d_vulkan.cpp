@@ -1363,7 +1363,8 @@ Pipeline *VKContext::CreateGraphicsPipeline(const PipelineDesc &desc, const char
 	VKRasterState *raster = (VKRasterState *)desc.raster;
 
 	PipelineFlags pipelineFlags = (PipelineFlags)0;
-	if (depth->info.depthTestEnable || depth->info.stencilTestEnable) {
+	const bool usesDepthStencil = depth->info.depthTestEnable || depth->info.stencilTestEnable;
+	if (usesDepthStencil) {
 		pipelineFlags |= PipelineFlags::USES_DEPTH_STENCIL;
 	}
 	// TODO: We need code to set USES_BLEND_CONSTANT here too, if we're ever gonna use those in thin3d code.
@@ -1441,7 +1442,9 @@ Pipeline *VKContext::CreateGraphicsPipeline(const PipelineDesc &desc, const char
 		gDesc.rs_provoking.provokingVertexMode = VK_PROVOKING_VERTEX_MODE_LAST_VERTEX_EXT;
 	}
 
-	pipeline->pipeline = renderManager_.CreateGraphicsPipeline(&gDesc, pipelineFlags, 1 << (size_t)RenderPassType::BACKBUFFER, VK_SAMPLE_COUNT_1_BIT, false, tag ? tag : "thin3d");
+	uint32_t variantBitmask = 1U << (size_t)RenderPassType::BACKBUFFER;
+	variantBitmask |= 1U << (size_t)(usesDepthStencil ? RenderPassType::HAS_DEPTH : RenderPassType::DEFAULT);
+	pipeline->pipeline = renderManager_.CreateGraphicsPipeline(&gDesc, pipelineFlags, variantBitmask, VK_SAMPLE_COUNT_1_BIT, false, tag ? tag : "thin3d");
 	_dbg_assert_(pipeline->pipeline);
 
 	if (desc.uniformDesc) {

@@ -150,6 +150,46 @@ static bool HasBackendChoice() {
 	return count >= 2 || (count == 1 && g_Config.IsBackendEnabled(GPUBackend::VULKAN));
 }
 
+static void BuildEnhancementsPage(SettingsPage *page) {
+	using namespace UI;
+	SettingsPageHost *host = page->Host();
+
+	page->Description({I18NCat::GRAPHICS, "GraphicsEnhancementsDescription", "Advanced graphics options. Some effects are experimental and may reduce performance or vary by game."});
+
+	page->Header("Sombras e iluminação");
+	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
+		Draw::DrawContext *currentDraw = host->PageScreenManager()->getDrawContext();
+		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0 &&
+			currentDraw && currentDraw->GetDeviceCaps().textureDepthSupported;
+	}).Hint("Sombras de contato em espaço de tela, calculadas a partir da profundidade. Não são mapas de sombra completos e dependem dos dados de luz e profundidade que cada jogo disponibiliza.");
+	page->Setting(&g_Config.fFrameEffectsShadowStrength).LiveUpdate().Enabled(&g_Config.bFrameEffectsContactShadows);
+	page->Setting(&g_Config.fFrameEffectsShadowDistance).LiveUpdate().Enabled(&g_Config.bFrameEffectsContactShadows);
+	page->Setting(&g_Config.bFrameEffectsTemporalAA).EnabledFunc([] {
+		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0;
+	}).Hint("Estabilização temporal de imagem baseada no quadro anterior. Pode reduzir cintilação, mas não substitui um TAA com vetores de movimento.");
+	page->Setting(&g_Config.bFrameEffectsMotionBlur).EnabledFunc([] {
+		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0;
+	}).Hint("Mistura temporal simples de quadros; não é desfoque direcional com vetores de movimento.");
+
+	page->Header("Modelos, resolução e texturas");
+	page->Setting(&g_Config.iInternalResolution).EnabledFunc([] {
+		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects;
+	});
+	page->Setting(&g_Config.bReplaceTextures);
+	page->Setting(&g_Config.iTexFiltering);
+	page->Setting(&g_Config.iAnisotropyLevel);
+	page->Setting(&g_Config.iTexScalingLevel);
+	page->Setting(&g_Config.iTexScalingType).EnabledFunc([] {
+		return g_Config.iTexScalingLevel > 0;
+	});
+	page->Setting(&g_Config.bTexDeposterize).EnabledFunc([] {
+		return g_Config.iTexScalingLevel > 0;
+	});
+	page->Description({I18NCat::GRAPHICS, "GeometryEnhancementLimit", "A substituição de texturas HD já é suportada por jogo. Subdivisão automática de malhas e substituição genérica de modelos 3D ainda exigem identificação de malhas, animações e transformações específicas de cada jogo; nenhum controle fictício é exibido para esses recursos."});
+
+	page->Header("Distância de renderização do jogo");
+	page->Setting(&g_Config.fRenderDistance).LiveUpdate().Hint("Multiplica o plano de corte distante das projeções em perspectiva do jogo. Esta opção é diferente do alcance das sombras, configurado acima.");
+}
 void BuildGraphicsSettings(SettingsPage *page) {
 	using namespace UI;
 	SettingsPageHost *host = page->Host();
@@ -213,10 +253,6 @@ void BuildGraphicsSettings(SettingsPage *page) {
 		}
 	}
 
-	page->Setting(&g_Config.iInternalResolution).EnabledFunc([] {
-		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects;
-	});
-
 	if (deviceType != DEVICE_TYPE_VR) {
 		page->Setting(&g_Config.bSoftwareRendering).EnabledFunc([] {
 			return !PSP_IsInited();
@@ -257,8 +293,6 @@ void BuildGraphicsSettings(SettingsPage *page) {
 	}
 #endif
 
-	page->Setting(&g_Config.bReplaceTextures);
-
 	DisplayLayoutConfig &config = g_Config.GetDisplayLayoutConfig(g_display.GetDeviceOrientation());
 
 	page->Header("Display");
@@ -273,20 +307,6 @@ void BuildGraphicsSettings(SettingsPage *page) {
 	page->Setting(&g_Config.iScreenAspectMode).LiveUpdate().Enabled(&g_Config.bScreenAspectEnabled);
 	page->Setting(&g_Config.fScreenAspectRatio).LiveUpdate().EnabledFunc([] { return g_Config.bScreenAspectEnabled && g_Config.iScreenAspectMode == 1; });
 
-	page->Header("Experimental GPU effects");
-	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
-		Draw::DrawContext *currentDraw = host->PageScreenManager()->getDrawContext();
-		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0 && currentDraw && currentDraw->GetDeviceCaps().textureDepthSupported;
-	}).Hint("Low-cost screen-space contact shading from the depth buffer. Requires single-sample rendering and is not a full dynamic light shadow map.");
-	page->Setting(&g_Config.bFrameEffectsTemporalAA).EnabledFunc([] {
-		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0;
-	}).Hint("TAA-like temporal stabilization using previous-frame color. Requires single-sample rendering; it can reduce shimmer but may ghost during fast motion.");
-	page->Setting(&g_Config.bFrameEffectsMotionBlur).EnabledFunc([] {
-		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0;
-	}).Hint("Difference-gated frame trails using previous-frame color. This is a lightweight motion-blend approximation, not velocity-based directional blur; fast-moving HUD elements may leave a faint trail.");
-
-	page->Header("Render distance");
-	page->Setting(&g_Config.fRenderDistance).LiveUpdate().Hint("Scales the far clipping plane of perspective projections. Lower values can reduce distant rasterization and pixel work, but do not eliminate draw calls or all vertex processing. Games may still apply their own object-distance limits.");
 
 	// Fullscreen mode
 	if (deviceType != DEVICE_TYPE_VR) {
@@ -338,9 +358,9 @@ void BuildGraphicsSettings(SettingsPage *page) {
 		page->Setting(&g_Config.iAnalogAltSpeedPercent);
 	}
 	page->Setting(&g_Config.iLimitFrameRateTo30).Hint({I18NCat::GRAPHICS, "LimitFrameRateTo30 Tip", "Some games run better if limited to 30 fps. Auto is recommended, Always can cause problems in some games."});
-	page->Setting(&g_Config.iFPSLimit).Hint({I18NCat::GRAPHICS, "FPSLimit Tip", "GPU frame-completion ceiling from 1 to 1000 FPS; 0 means unlimited. It does not change the emulated PSP refresh or create new game frames. To try higher game frame rates, change Display refresh rate in Developer Tools; games tied to VBlank may speed up or behave incorrectly at nonstandard rates."});
 
 	page->Header();
+	page->Link({I18NCat::GRAPHICS, "Melhorias"}, I18NCat::GRAPHICS, &BuildEnhancementsPage).Hint({I18NCat::GRAPHICS, "Advanced graphics improvements"});
 	page->Link({I18NCat::GRAPHICS, "Speed Hacks"}, I18NCat::GRAPHICS, &BuildSpeedHacksPage).Hint({I18NCat::GRAPHICS, "SpeedHacksHint", "These settings can cause rendering errors"});
 
 	page->Header();
