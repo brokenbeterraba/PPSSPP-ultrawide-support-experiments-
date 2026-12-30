@@ -152,6 +152,14 @@ public:
 		return preferredLight_ >= 0 ? &lights_[preferredLight_] : nullptr;
 	}
 
+	bool HasDirectional3DLight() const {
+		for (const GEFrameSceneLight &light : lights_) {
+			if (light.enabled && light.directional && light.direction3DValid)
+				return true;
+		}
+		return false;
+	}
+
 	// Lightweight census of draw batches suitable for later shadow-map replay.
 	// A hardware-transform candidate is not yet a proven shadow caster: clipping and
 	// backend-specific fallbacks can still move it to the software path.
