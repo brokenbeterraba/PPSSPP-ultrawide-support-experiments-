@@ -26,7 +26,7 @@ O marcador é limitado à instância principal do PPSSPP para não confundir a s
 - Não prova que o último crash foi causado pelos efeitos; bloqueia os efeitos experimentais até que o usuário libere explicitamente o modo seguro.
 - Não substitui o mecanismo existente de fallback para crashes de inicialização do backend Vulkan.
 
-Se o diretório DUMP não puder ser escrito durante a execução normal, o log registra que não foi possível armar o marcador e a recuperação automática de um crash futuro não pode ser garantida. Se um marcador de crash já existir, mas o arquivo persistente de modo seguro não puder ser criado, o PPSSPP **não arquiva nem apaga** o marcador original. Ele mantém o modo seguro na sessão e conserva o marcador no encerramento normal, tentando novamente na próxima inicialização. As operações de gravação/remoção do marcador de execução também são repetidas em frames posteriores quando falham.
+Se o diretório DUMP não puder ser escrito durante a execução normal, o log registra que não foi possível armar o marcador e a recuperação automática de um crash futuro não pode ser garantida. Se um marcador de crash já existir, mas o arquivo persistente de modo seguro não puder ser criado, o PPSSPP **não arquiva nem apaga** o marcador original. Ele mantém o modo seguro na sessão e conserva o marcador no encerramento normal, tentando novamente na próxima inicialização. As operações de gravação/remoção do marcador de execução também são repetidas em frames posteriores quando falham. A leitura, criação, arquivamento e remoção dos marcadores são serializadas com mutex, evitando disputa entre o callback da interface e o thread gráfico.
 
 ## Verificação manual
 
