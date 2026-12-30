@@ -104,6 +104,8 @@ require("Core/Config.cpp", [
 require("UI/Settings/GraphicsPage.cpp", [
     "bFrameEffectsContactShadows", "bFrameEffectsTemporalAA",
     "bFrameEffectsMotionBlur",
+    "Para visualizar os efeitos experimentais, selecione Vulkan",
+    "Vulkan ativo. Ative pelo menos um efeito abaixo",
 ])
 
 # Experimental effects are intentionally gated to Vulkan in both UI and render paths.
