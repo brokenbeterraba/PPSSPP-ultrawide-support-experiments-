@@ -64,13 +64,13 @@ A classificação de transformação ocorre em `DrawEngineVulkan::Flush`, depois
 
 ## Próxima arquitetura proposta
 
-1. Avaliar o layout de replay e guardar referências temporárias aos buffers/offsets de draws elegíveis, sem reter recursos além do frame.
-2. Capturar os dados 3D da luz GE e definir um primeiro perfil restrito a uma luz direcional.
-3. Alocar uma depth map pequena, com orçamento explícito e fallback automático.
-4. Reexecutar apenas os draws compatíveis num passe de profundidade da luz. No início, excluir skinned/alpha-tested/transparentes se não houver suporte seguro.
-5. Separar a imagem da cena do HUD para aplicar a sombra antes da composição 2D.
-6. Aplicar PCF de baixo custo e oferecer uma visualização de depuração da depth map.
-7. Habilitar por jogo, com fallback desligado para jogos incompatíveis.
+1. Validar quais shaders/estados Vulkan podem ser repetidos sem depender de texturas, blending, clip planes ou UBOs que mudem o resultado de profundidade.
+2. Calcular bounds de cena/casters a partir das geometrias compatíveis e construir a matriz de vista/projeção da luz direcional. A câmera e o vetor 3D da luz já são capturados para diagnóstico, mas ainda não há bounds nem matriz de luz.
+3. Criar uma estrutura de draw packet temporária que mantenha referências aos buffers/offsets/índices e aos UBOs necessários, respeitando a vida útil do push pool e do command buffer.
+4. Alocar um target de profundidade dedicado com formato/uso suportados, limites de memória e fallback automático. A implementação precisa confirmar como o render pass Vulkan do fork permite depth-only ou um attachment de cor descartável.
+5. Reexecutar apenas os draws que passaram pela validação real num passe de profundidade da luz, mantendo consistência de viewport, winding, depth convention e clipping.
+6. Separar a imagem da cena do HUD para aplicar a sombra antes da composição 2D.
+7. Aplicar PCF de baixo custo, diagnóstico da depth map e habilitação por jogo, sempre com fallback desligado para jogos incompatíveis.
 
 ## Perfil inicial recomendado para hardware móvel
 
