@@ -32,6 +32,7 @@
 #include "Core/Config.h"
 #include "GPU/GPUCommon.h"
 #include "GPU/Common/DrawEngineCommon.h"
+#include "GPU/Common/FrameEffects.h"
 #include "GPU/Common/FramebufferManagerCommon.h"
 #include "GPU/GPUStateSIMDUtil.h"
 #include "GPU/Common/SplineCommon.h"
@@ -89,8 +90,11 @@ void DrawEngineCommon::Init() {
 }
 
 void DrawEngineCommon::BeginFrame() {
-	const bool enabled = g_Config.bFrameEffectsContactShadows || g_Config.bFrameEffectsTemporalAA || g_Config.bFrameEffectsMotionBlur;
-	frameScene_.BeginFrame(enabled, g_Config.bFrameEffectsContactShadows);
+	// GE scene capture is needed only by the Vulkan contact-shadow path. Keep it
+	// out of OpenGL/software runs and while persistent safe mode is active.
+	const bool captureScene = g_Config.iGPUBackend == (int)GPUBackend::VULKAN &&
+		g_Config.bFrameEffectsContactShadows && !FrameEffects::SafeModeActive();
+	frameScene_.BeginFrame(captureScene, captureScene);
 }
 
 std::vector<std::string> DrawEngineCommon::DebugGetVertexLoaderIDs() {
