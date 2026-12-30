@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstring>
 #include <cmath>
+#include <cstdint>
 
 #include "Common/GPU/ShaderWriter.h"
 #include "Common/Log.h"
@@ -82,6 +83,8 @@ static const UniformBufferDesc g_frameEffectsUniformDesc = {
 		{ "depthScale", -1, 13, UniformType::FLOAT1, 60 },
 	}
 };
+static constexpr uint64_t kFrameEffectsMaxTargetBytes = 16ull * 1024ull * 1024ull;
+
 static const SamplerDef g_frameEffectsSamplers[] = {
 	{ 0, "sourceTex", SamplerFlags::ARRAY_ON_VULKAN },
 	{ 1, "depthTex", SamplerFlags::ARRAY_ON_VULKAN },
@@ -94,9 +97,12 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 
 	char vertexCode[2048];
 	ShaderWriter vertexWriter(vertexCode, language, ShaderStage::Vertex);
-	vertexWriter.BeginVSMain(g_frameEffectsInputs, Slice<UniformDef>::empty(), g_frameEffectsVaryings);
+	vertexWriter.BeginVSMain(g_frameEffectsInputs, g_frameEffectsUniformDefs, g_frameEffectsVaryings);
 	vertexWriter.C("  v_texcoord = a_texcoord0;\n");
-	vertexWriter.C("  gl_Position = vec4(a_position, 0.0, 1.0);\n");
+	// PowerVR Rogue drivers can overrun the dynamic-UBO stage table when a stage skips
+	// a bound UBO. Consume a real, always-positive dimension uniform in the vertex stage.
+	vertexWriter.C("  float texelGuard = texelSize.x > 0.0 ? 1.0 : 0.0;\n");
+	vertexWriter.C("  gl_Position = vec4(a_position, 0.0, texelGuard);\n");
 	vertexWriter.EndVSMain(g_frameEffectsVaryings);
 
 	// ShaderWriter appends without capacity checks; leave headroom for backend-specific expansions.
@@ -292,6 +298,25 @@ bool FrameEffects::EnsureTargets(int width, int height, int targetCount) {
 		return false;
 	if (!draw_ || width <= 0 || height <= 0)
 		return false;
+
+	// FrameEffects targets are RGBA8 on Vulkan. Bound their aggregate allocation before
+	// asking the backend to create images, especially on low-memory mobile GPUs.
+	const uint64_t estimatedBytes = (uint64_t)width * (uint64_t)height * 4ull * (uint64_t)targetCount;
+	if (estimatedBytes > kFrameEffectsMaxTargetBytes) {
+		ERROR_LOG(Log::G3D, "FrameEffects: refusing %d targets at %dx%d (estimated %llu bytes; budget %llu bytes)",
+			targetCount, width, height, (unsigned long long)estimatedBytes, (unsigned long long)kFrameEffectsMaxTargetBytes);
+		ReleaseTargets();
+		targetAllocationFailed_ = true;
+		failedTargetWidth_ = width;
+		failedTargetHeight_ = height;
+		failedTargetCount_ = targetCount;
+		return false;
+	}
+
+	// Drop obsolete targets before allocating replacements to avoid doubling peak GPU memory.
+	if (targetCount_ > 0)
+		ReleaseTargets();
+
 	Draw::FramebufferDesc desc{ width, height, 1, 1, 0, false, "frame-effects-target" };
 	Draw::Framebuffer *created[3]{};
 	for (int i = 0; i < targetCount; ++i) {
@@ -430,10 +455,11 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		pass.clearStencil = 0;
 		pass.tag = effectMode < 0.5f ? "FrameEffectsShadow" : "FrameEffectsTemporal";
 		draw_->BindFramebufferAsRenderTarget(output, pass, pass.tag);
-		draw_->BindFramebufferAsTexture(input, 0, Draw::Aspect::COLOR_BIT, 0);
+		// ARRAY_ON_VULKAN samplers require the all-layers 2D-array view, even for a one-layer target.
+		draw_->BindFramebufferAsTexture(input, 0, Draw::Aspect::COLOR_BIT, -1);
 		draw_->BindFramebufferAsTexture(depthInput ? depthInput : input, 1,
-			depthInput ? Draw::Aspect::DEPTH_BIT : Draw::Aspect::COLOR_BIT, 0);
-		draw_->BindFramebufferAsTexture(historyInput ? historyInput : input, 2, Draw::Aspect::COLOR_BIT, 0);
+			depthInput ? Draw::Aspect::DEPTH_BIT : Draw::Aspect::COLOR_BIT, -1);
+		draw_->BindFramebufferAsTexture(historyInput ? historyInput : input, 2, Draw::Aspect::COLOR_BIT, -1);
 		Draw::SamplerState *samplers[3] = { sampler_, sampler_, sampler_ };
 		draw_->BindSamplerStates(0, 3, samplers);
 		draw_->BindPipeline(pipeline_);
