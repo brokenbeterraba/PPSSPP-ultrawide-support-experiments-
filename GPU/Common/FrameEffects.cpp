@@ -544,7 +544,6 @@ void FrameEffects::Reset() {
 	writeIndex_ = 0;
 	lastOutputIndex_ = 0;
 	lastProcessedFrame_ = -1;
-	lastSource_ = nullptr;
 }
 
 Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber, float shadowStrength, float shadowDistancePixels) {
@@ -587,14 +586,13 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		return source;
 	}
 
-	// A framebuffer switch can represent a different scene/camera even when the
-	// dimensions match. Never blend temporal history from the previous source into it.
-	if (lastSource_ != source) {
+	// A frame counter rollback indicates a reset/load boundary. Invalidate temporal
+	// history without treating normal PSP double-buffer alternation as a new scene.
+	if (historyValid_ && lastProcessedFrame_ >= 0 && frameNumber < lastProcessedFrame_) {
 		historyValid_ = false;
 		lastProcessedFrame_ = -1;
 		writeIndex_ = 0;
 		lastOutputIndex_ = 0;
-		lastSource_ = source;
 	}
 
 	float lightVectorX = 0.0f;
