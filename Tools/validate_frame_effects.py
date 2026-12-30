@@ -72,7 +72,7 @@ require("UI/Settings/GraphicsPage.cpp", [
 require("UI/Settings/GraphicsPage.cpp", [
     "FrameEffectsVulkanBackendAvailable(SettingsPageHost *host)",
     "currentDraw->GetShaderLanguageDesc().shaderLanguage == GLSL_VULKAN",
-    "Available somente no Vulkan.",
+    "Disponível somente no Vulkan.",
     "g_Config.bFrameEffectsContactShadows && FrameEffectsVulkanBackendAvailable(host)",
 ])
 require("GPU/Common/FramebufferManagerCommon.cpp", [
