@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Common/GPU/thin3d.h"
+// GetSysDirectory() and DIRECTORY_DUMP, used by FrameEffects.cpp.
+#include "Core/Util/PathUtil.h"
 #include "GPU/Common/GEFrameScene.h"
 
 // Optional GPU-resident display effects, independent of the legacy user post-shader chain.
