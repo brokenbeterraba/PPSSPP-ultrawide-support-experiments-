@@ -24,7 +24,7 @@ Isto é uma base promissora para uma passagem adicional de profundidade na próp
 
 ### 2. Censo dos draws elegíveis e filtros mínimos
 
-O censo agora conta draws depois que `DrawEngineVulkan::Flush` enfileira efetivamente o comando `Draw`/`DrawIndexed`, não em `SubmitPrim` nem antes da emissão. `hardwareTransformDraws` representa a rota de hardware real. Além disso, `shadowReplayCandidates` conta apenas draws triangulares em HW transform sem skinning (incluindo pesos processados pela GPU), qualquer estado especial de clipping (incluindo fallback por CPU), alpha test, blending, color test, clear mode, stencil test ou anti-aliasing. Os rejeitados são separados por motivo no log. Isso é apenas pré-seleção conservadora: ainda não comprova que os draws possam ser reproduzidos num pipeline de luz.
+O censo agora conta draws depois que `DrawEngineVulkan::Flush` enfileira efetivamente o comando `Draw`/`DrawIndexed`, não em `SubmitPrim` nem antes da emissão. `hardwareTransformDraws` representa a rota de hardware real. Além disso, `shadowReplayCandidates` conta apenas draws triangulares em HW transform que não usam skinning (incluindo pesos processados pela GPU) e não apresentam estado especial de clipping (incluindo fallback por CPU), alpha test, blending, color test, clear mode, stencil test ou anti-aliasing. Os rejeitados são separados por motivo no log. Isso é apenas pré-seleção conservadora: ainda não comprova que os draws possam ser reproduzidos num pipeline de luz.
 
 ### 3. Nem todo draw serve como caster
 
@@ -56,11 +56,11 @@ A futura arquitetura de sombras precisa preservar a cena 3D separadamente ou ins
 - draws em through mode;
 - draws com skinning no decoder;
 - número de vértices submetidos;
-- candidatos conservadores a replay de sombra e rejeições por skinning, clipping por CPU, estado do pixel pipeline e primitiva não triangular.
+- candidatos conservadores a replay de sombra e rejeições por skinning, estados especiais de clipping, estado do pixel pipeline e primitiva não triangular.
 
 `FrameEffects::Process` escreve uma linha de diagnóstico no log de gráficos na primeira amostra e, depois, periodicamente (aproximadamente a cada 1.800 frames). Como o log já é anexado a `melhorias_diagnostico.txt`, o usuário pode enviar esse TXT para identificar quais jogos têm candidatos úteis.
 
-A classificação de transformação ocorre em `DrawEngineVulkan::Flush`, depois da decisão final `useHWTransform` e dos fallbacks de clipping/flat shading. O caminho HW registra o draw somente depois que `Draw`/`DrawIndexed` é enfileirado; o caminho SW registra somente depois do `DrawIndexed` de vértices transformados. Os candidatos preliminares são filtrados para excluir skinning, estado especial de clipping, alpha test, blending, color test, clear mode e primitivas não triangulares. Ainda não é uma lista de casters validados: falta verificar compatibilidade real do shader, matrizes, profundidade e textura alfa no futuro passe. O censo é ligado somente quando Vulkan está selecionado, sombras de contato estão habilitadas e o modo seguro não está ativo. A linha de log é emitida antes de verificar suporte de depth/allocação dos efeitos, para ainda registrar jogos sem um caminho de profundidade compatível; repete-se a cada 1.800 frames e quando o contador de frames reinicia.
+A classificação de transformação ocorre em `DrawEngineVulkan::Flush`, depois da decisão final `useHWTransform` e dos fallbacks de clipping/flat shading. O caminho HW registra o draw somente depois que `Draw`/`DrawIndexed` é enfileirado; o caminho SW registra somente depois do `DrawIndexed` de vértices transformados. Os candidatos preliminares são filtrados para excluir todos os draws com pesos de skinning, qualquer estado especial de clipping, alpha test, blending, color test, clear mode, stencil test, anti-aliasing e primitivas não triangulares. Ainda não é uma lista de casters validados: falta verificar compatibilidade real do shader, matrizes, profundidade e textura alfa no futuro passe. O censo é ligado somente quando Vulkan está selecionado, sombras de contato estão habilitadas e o modo seguro não está ativo. A linha de log é emitida antes de verificar suporte de depth/allocação dos efeitos, para ainda registrar jogos sem um caminho de profundidade compatível; repete-se a cada 1.800 frames e quando o contador de frames reinicia.
 
 ## Próxima arquitetura proposta
 
