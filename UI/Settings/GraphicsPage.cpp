@@ -45,6 +45,13 @@ static bool UsingHardwareTextureScaling() {
 	return g_Config.bTexHardwareScaling && (GetGPUBackend() == GPUBackend::VULKAN || GetGPUBackend() == GPUBackend::METAL) && !g_Config.bSoftwareRendering;
 }
 
+static bool FrameEffectsVulkanBackendAvailable(SettingsPageHost *host) {
+	if (!host || g_Config.bSoftwareRendering || g_Config.bSkipBufferEffects || g_Config.iMultiSampleLevel != 0)
+		return false;
+	Draw::DrawContext *currentDraw = host->PageScreenManager()->getDrawContext();
+	return currentDraw && currentDraw->GetShaderLanguageDesc().shaderLanguage == GLSL_VULKAN;
+}
+
 static std::string TextureTranslateName(std::string_view value) {
 	const TextureShaderInfo *info = GetTextureShaderInfo(value);
 	if (info) {
@@ -159,17 +166,20 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 	page->Header("Sombras e iluminação");
 	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
 		Draw::DrawContext *currentDraw = host->PageScreenManager()->getDrawContext();
-		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0 &&
-			currentDraw && currentDraw->GetDeviceCaps().textureDepthSupported;
-	}).Hint("Sombras de contato em espaço de tela, calculadas a partir da profundidade. Não são mapas de sombra completos e dependem dos dados de luz e profundidade que cada jogo disponibiliza.");
-	page->Setting(&g_Config.fFrameEffectsShadowStrength).LiveUpdate().Enabled(&g_Config.bFrameEffectsContactShadows);
-	page->Setting(&g_Config.fFrameEffectsShadowDistance).LiveUpdate().Enabled(&g_Config.bFrameEffectsContactShadows);
-	page->Setting(&g_Config.bFrameEffectsTemporalAA).EnabledFunc([] {
-		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0;
-	}).Hint("Estabilização temporal de imagem baseada no quadro anterior. Pode reduzir cintilação, mas não substitui um TAA com vetores de movimento.");
-	page->Setting(&g_Config.bFrameEffectsMotionBlur).EnabledFunc([] {
-		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0;
-	}).Hint("Mistura temporal simples de quadros; não é desfoque direcional com vetores de movimento.");
+		return FrameEffectsVulkanBackendAvailable(host) && currentDraw && currentDraw->GetDeviceCaps().textureDepthSupported;
+	}).Hint("Disponível somente no Vulkan. Sombras de contato em espaço de tela, calculadas a partir da profundidade; ainda não são mapas de sombra completos.");
+	page->Setting(&g_Config.fFrameEffectsShadowStrength).LiveUpdate().EnabledFunc([host] {
+		return g_Config.bFrameEffectsContactShadows && FrameEffectsVulkanBackendAvailable(host);
+	});
+	page->Setting(&g_Config.fFrameEffectsShadowDistance).LiveUpdate().EnabledFunc([host] {
+		return g_Config.bFrameEffectsContactShadows && FrameEffectsVulkanBackendAvailable(host);
+	});
+	page->Setting(&g_Config.bFrameEffectsTemporalAA).EnabledFunc([host] {
+		return FrameEffectsVulkanBackendAvailable(host);
+	}).Hint("Disponível somente no Vulkan. Estabilização temporal de imagem baseada no quadro anterior; não substitui um TAA com vetores de movimento.");
+	page->Setting(&g_Config.bFrameEffectsMotionBlur).EnabledFunc([host] {
+		return FrameEffectsVulkanBackendAvailable(host);
+	}).Hint("Disponível somente no Vulkan. Mistura temporal simples de quadros; não é desfoque direcional com vetores de movimento.");
 
 	page->Header("Distância de renderização do jogo");
 	page->Setting(&g_Config.fRenderDistance).LiveUpdate().Hint("Multiplica o plano de corte distante das projeções em perspectiva do jogo. Esta opção é diferente do alcance das sombras, configurado acima.");
