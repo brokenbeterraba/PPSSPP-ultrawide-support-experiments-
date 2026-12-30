@@ -46,6 +46,29 @@ require("GPU/Common/GEFrameScene.h", [
     "CaptureDepthConvention", "HasStableDepthConvention",
     "DepthReversed()", "DepthFar()", "DepthScale()",
 ])
+
+# Shadow-map feasibility census: metadata only, no guest geometry copies.
+require("GPU/Common/GEFrameScene.h", [
+    "void CaptureDraw(bool throughMode, bool hardwareTransformCandidate, bool skinned, int vertexCount)",
+    "HardwareTransformCandidates()",
+    "SoftwareTransformBatches()",
+    "ThroughModeBatches()",
+    "SkinnedDrawBatches()",
+    "SubmittedVertices()",
+    "A hardware-transform candidate is not yet a proven shadow caster",
+])
+require("GPU/Common/DrawEngineCommon.cpp", [
+    "frameScene_.CaptureDraw(gstate.isModeThrough(), CanUseHardwareTransform(prim), dec_->skinInDecode, vertexCount)",
+    "without copying guest geometry to the CPU",
+])
+require("GPU/Common/FrameEffects.cpp", [
+    "FrameEffects scene census:",
+    "hardwareTransformCandidates=%u",
+    "softwareTransformBatches=%u",
+    "throughModeBatches=%u",
+    "skinnedBatches=%u",
+    "lastSceneStatsLogFrame_",
+])
 require("GPU/Common/FramebufferManagerCommon.cpp", [
     "frameEffects_.Process(", "gpuStats.totals.numFlips",
     "presentation_->RunPostshaderPasses(config, flags",
