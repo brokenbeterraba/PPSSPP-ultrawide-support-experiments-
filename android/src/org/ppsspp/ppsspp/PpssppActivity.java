@@ -1585,9 +1585,8 @@ public boolean dispatchKeyEvent(KeyEvent event) {
 		return super.onGenericMotionEvent(event);
 	}
 
-	@SuppressLint("NewApi")
+	@SuppressLint({"NewApi", "GestureBackNavigation"})
 	@Override
-	@SuppressLint("GestureBackNavigation")
 public boolean onKeyDown(int keyCode, KeyEvent event) {
 		if (m_hasNoNativeBinary) {
 			return super.onKeyDown(keyCode, event);
@@ -1626,9 +1625,8 @@ public boolean onKeyDown(int keyCode, KeyEvent event) {
 		}
 	}
 
-	@SuppressLint("NewApi")
+	@SuppressLint({"NewApi", "GestureBackNavigation"})
 	@Override
-	@SuppressLint("GestureBackNavigation")
 public boolean onKeyUp(int keyCode, KeyEvent event) {
 		if (m_hasNoNativeBinary) {
 			return super.onKeyUp(keyCode, event);
