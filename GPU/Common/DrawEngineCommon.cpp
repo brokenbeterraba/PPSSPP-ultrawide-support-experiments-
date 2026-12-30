@@ -1567,6 +1567,7 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 	// Keep compact GE metadata. Final draw-path classification is recorded by Vulkan after fallback decisions.
 	if (frameScene_.CapturesLights() && !gstate.isModeThrough()) {
 		frameScene_.CaptureDepthConvention(gstate.getViewportZScale(), gstate.getViewportZCenter());
+		frameScene_.CaptureViewProjection(gstate.viewMatrix, gstate.projMatrix);
 		for (int lightIndex = 0; lightIndex < GEFrameScene::MAX_LIGHTS; ++lightIndex) {
 			GEFrameSceneLight light{};
 			light.enabled = gstate.isLightingEnabled() && gstate.isLightChanEnabled(lightIndex);
@@ -1582,9 +1583,18 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 						x *= invLength;
 						y *= invLength;
 						z *= invLength;
+						light.geDirection[0] = x;
+						light.geDirection[1] = y;
+						light.geDirection[2] = z;
 						const float *view = gstate.viewMatrix;
-						light.screenVector[0] = view[0] * x + view[3] * y + view[6] * z;
-						light.screenVector[1] = -(view[1] * x + view[4] * y + view[7] * z);
+						light.viewDirection[0] = view[0] * x + view[3] * y + view[6] * z;
+						light.viewDirection[1] = view[1] * x + view[4] * y + view[7] * z;
+						light.viewDirection[2] = view[2] * x + view[5] * y + view[8] * z;
+						const float viewLengthSq = light.viewDirection[0] * light.viewDirection[0] +
+							light.viewDirection[1] * light.viewDirection[1] + light.viewDirection[2] * light.viewDirection[2];
+						light.direction3DValid = std::isfinite(viewLengthSq) && viewLengthSq > 0.000001f;
+						light.screenVector[0] = light.viewDirection[0];
+						light.screenVector[1] = -light.viewDirection[1];
 						light.screenVectorValid = std::isfinite(light.screenVector[0]) && std::isfinite(light.screenVector[1]) &&
 							(light.screenVector[0] * light.screenVector[0] + light.screenVector[1] * light.screenVector[1]) > 0.000001f;
 					}
