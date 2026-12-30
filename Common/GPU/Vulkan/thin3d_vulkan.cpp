@@ -219,7 +219,9 @@ private:
 bool VKShaderModule::Compile(VulkanContext *vulkan, const uint8_t *data, size_t size) {
 	// We'll need this to free it later.
 	vulkan_ = vulkan;
-	source_ = (const char *)data;
+	// ShaderModule::Compile supplies an explicit byte count; do not read past it
+	// by assuming the source buffer is null-terminated.
+	source_.assign(reinterpret_cast<const char *>(data), size);
 	std::vector<uint32_t> spirv;
 	std::string errorMessage;
 	if (!GLSLtoSPV(vkstage_, source_.c_str(), GLSLVariant::VULKAN, spirv, &errorMessage, &g_spirvCache)) {
