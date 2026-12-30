@@ -266,6 +266,18 @@ else:
 
 
 
+# Temporal history must invalidate on frame counter rollback, not framebuffer pointer swaps.
+require("GPU/Common/FrameEffects.cpp", [
+    "frameNumber < lastProcessedFrame_",
+    "historyValid_ = false",
+    "lastProcessedFrame_ = -1",
+    "const bool duplicateFrame = historyValid_ && lastProcessedFrame_ == frameNumber",
+])
+require("GPU/Common/FrameEffects.h", [
+    "int lastProcessedFrame_ = -1;",
+])
+
+
 # Keep the scene-census printf format and its variadic arguments in lockstep.
 effects_source = (ROOT / "GPU/Common/FrameEffects.cpp").read_text(encoding="utf-8", errors="replace")
 census_prefix = 'INFO_LOG(Log::G3D, "FrameEffects scene census: '
