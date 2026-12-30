@@ -17,6 +17,7 @@
 namespace {
 
 static std::atomic<bool> g_frameEffectsSafeMode{ false };
+static std::atomic<bool> g_frameEffectsSafeModePersisted{ false };
 static std::atomic<int> g_frameEffectsCrashGuardRequest{ -1 };
 
 static Path FrameEffectsCrashGuardPath() {
@@ -39,6 +40,7 @@ bool FrameEffects::RecoverCrashGuard() {
 
 	const Path safeModePath = FrameEffectsSafeModePath();
 	if (File::Exists(safeModePath)) {
+		g_frameEffectsSafeModePersisted.store(true);
 		g_frameEffectsSafeMode.store(true);
 		NOTICE_LOG(Log::System, "Graphics enhancements safe mode remains active until explicitly disabled in the Improvements settings");
 		return true;
@@ -53,8 +55,9 @@ bool FrameEffects::RecoverCrashGuard() {
 	bool safeModePersisted = File::Exists(safeModePath);
 	if (!safeModePersisted)
 		safeModePersisted = File::CreateEmptyFile(safeModePath);
+	g_frameEffectsSafeModePersisted.store(safeModePersisted);
 	if (!safeModePersisted) {
-		// Keep the crash marker armed. Archiving it without a persistent safe-mode marker
+		// Keep the crash marker armed. Archiving it or clearing it during shutdown
 		// would allow the next launch to re-enable the effect and repeat the crash.
 		WARN_LOG(Log::System, "Could not persist graphics enhancements safe mode; keeping the crash marker for the next launch");
 		return true;
@@ -86,6 +89,7 @@ bool FrameEffects::ClearSafeMode() {
 		return false;
 	}
 	g_frameEffectsSafeMode.store(false);
+	g_frameEffectsSafeModePersisted.store(false);
 	g_frameEffectsCrashGuardRequest.store(-1);
 	NOTICE_LOG(Log::System, "Graphics enhancements safe mode disabled by user");
 	return true;
@@ -124,6 +128,13 @@ void FrameEffects::UpdateCrashGuard(bool effectsActive) {
 void FrameEffects::ClearCrashGuard() {
 	if (!IsFirstInstance())
 		return;
+	if (SafeModeActive() && !g_frameEffectsSafeModePersisted.load()) {
+		// Without a persistent safe-mode marker, the original crash marker is the
+		// only durable protection against re-enabling effects on the next launch.
+		WARN_LOG(Log::System, "Keeping graphics enhancements crash marker because safe mode could not be persisted");
+		g_frameEffectsCrashGuardRequest.store(-1);
+		return;
+	}
 	const Path markerPath = FrameEffectsCrashGuardPath();
 	if (File::Exists(markerPath) && !File::Delete(markerPath, true)) {
 		WARN_LOG(Log::System, "Could not clear graphics enhancements crash guard during clean shutdown: %s", markerPath.c_str());
