@@ -50,8 +50,14 @@ bool FrameEffects::RecoverCrashGuard() {
 
 	g_frameEffectsSafeMode.store(true);
 	File::CreateFullPath(safeModePath.NavigateUp());
-	if (!File::Exists(safeModePath) && !File::CreateEmptyFile(safeModePath)) {
-		WARN_LOG(Log::System, "Could not persist graphics enhancements safe mode; it will protect this session only");
+	bool safeModePersisted = File::Exists(safeModePath);
+	if (!safeModePersisted)
+		safeModePersisted = File::CreateEmptyFile(safeModePath);
+	if (!safeModePersisted) {
+		// Keep the crash marker armed. Archiving it without a persistent safe-mode marker
+		// would allow the next launch to re-enable the effect and repeat the crash.
+		WARN_LOG(Log::System, "Could not persist graphics enhancements safe mode; keeping the crash marker for the next launch");
+		return true;
 	}
 	const Path recoveredPath = markerPath.NavigateUp() / "melhorias_crash_detectado.txt";
 	File::Delete(recoveredPath, true);
@@ -90,22 +96,29 @@ void FrameEffects::UpdateCrashGuard(bool effectsActive) {
 		return;
 
 	const int requested = effectsActive ? 1 : 0;
-	if (g_frameEffectsCrashGuardRequest.exchange(requested) == requested)
+	if (g_frameEffectsCrashGuardRequest.load() == requested)
 		return;
 
 	const Path markerPath = FrameEffectsCrashGuardPath();
+	bool updated = false;
 	if (effectsActive) {
 		File::CreateFullPath(markerPath.NavigateUp());
-		if (!File::Exists(markerPath) && !File::CreateEmptyFile(markerPath)) {
+		updated = File::Exists(markerPath);
+		if (!updated)
+			updated = File::CreateEmptyFile(markerPath);
+		if (!updated) {
 			WARN_LOG(Log::System, "Could not arm graphics enhancements crash guard: %s", markerPath.c_str());
 		} else {
-			INFO_LOG(Log::System, "Graphics enhancements crash guard armed");
+			INFO_LOG(Log::G3D, "Graphics enhancements crash guard armed");
 		}
 	} else if (File::Exists(markerPath) && !File::Delete(markerPath, true)) {
 		WARN_LOG(Log::System, "Could not clear graphics enhancements crash guard: %s", markerPath.c_str());
 	} else {
-		INFO_LOG(Log::System, "Graphics enhancements crash guard disarmed");
+		updated = true;
+		INFO_LOG(Log::G3D, "Graphics enhancements crash guard disarmed");
 	}
+	// Failed I/O must remain retryable on the next renderer initialization/frame.
+	g_frameEffectsCrashGuardRequest.store(updated ? requested : -1);
 }
 
 void FrameEffects::ClearCrashGuard() {
