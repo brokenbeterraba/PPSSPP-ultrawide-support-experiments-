@@ -24,7 +24,7 @@ Isto é uma base promissora para uma passagem adicional de profundidade na próp
 
 ### 2. Censo dos draws elegíveis e filtros mínimos
 
-O censo agora conta draws depois que `DrawEngineVulkan::Flush` enfileira efetivamente o comando `Draw`/`DrawIndexed`, não em `SubmitPrim` nem antes da emissão. `hardwareTransformDraws` representa a rota de hardware real. Além disso, `shadowReplayCandidates` conta apenas draws triangulares em HW transform sem skinning, clipping por CPU, alpha test, blending, color test ou clear mode. Os rejeitados são separados por motivo no log. Isso é apenas pré-seleção conservadora: ainda não comprova que os draws possam ser reproduzidos num pipeline de luz.
+O censo agora conta draws depois que `DrawEngineVulkan::Flush` enfileira efetivamente o comando `Draw`/`DrawIndexed`, não em `SubmitPrim` nem antes da emissão. `hardwareTransformDraws` representa a rota de hardware real. Além disso, `shadowReplayCandidates` conta apenas draws triangulares em HW transform sem skinning (incluindo pesos processados pela GPU), clipping por CPU, alpha test, blending, color test ou clear mode. Os rejeitados são separados por motivo no log. Isso é apenas pré-seleção conservadora: ainda não comprova que os draws possam ser reproduzidos num pipeline de luz.
 
 ### 3. Nem todo draw serve como caster
 
@@ -34,7 +34,7 @@ O motor tem pelo menos três categorias que precisam de tratamento diferente:
 - **Draws com transformação por software:** o caminho `RunSoftwareTransform` produz vértices transformados para a tela. Isso não fornece diretamente posições de mundo reutilizáveis para shadow mapping.
 - **Through mode:** frequentemente representa HUD, texto e elementos 2D. Não deve projetar sombras 3D na primeira versão.
 
-Skinned meshes são excluídos da pré-seleção inicial e precisarão de um caminho específico. Mesmo os draws elegíveis ainda precisam de compatibilidade validada com o pipeline de luz.
+Todos os draws com pesos de skinning são excluídos da pré-seleção, independentemente de o skinning ser executado pelo decoder na CPU ou pelo shader no Vulkan. O teste combina `dec_->skinInDecode` com `lastVType_ & GE_VTYPE_WEIGHT_MASK`; isso evita tratar meshes com skinning por hardware como casters estáticos. Mesmo os draws elegíveis ainda precisam de compatibilidade validada com o pipeline de luz.
 
 ### 4. Luzes atuais não bastam para uma matriz de sombra
 
