@@ -252,6 +252,20 @@ if min(sw_branch, sw_draw, sw_capture) < 0 or sw_capture < sw_draw:
     errors.append("Vulkan census: SW draw must be counted only after the transformed DrawIndexed enqueue")
 
 
+# Every experimental UI control must be disabled while safe mode is active.
+enhancements_ui = (ROOT / "UI/Settings/GraphicsPage.cpp").read_text(encoding="utf-8", errors="replace")
+enhancements_start = enhancements_ui.find("void BuildEnhancementsSettings(SettingsPage *page)")
+enhancements_end = enhancements_ui.find("void BuildGraphicsSettings(SettingsPage *page)", enhancements_start)
+checks += 1
+if enhancements_start < 0 or enhancements_end < 0:
+    errors.append("Improvements page: safe-mode gating boundary is missing")
+else:
+    enhancements_block = enhancements_ui[enhancements_start:enhancements_end]
+    if enhancements_block.count("!FrameEffects::SafeModeActive()") != 4:
+        errors.append("Improvements page: all four experimental effect controls must be disabled in safe mode")
+
+
+
 # Keep the scene-census printf format and its variadic arguments in lockstep.
 effects_source = (ROOT / "GPU/Common/FrameEffects.cpp").read_text(encoding="utf-8", errors="replace")
 census_prefix = 'INFO_LOG(Log::G3D, "FrameEffects scene census: '
