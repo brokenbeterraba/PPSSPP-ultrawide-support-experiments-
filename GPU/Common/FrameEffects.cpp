@@ -5,12 +5,86 @@
 #include <cstring>
 #include <cmath>
 #include <cstdint>
+#include <atomic>
 
+#include "Common/File/FileUtil.h"
 #include "Common/GPU/ShaderWriter.h"
+#include "Common/System/System.h"
+#include "Core/Instance.h"
 #include "Common/Log.h"
 #include "GPU/Common/FrameEffects.h"
 
 namespace {
+
+static std::atomic<bool> g_frameEffectsSafeMode{ false };
+static std::atomic<int> g_frameEffectsCrashGuardRequest{ -1 };
+
+static Path FrameEffectsCrashGuardPath() {
+	return GetSysDirectory(DIRECTORY_DUMP) / "melhorias_em_execucao.marker";
+}
+
+bool FrameEffects::SafeModeActive() {
+	return g_frameEffectsSafeMode.load();
+}
+
+bool FrameEffects::RecoverCrashGuard() {
+	if (!IsFirstInstance())
+		return false;
+
+	const Path markerPath = FrameEffectsCrashGuardPath();
+	if (!File::Exists(markerPath))
+		return false;
+
+	g_frameEffectsSafeMode.store(true);
+	const Path recoveredPath = markerPath.NavigateUp() / "melhorias_crash_detectado.txt";
+	File::Delete(recoveredPath, true);
+	bool preserved = File::Move(markerPath, recoveredPath);
+	if (!preserved) {
+		preserved = File::Copy(markerPath, recoveredPath);
+		if (preserved)
+			File::Delete(markerPath, true);
+	}
+	if (!preserved) {
+		// Leave the active marker in place: repeated safe startups are preferable to
+		// silently re-enabling effects when storage cannot preserve the crash record.
+		WARN_LOG(Log::System, "Graphics enhancements crash marker could not be archived; safe mode remains armed");
+	} else {
+		NOTICE_LOG(Log::System, "Previous session ended unexpectedly with graphics enhancements active; entering one-session safe mode");
+	}
+	return true;
+}
+
+void FrameEffects::UpdateCrashGuard(bool effectsActive) {
+	if (!IsFirstInstance() || SafeModeActive())
+		return;
+
+	const int requested = effectsActive ? 1 : 0;
+	if (g_frameEffectsCrashGuardRequest.exchange(requested) == requested)
+		return;
+
+	const Path markerPath = FrameEffectsCrashGuardPath();
+	if (effectsActive) {
+		File::CreateFullPath(markerPath.NavigateUp());
+		if (!File::Exists(markerPath) && !File::CreateEmptyFile(markerPath)) {
+			WARN_LOG(Log::System, "Could not arm graphics enhancements crash guard: %s", markerPath.c_str());
+		} else {
+			INFO_LOG(Log::System, "Graphics enhancements crash guard armed");
+		}
+	} else if (File::Exists(markerPath) && !File::Delete(markerPath, true)) {
+		WARN_LOG(Log::System, "Could not clear graphics enhancements crash guard: %s", markerPath.c_str());
+	} else {
+		INFO_LOG(Log::System, "Graphics enhancements crash guard disarmed");
+	}
+}
+
+void FrameEffects::ClearCrashGuard() {
+	if (!IsFirstInstance())
+		return;
+	const Path markerPath = FrameEffectsCrashGuardPath();
+	if (File::Exists(markerPath) && !File::Delete(markerPath, true)) {
+		WARN_LOG(Log::System, "Could not clear graphics enhancements crash guard during clean shutdown: %s", markerPath.c_str());
+	}
+}
 
 struct FrameEffectsVertex {
 	float x;
