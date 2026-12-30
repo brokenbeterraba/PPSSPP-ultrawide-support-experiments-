@@ -138,6 +138,11 @@ require("GPU/Common/FrameEffects.cpp", [
     "Draw::Aspect::COLOR_BIT, -1",
     "depthInput ? Draw::Aspect::DEPTH_BIT : Draw::Aspect::COLOR_BIT, -1",
 ])
+
+frame_effects_source = (ROOT / "GPU/Common/FrameEffects.cpp").read_text(encoding="utf-8", errors="replace")
+checks += 1
+if frame_effects_source.count("draw_->BindFramebufferAsTexture(") != 3 or frame_effects_source.count("-1);") != 3:
+    errors.append("Vulkan texture bindings: all three ARRAY_ON_VULKAN samplers must use the all-layers view")
 require("Common/GPU/Vulkan/VulkanFramebuffer.h", [
     "bool IsValid() const { return valid_; }",
     "static bool CreateImage(",
