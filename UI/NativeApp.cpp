@@ -110,6 +110,7 @@
 #include "Core/Config.h"
 #include "Core/ConfigValues.h"
 #include "Core/Core.h"
+#include "Core/Instance.h"
 #include "Core/Debugger/Breakpoints.h"
 #include "Core/FileLoaders/DiskCachingFileLoader.h"
 #include "Core/FrameTiming.h"
@@ -668,6 +669,8 @@ static Path GraphicsEnhancementsCrashGuardPath() {
 }
 
 static bool RecoverGraphicsEnhancementsCrashGuard() {
+	if (!IsFirstInstance())
+		return false;
 	const Path markerPath = GraphicsEnhancementsCrashGuardPath();
 	if (!File::Exists(markerPath))
 		return false;
@@ -696,7 +699,7 @@ bool NativeGraphicsEnhancementsSafeModeActive() {
 }
 
 void NativeUpdateGraphicsEnhancementsCrashGuard(bool effectsActive) {
-	if (g_graphicsEnhancementsSafeMode)
+	if (!IsFirstInstance() || g_graphicsEnhancementsSafeMode)
 		return;
 	if (g_graphicsEnhancementsCrashGuardStateKnown && g_graphicsEnhancementsCrashGuardRequested == effectsActive)
 		return;
@@ -719,6 +722,8 @@ void NativeUpdateGraphicsEnhancementsCrashGuard(bool effectsActive) {
 }
 
 void NativeClearGraphicsEnhancementsCrashGuard() {
+	if (!IsFirstInstance())
+		return;
 	const Path markerPath = GraphicsEnhancementsCrashGuardPath();
 	if (File::Exists(markerPath) && !File::Delete(markerPath, true)) {
 		WARN_LOG(Log::System, "Could not clear graphics enhancements crash guard during clean shutdown: %s", markerPath.c_str());
