@@ -5,7 +5,7 @@ Branch: `work/moto-e7-native-render-foundation`
 
 ## Estado desta fase
 
-Foi adicionado um censo leve por frame para medir quantos draws o jogo envia ao GE e quantos parecem candidatos à futura passagem de sombra. **Nenhum shadow map foi implementado nesta fase.** O censo não copia nem mantém buffers de vértices ou índices e não altera a renderização do jogo.
+Foi adicionado um censo leve por frame para medir quantos draws o jogo envia ao GE e quantos parecem candidatos à futura passagem de sombra. **Nenhum shadow map foi implementado nesta fase.** O censo não copia nem mantém buffers de vértices ou índices, não retém handles Vulkan e não altera a renderização do jogo.
 
 ## Descobertas no código
 
@@ -34,7 +34,7 @@ O motor tem pelo menos três categorias que precisam de tratamento diferente:
 - **Draws com transformação por software:** o caminho `RunSoftwareTransform` produz vértices transformados para a tela. Isso não fornece diretamente posições de mundo reutilizáveis para shadow mapping.
 - **Through mode:** frequentemente representa HUD, texto e elementos 2D. Não deve projetar sombras 3D na primeira versão.
 
-Skinned meshes precisam de um caminho específico. O fato de um draw ser candidato a hardware transform não prova que a geometria, os pesos e a pose estejam prontos para serem repetidos corretamente numa passagem de luz.
+Skinned meshes são excluídos da pré-seleção inicial e precisarão de um caminho específico. Mesmo os draws elegíveis ainda precisam de compatibilidade validada com o pipeline de luz.
 
 ### 4. Luzes atuais não bastam para uma matriz de sombra
 
