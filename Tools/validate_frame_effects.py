@@ -36,6 +36,8 @@ require("GPU/Common/FrameEffects.cpp", [
     "effectMode < 0.5", "effectMode > 0.5", "historyWeight",
     "EnsureTargets(width, height, requiredTargets)", "MultiSampleLevel() != 0",
     "sizeof(FrameEffectsVertex) == 16", "sizeof(FrameEffectsUniforms) == 64", "char fragmentCode[16384]", "pipelineAttempted_", "samplerAttempted_", "targetAllocationFailed_", "void FrameEffects::Prepare",
+    "combined shadow/temporal targets unavailable",
+    "requiredTargets = 2",
 ])
 require("android/build.gradle.kts", [
     '"-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"',
