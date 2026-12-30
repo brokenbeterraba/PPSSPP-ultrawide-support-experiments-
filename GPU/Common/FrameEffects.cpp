@@ -83,11 +83,29 @@ bool FrameEffects::RecoverCrashGuard() {
 bool FrameEffects::ClearSafeMode() {
 	if (!IsFirstInstance())
 		return false;
+
 	const Path safeModePath = FrameEffectsSafeModePath();
+	const Path crashMarkerPath = FrameEffectsCrashGuardPath();
 	if (File::Exists(safeModePath) && !File::Delete(safeModePath, true)) {
 		WARN_LOG(Log::System, "Could not remove graphics enhancements safe-mode marker: %s", safeModePath.c_str());
 		return false;
 	}
+
+	// A crash marker may remain when the previous session could not archive it.
+	// Remove it before enabling effects again, or RecoverCrashGuard() would re-arm
+	// safe mode on the next launch.
+	if (File::Exists(crashMarkerPath) && !File::Delete(crashMarkerPath, true)) {
+		File::CreateFullPath(safeModePath.NavigateUp());
+		bool restored = File::Exists(safeModePath);
+		if (!restored)
+			restored = File::CreateEmptyFile(safeModePath);
+		g_frameEffectsSafeMode.store(true);
+		g_frameEffectsSafeModePersisted.store(restored);
+		g_frameEffectsCrashGuardRequest.store(-1);
+		WARN_LOG(Log::System, "Could not clear the previous graphics crash marker; safe mode remains active");
+		return false;
+	}
+
 	g_frameEffectsSafeMode.store(false);
 	g_frameEffectsSafeModePersisted.store(false);
 	g_frameEffectsCrashGuardRequest.store(-1);
