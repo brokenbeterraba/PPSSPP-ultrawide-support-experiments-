@@ -30,7 +30,7 @@ O censo agora conta draws depois que `DrawEngineVulkan::Flush` enfileira efetiva
 
 O motor tem pelo menos três categorias que precisam de tratamento diferente:
 
-- **Draws com transformação por hardware:** candidatos iniciais para replay num passe de luz. A classificação atual é apenas uma estimativa em `SubmitPrim`: no flush, Vulkan ainda pode cair para software por flat shading, clipping ou outras condições.
+- **Draws com transformação por hardware:** a rota efetiva é classificada em `DrawEngineVulkan::Flush`, após as decisões de flat shading e clipping. Apenas os draws cujo comando `Draw`/`DrawIndexed` foi enfileirado entram nas estatísticas.
 - **Draws com transformação por software:** o caminho `RunSoftwareTransform` produz vértices transformados para a tela. Isso não fornece diretamente posições de mundo reutilizáveis para shadow mapping.
 - **Through mode:** frequentemente representa HUD, texto e elementos 2D. Não deve projetar sombras 3D na primeira versão.
 
@@ -54,18 +54,19 @@ A futura arquitetura de sombras precisa preservar a cena 3D separadamente ou ins
 
 ## Censo introduzido
 
-`GEFrameScene::CaptureDraw` registra contagens simples por frame:
-- draws submetidos;
+`GEFrameScene::CaptureDraw` registra contagens por frame:
+- draws enfileirados;
 - draws 3D;
-- candidatos a hardware transform;
+- draws efetivamente enviados pelo caminho de hardware transform;
 - draws no caminho de transformação por software;
 - draws em through mode;
 - draws com skinning no decoder;
-- número de vértices submetidos.
+- número de vértices submetidos;
+- candidatos conservadores a replay de sombra e rejeições por skinning, clipping por CPU, estado do pixel pipeline e primitiva não triangular.
 
 `FrameEffects::Process` escreve uma linha de diagnóstico no log de gráficos na primeira amostra e, depois, periodicamente (aproximadamente a cada 1.800 frames). Como o log já é anexado a `melhorias_diagnostico.txt`, o usuário pode enviar esse TXT para identificar quais jogos têm candidatos úteis.
 
-A classificação de transformação agora ocorre em `DrawEngineVulkan::Flush`, depois da decisão final `useHWTransform` e dos fallbacks de clipping/flat shading. O caminho HW registra o draw como HW somente depois da decodificação dos índices; o caminho SW registra-o depois de `DecodeInds`. Assim, a separação HW/SW reflete a rota realmente escolhida pelo backend, não apenas uma previsão feita durante `SubmitPrim`. Ainda não é uma lista de casters validados: draws through-mode, skinning, alpha test, clipping e estados especiais continuam exigindo filtros próprios no futuro passe. O censo é ligado somente quando Vulkan está selecionado, sombras de contato estão habilitadas e o modo seguro não está ativo. A linha de log é emitida antes de verificar suporte de depth/allocação dos efeitos, para ainda registrar jogos sem um caminho de profundidade compatível; repete-se a cada 1.800 frames e quando o contador de frames reinicia.
+A classificação de transformação ocorre em `DrawEngineVulkan::Flush`, depois da decisão final `useHWTransform` e dos fallbacks de clipping/flat shading. O caminho HW registra o draw somente depois que `Draw`/`DrawIndexed` é enfileirado; o caminho SW registra somente depois do `DrawIndexed` de vértices transformados. Os candidatos preliminares são filtrados para excluir skinning, clipping por CPU, alpha test, blending, color test, clear mode e primitivas não triangulares. Ainda não é uma lista de casters validados: falta verificar compatibilidade real do shader, matrizes, profundidade e textura alfa no futuro passe. O censo é ligado somente quando Vulkan está selecionado, sombras de contato estão habilitadas e o modo seguro não está ativo. A linha de log é emitida antes de verificar suporte de depth/allocação dos efeitos, para ainda registrar jogos sem um caminho de profundidade compatível; repete-se a cada 1.800 frames e quando o contador de frames reinicia.
 
 ## Próxima arquitetura proposta
 
@@ -103,7 +104,7 @@ O teste de referência será feito com `frametests.py`/homebrew de teste e depoi
 
 ## Limitações atuais
 
-- O censo está implementado, mas ainda é aproximado.
+- O censo e a pré-seleção conservadora estão implementados; a elegibilidade final de cada caster ainda não é conhecida, pois não existe replay.
 - Não existe lista persistente de casters, passe adicional, shadow texture ou PCF.
 - A separação cena/HUD ainda não está implementada.
 - O relatório de censo só aparece quando o caminho de efeitos consegue executar `FrameEffects::Process`.
