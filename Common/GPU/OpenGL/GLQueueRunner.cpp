@@ -341,7 +341,7 @@ void GLQueueRunner::RunInitSteps(const FastVec<GLRInitStep> &steps, bool dryRun)
 			// Before we throw away the code, attach it to the shader for debugging.
 			step.create_shader.shader->code = code;
 			delete[] step.create_shader.code;
-			step.create_shader.shader->valid = true;
+			step.create_shader.shader->valid = !step.create_shader.shader->failed;
 			CHECK_GL_ERROR_IF_DEBUG();
 			break;
 		}
