@@ -255,8 +255,9 @@ bool OpenGLShaderModule::Compile(GLRenderManager *render, ShaderLanguage languag
 	}
 
 	shader_ = render->CreateShader(glstage_, source_, tag_);
-	_assert_(shader_ != nullptr);  // normally can't fail since we defer creation, unless there's a memory error or similar.
-	return true;
+	// Optional pipelines must fail gracefully when a driver rejects their shader.
+	// Asserting here turns a recoverable post-processing failure into an emulator crash.
+	return shader_ != nullptr;
 }
 
 struct PipelineLocData : GLRProgramLocData {
