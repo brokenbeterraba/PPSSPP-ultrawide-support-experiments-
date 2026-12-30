@@ -310,6 +310,9 @@ void DrawEngineVulkan::Flush() {
 			DecodeIndsAndGetData(&prim, &vertexCount, &maxIndex, &useElements, false);
 		}
 		gpuStats.perFrame.numVertsDrawn += vertexCount;
+		// Record the final backend decision, after clipping and fallback selection.
+		if (frameScene_.CapturesLights())
+			frameScene_.CaptureDraw(gstate.isModeThrough(), true, dec_->skinInDecode, vertexCount);
 
 		VkBuffer cpuLitBuf = VK_NULL_HANDLE;
 		uint32_t cpuLitOffset = 0;
@@ -429,6 +432,9 @@ void DrawEngineVulkan::Flush() {
 
 		DecodeVerts(dec_, decoded_);
 		int vertexCount = DecodeInds();
+		// This batch reached software transform after Vulkan's final fallback decision.
+		if (frameScene_.CapturesLights())
+			frameScene_.CaptureDraw(gstate.isModeThrough(), false, dec_->skinInDecode, vertexCount);
 
 		bool hasColor = (lastVType_ & GE_VTYPE_COL_MASK) != GE_VTYPE_COL_NONE;
 		if (gstate.isModeThrough()) {
