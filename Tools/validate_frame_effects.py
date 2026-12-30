@@ -25,6 +25,15 @@ def require(path, needles, label=None):
         if needle not in data:
             errors.append(f"{label}: missing {needle!r}")
 
+# Vulkan framebuffer creation must return a boolean on every control-flow path.
+require("Common/GPU/Vulkan/VulkanFramebuffer.cpp", [
+    "bool VKRFramebuffer::CreateImage(",
+    "default:\n\t\tCrash();\n\t\treturn false;\n\t}",
+    "if (res != VK_SUCCESS)",
+    "failed to create framebuffer render-target view",
+    "failed to create framebuffer array texture view",
+])
+
 # Core implementation and shader/pipeline contract.
 require("GPU/Common/FrameEffects.h", [
     "class FrameEffects", "Draw::Framebuffer *Process(", "targets_[3]",
