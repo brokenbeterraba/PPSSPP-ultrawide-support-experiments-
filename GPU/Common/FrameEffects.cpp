@@ -536,6 +536,7 @@ void FrameEffects::DeviceRestore(Draw::DrawContext *draw) {
 	pipelineAttempted_ = false;
 	samplerAttempted_ = false;
 	targetAllocationFailed_ = false;
+	shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
 	Reset();
 }
 
@@ -577,6 +578,17 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	}
 	const int width = source->Width();
 	const int height = source->Height();
+	if (useShadows && useTemporal) {
+		if (shadowFallbackWidth_ == width && shadowFallbackHeight_ == height) {
+			// This resolution already failed the combined allocation once. Do not retry
+			// three targets on every frame while the temporal-only fallback is active.
+			useShadows = false;
+		} else {
+			shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
+		}
+	} else {
+		shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
+	}
 	int requiredTargets = useTemporal ? (useShadows ? 3 : 2) : 1;
 	const float effectiveShadowStrength = std::clamp(shadowStrength, 0.0f, 1.0f);
 	// Five depth samples are taken along each ray; this setting controls their maximum screen-space reach.
@@ -589,6 +601,8 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		// On memory-constrained devices, preserve temporal processing when the combined
 		// shadow + temporal target set is too expensive. Shadows are the optional part.
 		if (useShadows && useTemporal) {
+			shadowFallbackWidth_ = width;
+			shadowFallbackHeight_ = height;
 			WARN_LOG(Log::G3D, "FrameEffects: combined shadow/temporal targets unavailable; retrying temporal effects without contact shadows");
 			useShadows = false;
 			requiredTargets = 2;
