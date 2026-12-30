@@ -126,13 +126,16 @@ require("UI/NativeApp.cpp", [
 require("GPU/Common/FrameEffects.h", [
     "static bool SafeModeActive();",
     "static bool RecoverCrashGuard();",
+    "static bool ClearSafeMode();",
     "static void UpdateCrashGuard(bool effectsActive);",
     "static void ClearCrashGuard();",
 ])
 require("GPU/Common/FrameEffects.cpp", [
     "melhorias_em_execucao.marker",
     "melhorias_crash_detectado.txt",
+    "melhorias_modo_seguro.marker",
     "FrameEffects::RecoverCrashGuard()",
+    "FrameEffects::ClearSafeMode()",
     "FrameEffects::UpdateCrashGuard(bool effectsActive)",
     "FrameEffects::ClearCrashGuard()",
     "if (!IsFirstInstance())",
@@ -155,7 +158,7 @@ if frame_manager_source.count("FrameEffects::UpdateCrashGuard(frameEffectsSuppor
 require("UI/Settings/GraphicsPage.cpp", [
     "FrameEffects::SafeModeActive()",
     "GraphicsEnhancementsSafeModeDescription",
-    "Feche o PPSSPP normalmente e abra novamente",
+    "Sair do modo seguro e reativar os efeitos experimentais",
 ])
 
 if errors:
