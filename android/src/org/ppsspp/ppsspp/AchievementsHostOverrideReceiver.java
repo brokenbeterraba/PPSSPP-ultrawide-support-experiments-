@@ -9,7 +9,7 @@ import android.text.TextUtils;
 import android.util.Log;
 
 public class AchievementsHostOverrideReceiver extends BroadcastReceiver {
-	private static final String TAG = "AchievementsHostOverride";
+	private static final String TAG = "AchievementsHost";
 	public static final String ACTION_SET = "org.ppsspp.ppsspp.action.SET_ACHIEVEMENTS_HOST_OVERRIDE";
 	public static final String ACTION_CLEAR = "org.ppsspp.ppsspp.action.CLEAR_ACHIEVEMENTS_HOST_OVERRIDE";
 	public static final String EXTRA_HOST = "host";
