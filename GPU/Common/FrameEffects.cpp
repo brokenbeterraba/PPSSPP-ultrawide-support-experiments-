@@ -33,7 +33,13 @@ static Path FrameEffectsSafeModePath() {
 }  // namespace
 
 bool FrameEffects::SafeModeActive() {
-	return g_frameEffectsSafeMode.load();
+	// Only the primary process owns the shared crash-guard marker. Secondary
+	// instances must not run experimental effects without an independent guard.
+	return !IsFirstInstance() || g_frameEffectsSafeMode.load();
+}
+
+bool FrameEffects::SafeModeCanBeCleared() {
+	return IsFirstInstance() && g_frameEffectsSafeMode.load();
 }
 
 bool FrameEffects::RecoverCrashGuard() {
