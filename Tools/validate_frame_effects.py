@@ -158,6 +158,7 @@ require("UI/NativeApp.cpp", [
 # Persistent crash recovery is owned by FrameEffects, not the UI layer.
 require("GPU/Common/FrameEffects.h", [
     "static bool SafeModeActive();",
+    "static bool SafeModeCanBeCleared();",
     "static bool RecoverCrashGuard();",
     "static bool ClearSafeMode();",
     "static void UpdateCrashGuard(bool effectsActive);",
@@ -201,7 +202,9 @@ if frame_manager_source.count("FrameEffects::UpdateCrashGuard(frameEffectsSuppor
     errors.append("Crash guard: must update state at initialization and after per-game settings are applied in BeginFrame")
 require("UI/Settings/GraphicsPage.cpp", [
     "FrameEffects::SafeModeActive()",
+    "FrameEffects::SafeModeCanBeCleared()",
     "GraphicsEnhancementsSafeModeDescription",
+    "GraphicsEnhancementsSecondaryInstanceDescription",
     "Sair do modo seguro e reativar os efeitos experimentais",
 ])
 
