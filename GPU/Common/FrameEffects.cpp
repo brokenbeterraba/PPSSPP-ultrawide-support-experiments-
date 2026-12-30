@@ -497,8 +497,9 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	// Log before checking depth support/target allocation. A game with a usable draw
 	// stream but an unsupported depth path still needs to appear in the census.
 	if (contactShadows && scene && (lastSceneStatsLogFrame_ < 0 || frameNumber < lastSceneStatsLogFrame_ || frameNumber - lastSceneStatsLogFrame_ >= 1800)) {
-		INFO_LOG(Log::G3D, "FrameEffects scene census: lightMask=0x%X depthStable=%d drawBatches=%u 3DBatches=%u hardwareTransformDraws=%u shadowReplayCandidates=%u shadowRejectSkinned=%u shadowRejectClipped=%u shadowRejectState=%u shadowRejectPrimitive=%u softwareTransformBatches=%u throughModeBatches=%u skinnedBatches=%u vertices=%u",
-			scene->LightMask(), scene->HasStableDepthConvention() ? 1 : 0, scene->SubmittedDrawBatches(),
+		INFO_LOG(Log::G3D, "FrameEffects scene census: lightMask=0x%X depthStable=%d viewProjStable=%d drawBatches=%u 3DBatches=%u hardwareTransformDraws=%u shadowReplayCandidates=%u shadowRejectSkinned=%u shadowRejectClipped=%u shadowRejectState=%u shadowRejectPrimitive=%u softwareTransformBatches=%u throughModeBatches=%u skinnedBatches=%u vertices=%u",
+			scene->LightMask(), scene->HasStableDepthConvention() ? 1 : 0,
+			scene->HasStableViewProjection() ? 1 : 0, scene->SubmittedDrawBatches(),
 			scene->ThreeDDrawBatches(), scene->HardwareTransformDraws(), scene->ShadowReplayCandidates(),
 			scene->ShadowReplayRejectedSkinned(), scene->ShadowReplayRejectedClipped(), scene->ShadowReplayRejectedState(),
 			scene->ShadowReplayRejectedPrimitive(), scene->SoftwareTransformBatches(), scene->ThroughModeBatches(),
