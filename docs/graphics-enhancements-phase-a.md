@@ -53,4 +53,4 @@ A estabilização temporal preserva o histórico quando o jogo alterna normalmen
 
 ## Fallback de memória para efeitos combinados
 
-Quando sombras de contato e efeitos temporais estão ativos ao mesmo tempo, o caminho completo usa três targets intermediários. Se essa alocação falhar ou ultrapassar o orçamento de memória, o emulador tenta novamente com dois targets e mantém TAA/desfoque temporal, desativando apenas as sombras. Se a segunda alocação também falhar, os efeitos retornam ao framebuffer original sem interromper o jogo.
+Quando sombras de contato e efeitos temporais estão ativos ao mesmo tempo, o caminho completo usa três targets intermediários. Se essa alocação falhar ou ultrapassar o orçamento de memória, o emulador tenta novamente com dois targets e mantém TAA/desfoque temporal, desativando apenas as sombras. A resolução que falhou fica marcada para evitar repetir a tentativa de três targets a cada quadro; o caminho temporal permanece usando dois targets até a resolução mudar, os efeitos serem desligados ou o dispositivo Vulkan ser recriado. Se a segunda alocação também falhar, os efeitos retornam ao framebuffer original sem interromper o jogo.
