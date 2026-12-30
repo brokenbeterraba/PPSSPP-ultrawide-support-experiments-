@@ -6,6 +6,7 @@ missing source registration and broken integration contracts before expensive bu
 """
 from pathlib import Path
 import sys
+import re
 
 ROOT = Path(__file__).resolve().parents[1]
 errors = []
