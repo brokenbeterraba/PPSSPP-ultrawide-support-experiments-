@@ -36,6 +36,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdlib>
+#include <cstdio>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -657,6 +658,39 @@ static void ClearFailedGPUBackends() {
 	File::Delete(failedBackendsFile);
 }
 
+// Writes a compact, shareable snapshot of the graphics-enhancement configuration.
+// The normal PPSSPP log is appended to this file when no custom --log path was requested.
+static Path GraphicsEnhancementsDiagnosticPath() {
+	return GetSysDirectory(DIRECTORY_DUMP) / "melhorias_diagnostico.txt";
+}
+
+static void WriteGraphicsEnhancementsDiagnosticReport() {
+	const Path reportPath = GraphicsEnhancementsDiagnosticPath();
+	File::CreateFullPath(reportPath.NavigateUp());
+	FILE *file = File::OpenCFile(reportPath, "wt");
+	if (!file) {
+		WARN_LOG(Log::System, "Could not create graphics enhancements diagnostic report: %s", reportPath.c_str());
+		return;
+	}
+
+	fprintf(file, "PPSSPP - Relatorio de Melhorias Graficas\\n");
+	fprintf(file, "Build: %s\\n", PPSSPP_GIT_VERSION ? PPSSPP_GIT_VERSION : "unknown");
+	fprintf(file, "Backend configurado: %d\\n", g_Config.iGPUBackend);
+	fprintf(file, "Renderizacao por software: %s\\n", g_Config.bSoftwareRendering ? "sim" : "nao");
+	fprintf(file, "Pular efeitos de framebuffer: %s\\n", g_Config.bSkipBufferEffects ? "sim" : "nao");
+	fprintf(file, "Resolucao interna: %d\\n", g_Config.iInternalResolution);
+	fprintf(file, "MSAA: %d\\n", g_Config.iMultiSampleLevel);
+	fprintf(file, "Sombras de contato: %s\\n", g_Config.bFrameEffectsContactShadows ? "ativado" : "desativado");
+	fprintf(file, "Forca das sombras: %.3f\\n", g_Config.fFrameEffectsShadowStrength);
+	fprintf(file, "Alcance das sombras (pixels): %.1f\\n", g_Config.fFrameEffectsShadowDistance);
+	fprintf(file, "Antialiasing temporal: %s\\n", g_Config.bFrameEffectsTemporalAA ? "ativado" : "desativado");
+	fprintf(file, "Desfoque temporal: %s\\n", g_Config.bFrameEffectsMotionBlur ? "ativado" : "desativado");
+	fprintf(file, "Distancia de renderizacao: %.3f\\n", g_Config.fRenderDistance);
+	fprintf(file, "\\nOs logs de inicializacao e renderizacao serao acrescentados abaixo quando o log em arquivo estiver ativo.\\n");
+	fclose(file);
+	INFO_LOG(Log::System, "Graphics enhancements diagnostic report: %s", reportPath.c_str());
+}
+
 void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineOptions, const char *savegame_dir, const char *external_dir, const char *cache_dir) {
 	net::Init();  // This needs to happen before we load the config. So on Windows we also run it in Main. It's fine to call multiple times.
 
@@ -930,6 +964,14 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
 	}
 
 	PostLoadConfig();
+
+	// Keep a small diagnostic file inside PPSSPP's dump folder so graphics-effect failures
+	// can be investigated without requiring the user to collect logcat manually.
+	WriteGraphicsEnhancementsDiagnosticReport();
+	if (!cmdLineOptions.log.has_value() || cmdLineOptions.log.value().empty()) {
+		g_logManager.SetFileLogPath(GraphicsEnhancementsDiagnosticPath());
+		g_logManager.EnableOutput(LogOutput::File);
+	}
 
 #if PPSSPP_PLATFORM(ANDROID)
 	// Stdio is used for Android logging too.
