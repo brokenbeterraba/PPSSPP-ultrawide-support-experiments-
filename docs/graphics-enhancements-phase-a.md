@@ -44,3 +44,8 @@ Depois de gerar um APK Vulkan para Android, verificar:
 5. Conferir no diretório `PSP/SYSTEM/DUMP` (ou diretório DUMP equivalente da instalação) os arquivos `melhorias_diagnostico.txt` e `melhorias_diagnostico_anterior.txt`. Enviar ambos se ocorrer crash; o arquivo atual contém os logs da execução atual quando o log em arquivo está habilitado.
 
 **Critério de saída:** 30 minutos alternando os efeitos no Vulkan sem fechar o emulador e sem erro novo no relatório. Só depois disso iniciar a Fase B (modo seguro).
+
+
+## Histórico temporal entre buffers
+
+A estabilização temporal preserva o histórico quando o jogo alterna normalmente entre framebuffers de apresentação — comportamento comum em PSP com double buffering. O histórico é invalidado quando o contador de quadros retrocede (por exemplo, após reinício ou carregamento de estado), para evitar misturar imagens de sessões/linhas do tempo diferentes. A deduplicação por número de quadro continua evitando avançar o histórico mais de uma vez quando a mesma apresentação é processada repetidamente.
