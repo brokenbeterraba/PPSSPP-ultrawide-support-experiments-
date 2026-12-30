@@ -41,6 +41,11 @@
 #include "GPU/GPUCommon.h"
 #include "GPU/GPUState.h"
 
+static bool FrameEffectsBackendSupported(const Draw::DrawContext *draw) {
+	// The experimental frame-effects path is validated only on Vulkan.
+	return draw && draw->GetShaderLanguageDesc().shaderLanguage == GLSL_VULKAN;
+}
+
 static size_t FormatFramebufferName(const VirtualFramebuffer *vfb, char *tag, size_t len) {
 	return snprintf(tag, len, "FB_%08x_%08x_%dx%d_%s", vfb->fb_address, vfb->z_address, vfb->bufferWidth, vfb->bufferHeight, GeBufferFormatToString(vfb->fb_format));
 }
@@ -76,7 +81,10 @@ FramebufferManagerCommon::~FramebufferManagerCommon() {
 
 void FramebufferManagerCommon::Init(int msaaLevel) {
 	// Warm optional GPU pipelines before the first presented game frame.
-	frameEffects_.Prepare(g_Config.bFrameEffectsContactShadows, g_Config.bFrameEffectsTemporalAA, g_Config.bFrameEffectsMotionBlur);
+	const bool frameEffectsSupported = FrameEffectsBackendSupported(draw_);
+	frameEffects_.Prepare(frameEffectsSupported && g_Config.bFrameEffectsContactShadows,
+		frameEffectsSupported && g_Config.bFrameEffectsTemporalAA,
+		frameEffectsSupported && g_Config.bFrameEffectsMotionBlur);
 	// We may need to override the render size if the shader is upscaling or SSAA.
 	NotifyDisplayResized();
 	NotifyRenderResized(displayLayoutConfigCopy_, msaaLevel);
@@ -120,7 +128,10 @@ void FramebufferManagerCommon::CheckPostShaders(const DisplayLayoutConfig &confi
 
 void FramebufferManagerCommon::BeginFrame(const DisplayLayoutConfig &config) {
 	// Also prepare here in case per-game settings were applied after GPU initialization.
-	frameEffects_.Prepare(g_Config.bFrameEffectsContactShadows, g_Config.bFrameEffectsTemporalAA, g_Config.bFrameEffectsMotionBlur);
+	const bool frameEffectsSupported = FrameEffectsBackendSupported(draw_);
+	frameEffects_.Prepare(frameEffectsSupported && g_Config.bFrameEffectsContactShadows,
+		frameEffectsSupported && g_Config.bFrameEffectsTemporalAA,
+		frameEffectsSupported && g_Config.bFrameEffectsMotionBlur);
 	DecimateFBOs();
 	presentation_->BeginFrame(config);
 	currentRenderVfb_ = nullptr;
@@ -2045,8 +2056,11 @@ void FramebufferManagerCommon::PrepareCopyDisplayToOutput(const DisplayLayoutCon
 		presentation_->UpdateUniforms(videoPlaying);
 		const DrawEngineCommon *drawEngine = gpu->GetDrawEngineCommon();
 		const GEFrameScene *frameScene = drawEngine ? &drawEngine->GetFrameScene() : nullptr;
+		const bool frameEffectsSupported = FrameEffectsBackendSupported(draw_);
 		Draw::Framebuffer *displayFramebuffer = frameEffects_.Process(vfb->fbo,
-			g_Config.bFrameEffectsContactShadows, g_Config.bFrameEffectsTemporalAA, g_Config.bFrameEffectsMotionBlur, videoPlaying, frameScene, gpuStats.totals.numFlips,
+			frameEffectsSupported && g_Config.bFrameEffectsContactShadows,
+			frameEffectsSupported && g_Config.bFrameEffectsTemporalAA,
+			frameEffectsSupported && g_Config.bFrameEffectsMotionBlur, videoPlaying, frameScene, gpuStats.totals.numFlips,
 			g_Config.fFrameEffectsShadowStrength, g_Config.fFrameEffectsShadowDistance);
 		presentation_->SourceFramebuffer(displayFramebuffer ? displayFramebuffer : vfb->fbo, actualWidth, actualHeight);
 		// The custom GPU effects run before, and remain compatible with, the user's
