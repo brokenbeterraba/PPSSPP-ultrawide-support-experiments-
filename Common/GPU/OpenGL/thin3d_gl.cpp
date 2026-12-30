@@ -254,9 +254,9 @@ bool OpenGLShaderModule::Compile(GLRenderManager *render, ShaderLanguage languag
 		return false;
 	}
 
+	// CreateShader queues compilation on the GL render thread. A non-null wrapper
+	// only confirms that the request was queued; driver compilation is reported later.
 	shader_ = render->CreateShader(glstage_, source_, tag_);
-	// Optional pipelines must fail gracefully when a driver rejects their shader.
-	// Asserting here turns a recoverable post-processing failure into an emulator crash.
 	return shader_ != nullptr;
 }
 
