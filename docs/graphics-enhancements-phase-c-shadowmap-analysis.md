@@ -22,7 +22,11 @@ Quando a decisão final usa transformação por hardware, o caminho Vulkan:
 
 Isto é uma base promissora para uma passagem adicional de profundidade na própria GPU. O futuro passe deverá reutilizar os buffers e offsets que já foram produzidos, em vez de copiar geometria para a CPU e voltar a carregá-la.
 
-### 2. Nem todo draw serve como caster
+### 2. Censo dos draws elegíveis e filtros mínimos
+
+O censo agora conta draws depois que `DrawEngineVulkan::Flush` enfileira efetivamente o comando `Draw`/`DrawIndexed`, não em `SubmitPrim` nem antes da emissão. `hardwareTransformDraws` representa a rota de hardware real. Além disso, `shadowReplayCandidates` conta apenas draws triangulares em HW transform sem skinning, clipping por CPU, alpha test, blending, color test ou clear mode. Os rejeitados são separados por motivo no log. Isso é apenas pré-seleção conservadora: ainda não comprova que os draws possam ser reproduzidos num pipeline de luz.
+
+### 3. Nem todo draw serve como caster
 
 O motor tem pelo menos três categorias que precisam de tratamento diferente:
 
@@ -32,7 +36,7 @@ O motor tem pelo menos três categorias que precisam de tratamento diferente:
 
 Skinned meshes precisam de um caminho específico. O fato de um draw ser candidato a hardware transform não prova que a geometria, os pesos e a pose estejam prontos para serem repetidos corretamente numa passagem de luz.
 
-### 3. Luzes atuais não bastam para uma matriz de sombra
+### 4. Luzes atuais não bastam para uma matriz de sombra
 
 O `GEFrameScene` atual guarda um vetor 2D em espaço de tela para orientar a aproximação de contato. Uma shadow map precisa de dados 3D completos:
 - posição/direção original da luz no espaço GE;
@@ -42,7 +46,7 @@ O `GEFrameScene` atual guarda um vetor 2D em espaço de tela para orientar a apr
 
 O vetor 2D atual não pode ser convertido de volta, com segurança, numa matriz de luz 3D.
 
-### 4. O passe atual acontece depois da composição
+### 5. O passe atual acontece depois da composição
 
 Hoje `FramebufferManagerCommon` executa `FrameEffects::Process` no framebuffer apresentado, depois de o jogo já ter desenhado a cena e seus elementos 2D. Portanto, os efeitos de tela podem afetar HUD/texto.
 
@@ -65,7 +69,7 @@ A classificação de transformação agora ocorre em `DrawEngineVulkan::Flush`, 
 
 ## Próxima arquitetura proposta
 
-1. Criar uma estrutura de draw compacta e válida apenas durante o frame, referenciando buffers/offsets/índices já alocados no push pool. Evitar retenção após o frame.
+1. Avaliar o layout de replay e guardar referências temporárias aos buffers/offsets de draws elegíveis, sem reter recursos além do frame.
 2. Capturar os dados 3D da luz GE e definir um primeiro perfil restrito a uma luz direcional.
 3. Alocar uma depth map pequena, com orçamento explícito e fallback automático.
 4. Reexecutar apenas os draws compatíveis num passe de profundidade da luz. No início, excluir skinned/alpha-tested/transparentes se não houver suporte seguro.
