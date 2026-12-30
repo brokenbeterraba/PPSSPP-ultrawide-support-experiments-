@@ -23,10 +23,10 @@ O marcador é limitado à instância principal do PPSSPP para não confundir a s
 - Não muda o backend gráfico nem força OpenGL.
 - Não desativa opções nativas do PPSSPP.
 - Não apaga nem sobrescreve configurações individuais dos jogos.
-- Não prova que o último crash foi causado pelos efeitos; apenas evita repetir a mesma combinação experimental na sessão seguinte.
+- Não prova que o último crash foi causado pelos efeitos; bloqueia os efeitos experimentais até que o usuário libere explicitamente o modo seguro.
 - Não substitui o mecanismo existente de fallback para crashes de inicialização do backend Vulkan.
 
-Se o diretório DUMP não puder ser escrito, o log registra que não foi possível armar o marcador. Nesse caso a recuperação automática não pode ser garantida.
+Se o diretório DUMP não puder ser escrito, o log registra que não foi possível armar o marcador. Nesse caso a recuperação automática após um crash não pode ser garantida e o modo seguro pode proteger apenas a sessão atual.
 
 ## Verificação manual
 
