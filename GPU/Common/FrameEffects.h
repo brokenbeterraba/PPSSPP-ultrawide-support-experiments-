@@ -44,7 +44,6 @@ private:
 	int writeIndex_ = 0;
 	int lastOutputIndex_ = 0;
 	int lastProcessedFrame_ = -1;
-	Draw::Framebuffer *lastSource_ = nullptr;
 	bool historyValid_ = false;
 	bool pipelineAttempted_ = false;
 	bool samplerAttempted_ = false;
