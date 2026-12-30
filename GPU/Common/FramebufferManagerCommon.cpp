@@ -41,7 +41,7 @@
 #include "GPU/GPUCommon.h"
 #include "GPU/GPUState.h"
 
-static bool FrameEffectsBackendSupported(const Draw::DrawContext *draw) {
+static bool FrameEffectsBackendSupported(Draw::DrawContext *draw) {
 	// The experimental frame-effects path is validated only on Vulkan.
 	return !FrameEffects::SafeModeActive() && draw &&
 		draw->GetShaderLanguageDesc().shaderLanguage == GLSL_VULKAN;
