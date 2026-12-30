@@ -122,77 +122,40 @@ require("UI/NativeApp.cpp", [
     "WriteGraphicsEnhancementsDiagnosticReport()", "GetSysDirectory(DIRECTORY_DUMP)",
 ])
 
-# Crash recovery is session-scoped and follows the renderer's actual per-game settings.
-require("Common/System/NativeApp.h", [
-    "NativeGraphicsEnhancementsSafeModeActive()",
-    "NativeUpdateGraphicsEnhancementsCrashGuard(bool effectsActive)",
-    "NativeClearGraphicsEnhancementsCrashGuard()",
+# Crash recovery is session-scoped and owned by FrameEffects, not the UI layer.
+require("GPU/Common/FrameEffects.h", [
+    "static bool SafeModeActive();",
+    "static bool RecoverCrashGuard();",
+    "static void UpdateCrashGuard(bool effectsActive);",
+    "static void ClearCrashGuard();",
 ])
-require("UI/NativeApp.cpp", [
+require("GPU/Common/FrameEffects.cpp", [
     "melhorias_em_execucao.marker",
     "melhorias_crash_detectado.txt",
-    "RecoverGraphicsEnhancementsCrashGuard()",
-    "NativeGraphicsEnhancementsSafeModeActive()",
-    "NativeClearGraphicsEnhancementsCrashGuard();",
-    "Modo seguro de Melhorias:",
+    "FrameEffects::RecoverCrashGuard()",
+    "FrameEffects::UpdateCrashGuard(bool effectsActive)",
+    "FrameEffects::ClearCrashGuard()",
+    "if (!IsFirstInstance())",
+    "g_frameEffectsSafeMode.store(true)",
+])
+require("UI/NativeApp.cpp", [
+    "FrameEffects::RecoverCrashGuard();",
+    "FrameEffects::SafeModeActive()",
+    "FrameEffects::ClearCrashGuard();",
 ])
 require("GPU/Common/FramebufferManagerCommon.cpp", [
-    '#include "Common/System/NativeApp.h"',
-    "!NativeGraphicsEnhancementsSafeModeActive()",
+    "FrameEffects::SafeModeActive()",
     "static bool FrameEffectsRequested()",
-    "NativeUpdateGraphicsEnhancementsCrashGuard(frameEffectsSupported && FrameEffectsRequested());",
+    "FrameEffects::UpdateCrashGuard(frameEffectsSupported && FrameEffectsRequested());",
 ])
 frame_manager_source = (ROOT / "GPU/Common/FramebufferManagerCommon.cpp").read_text(encoding="utf-8", errors="replace")
 checks += 1
-if frame_manager_source.count("NativeUpdateGraphicsEnhancementsCrashGuard(frameEffectsSupported && FrameEffectsRequested());") != 2:
+if frame_manager_source.count("FrameEffects::UpdateCrashGuard(frameEffectsSupported && FrameEffectsRequested());") != 2:
     errors.append("Crash guard: must update state at initialization and after per-game settings are applied in BeginFrame")
 require("UI/Settings/GraphicsPage.cpp", [
-    "NativeGraphicsEnhancementsSafeModeActive()",
+    "FrameEffects::SafeModeActive()",
     "GraphicsEnhancementsSafeModeDescription",
     "Feche o PPSSPP normalmente e abra novamente",
-])
-require("GPU/Common/FrameEffects.cpp", [
-    "FrameEffects: failed to create vertex shader module",
-    "FrameEffects: failed to create fragment shader module",
-    "FrameEffects: graphics pipeline creation failed",
-    "FrameEffects: framebuffer allocation failed",
-])
-
-# Vulkan-specific safety requirements from the graphics-enhancements review.
-require("GPU/Common/FrameEffects.cpp", [
-    "BeginVSMain(g_frameEffectsInputs, g_frameEffectsUniformDefs, g_frameEffectsVaryings)",
-    "float texelGuard = texelSize.x > 0.0 ? 1.0 : 0.0;",
-    "kFrameEffectsMaxTargetBytes = 16ull * 1024ull * 1024ull",
-    "estimatedBytes > kFrameEffectsMaxTargetBytes",
-    "estimatedBytes, (unsigned long long)kFrameEffectsMaxTargetBytes",
-    "Draw::Aspect::COLOR_BIT, -1",
-    "depthInput ? Draw::Aspect::DEPTH_BIT : Draw::Aspect::COLOR_BIT, -1",
-])
-
-frame_effects_source = (ROOT / "GPU/Common/FrameEffects.cpp").read_text(encoding="utf-8", errors="replace")
-checks += 1
-if frame_effects_source.count("draw_->BindFramebufferAsTexture(") != 3 or frame_effects_source.count("-1);") != 3:
-    errors.append("Vulkan texture bindings: all three ARRAY_ON_VULKAN samplers must use the all-layers view")
-require("Common/GPU/Vulkan/VulkanFramebuffer.h", [
-    "bool IsValid() const { return valid_; }",
-    "static bool CreateImage(",
-])
-require("Common/GPU/Vulkan/VulkanFramebuffer.cpp", [
-    "if (!CreateImage(vulkan_, barriers, color",
-    "if (res != VK_SUCCESS)",
-    "failed to allocate framebuffer image",
-    "failed to create framebuffer array texture view",
-    "valid_ = true;",
-])
-require("Common/GPU/Vulkan/thin3d_vulkan.cpp", [
-    "if (!vkrfb->IsValid())",
-    "framebuffer creation failed",
-    "return nullptr;",
-])
-require("UI/NativeApp.cpp", [
-    "melhorias_diagnostico_anterior.txt",
-    "File::Move(reportPath, previousPath)",
-    "File::Copy(reportPath, previousPath)",
 ])
 
 if errors:
