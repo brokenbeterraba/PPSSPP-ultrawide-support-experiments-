@@ -254,7 +254,7 @@ if min(census_start, format_end, call_end) < 0:
     errors.append("Scene census log: INFO_LOG call or format string is missing")
 else:
     census_format = effects_source[census_start + len(census_prefix):format_end]
-    format_count = len(re.findall(r"%(?:0?\\d+)?[diuXxf]", census_format))
+    format_count = len(re.findall(r"%(?:0?\d+)?[diuXxf]", census_format))
     argument_text = effects_source[format_end + 2:call_end]
     depth = 0
     commas = 0
@@ -264,7 +264,7 @@ else:
         if in_string:
             if escaped:
                 escaped = False
-            elif char == "\\\\":
+            elif char == "\\":
                 escaped = True
             elif char == '"':
                 in_string = False
@@ -279,7 +279,6 @@ else:
     argument_count = commas + 1 if argument_text.strip() else 0
     if format_count != argument_count:
         errors.append(f"Scene census log: {format_count} format specifier(s) but {argument_count} argument(s)")
-
 
 if errors:
     print(f"FrameEffects integration validation FAILED ({len(errors)} issue(s), {checks} checks):")
