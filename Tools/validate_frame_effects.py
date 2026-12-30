@@ -169,6 +169,11 @@ require("GPU/Common/FrameEffects.cpp", [
     "FrameEffects::ClearCrashGuard()",
     "if (!IsFirstInstance())",
     "g_frameEffectsSafeMode.store(true)",
+    "g_frameEffectsSafeModePersisted",
+    "bool safeModePersisted = File::Exists(safeModePath)",
+    "keeping the crash marker for the next launch",
+    "if (SafeModeActive() && !g_frameEffectsSafeModePersisted.load())",
+    "g_frameEffectsCrashGuardRequest.store(updated ? requested : -1)",
 ])
 require("UI/NativeApp.cpp", [
     "FrameEffects::RecoverCrashGuard();",
