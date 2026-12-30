@@ -44,6 +44,7 @@ public:
 		depthConventionValid_ = true;
 		viewProjectionCaptured_ = false;
 		viewProjectionStable_ = true;
+		viewProjectionInvertible_ = true;
 		depthReversed_ = false;
 		depthFar_ = 1.0f;
 		depthScale_ = 1.0f;
@@ -99,6 +100,24 @@ public:
 				return;
 			}
 		}
+		const float viewDet = view[0] * (view[4] * view[8] - view[7] * view[5]) -
+			view[3] * (view[1] * view[8] - view[7] * view[2]) +
+			view[6] * (view[1] * view[5] - view[4] * view[2]);
+		const float projDet = projection[0] * (projection[5] * (projection[10] * projection[15] - projection[11] * projection[14]) -
+			projection[6] * (projection[9] * projection[15] - projection[11] * projection[13]) +
+			projection[7] * (projection[9] * projection[14] - projection[10] * projection[13])) -
+			projection[1] * (projection[4] * (projection[10] * projection[15] - projection[11] * projection[14]) -
+			projection[6] * (projection[8] * projection[15] - projection[11] * projection[12]) +
+			projection[7] * (projection[8] * projection[14] - projection[10] * projection[12])) +
+			projection[2] * (projection[4] * (projection[9] * projection[15] - projection[11] * projection[13]) -
+			projection[5] * (projection[8] * projection[15] - projection[11] * projection[12]) +
+			projection[7] * (projection[8] * projection[13] - projection[9] * projection[12])) -
+			projection[3] * (projection[4] * (projection[9] * projection[14] - projection[10] * projection[13]) -
+			projection[5] * (projection[8] * projection[14] - projection[10] * projection[12]) +
+			projection[6] * (projection[8] * projection[13] - projection[9] * projection[12]));
+		if (!std::isfinite(viewDet) || !std::isfinite(projDet) || std::fabs(viewDet) < 0.000001f || std::fabs(projDet) < 0.00000001f)
+			viewProjectionInvertible_ = false;
+
 		if (!viewProjectionCaptured_) {
 			for (int i = 0; i < 12; ++i)
 				viewMatrix_[i] = view[i];
@@ -119,6 +138,10 @@ public:
 
 	bool HasStableViewProjection() const {
 		return viewProjectionCaptured_ && viewProjectionStable_;
+	}
+
+	bool HasInvertibleViewProjection() const {
+		return viewProjectionCaptured_ && viewProjectionInvertible_;
 	}
 
 	const float *ViewMatrix() const { return viewMatrix_; }
@@ -164,7 +187,7 @@ public:
 	// pipeline can replay the scene or that the resulting map would be visually correct.
 	bool ShadowReplayPreflightReady() const {
 		return shadowReplayCandidates_ > 0 && HasStableDepthConvention() &&
-			HasStableViewProjection() && HasDirectional3DLight();
+			HasStableViewProjection() && HasInvertibleViewProjection() && HasDirectional3DLight();
 	}
 
 	// Lightweight census of draw batches suitable for later shadow-map replay.
@@ -248,6 +271,7 @@ private:
 	bool depthConventionValid_ = true;
 	bool viewProjectionCaptured_ = false;
 	bool viewProjectionStable_ = true;
+	bool viewProjectionInvertible_ = true;
 	float viewMatrix_[12]{};
 	float projectionMatrix_[16]{};
 	bool depthReversed_ = false;
