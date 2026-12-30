@@ -115,7 +115,7 @@ public:
 			projection[3] * (projection[4] * (projection[9] * projection[14] - projection[10] * projection[13]) -
 			projection[5] * (projection[8] * projection[14] - projection[10] * projection[12]) +
 			projection[6] * (projection[8] * projection[13] - projection[9] * projection[12]));
-		if (!std::isfinite(viewDet) || !std::isfinite(projDet) || std::fabs(viewDet) < 0.000001f || std::fabs(projDet) < 0.00000001f)
+		if (!std::isfinite(viewDet) || !std::isfinite(projDet) || std::fabs(viewDet) < 0.00000001f || std::fabs(projDet) < 0.000000000001f)
 			viewProjectionInvertible_ = false;
 
 		if (!viewProjectionCaptured_) {
