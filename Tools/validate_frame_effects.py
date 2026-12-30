@@ -66,7 +66,6 @@ require("GPU/Common/DrawEngineCommon.cpp", [
     '#include "GPU/Common/FrameEffects.h"',
     "g_Config.iGPUBackend == (int)GPUBackend::VULKAN",
     "g_Config.bFrameEffectsContactShadows && !FrameEffects::SafeModeActive()",
-    "without copying guest geometry to the CPU",
 ])
 require("GPU/Vulkan/DrawEngineVulkan.cpp", [
     "const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;",
