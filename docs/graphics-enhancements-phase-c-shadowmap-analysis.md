@@ -61,18 +61,17 @@ A futura arquitetura de sombras precisa preservar a cena 3D separadamente ou ins
 
 `FrameEffects::Process` escreve uma linha de diagnóstico no log de gráficos na primeira amostra e, depois, periodicamente (aproximadamente a cada 1.800 frames). Como o log já é anexado a `melhorias_diagnostico.txt`, o usuário pode enviar esse TXT para identificar quais jogos têm candidatos úteis.
 
-As contagens são **estimativas de elegibilidade**, não uma lista de casters validados. O ponto de captura atual é anterior à decisão final de fallback do backend. O censo é ligado somente quando Vulkan está selecionado, sombras de contato estão habilitadas e o modo seguro não está ativo. A linha de log é emitida antes de verificar suporte de depth/allocação dos efeitos, para ainda registrar jogos sem um caminho de profundidade compatível; repete-se a cada 1.800 frames e quando o contador de frames reinicia.
+A classificação de transformação agora ocorre em `DrawEngineVulkan::Flush`, depois da decisão final `useHWTransform` e dos fallbacks de clipping/flat shading. O caminho HW registra o draw como HW somente depois da decodificação dos índices; o caminho SW registra-o depois de `DecodeInds`. Assim, a separação HW/SW reflete a rota realmente escolhida pelo backend, não apenas uma previsão feita durante `SubmitPrim`. Ainda não é uma lista de casters validados: draws through-mode, skinning, alpha test, clipping e estados especiais continuam exigindo filtros próprios no futuro passe. O censo é ligado somente quando Vulkan está selecionado, sombras de contato estão habilitadas e o modo seguro não está ativo. A linha de log é emitida antes de verificar suporte de depth/allocação dos efeitos, para ainda registrar jogos sem um caminho de profundidade compatível; repete-se a cada 1.800 frames e quando o contador de frames reinicia.
 
 ## Próxima arquitetura proposta
 
-1. Mover a classificação do censo para perto do ponto de emissão do draw Vulkan e registrar apenas draws que realmente usaram hardware transform.
-2. Criar uma estrutura de draw compacta e válida apenas durante o frame, referenciando buffers/offsets/índices já alocados no push pool. Evitar retenção após o frame.
-3. Capturar os dados 3D da luz GE e definir um primeiro perfil restrito a uma luz direcional.
-4. Alocar uma depth map pequena, com orçamento explícito e fallback automático.
-5. Reexecutar apenas os draws compatíveis num passe de profundidade da luz. No início, excluir skinned/alpha-tested/transparentes se não houver suporte seguro.
-6. Separar a imagem da cena do HUD para aplicar a sombra antes da composição 2D.
-7. Aplicar PCF de baixo custo e oferecer uma visualização de depuração da depth map.
-8. Habilitar por jogo, com fallback desligado para jogos incompatíveis.
+1. Criar uma estrutura de draw compacta e válida apenas durante o frame, referenciando buffers/offsets/índices já alocados no push pool. Evitar retenção após o frame.
+2. Capturar os dados 3D da luz GE e definir um primeiro perfil restrito a uma luz direcional.
+3. Alocar uma depth map pequena, com orçamento explícito e fallback automático.
+4. Reexecutar apenas os draws compatíveis num passe de profundidade da luz. No início, excluir skinned/alpha-tested/transparentes se não houver suporte seguro.
+5. Separar a imagem da cena do HUD para aplicar a sombra antes da composição 2D.
+6. Aplicar PCF de baixo custo e oferecer uma visualização de depuração da depth map.
+7. Habilitar por jogo, com fallback desligado para jogos incompatíveis.
 
 ## Perfil inicial recomendado para hardware móvel
 
