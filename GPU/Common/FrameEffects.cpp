@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <atomic>
+#include <mutex>
 
 #include "Common/File/FileUtil.h"
 #include "Common/GPU/ShaderWriter.h"
@@ -19,6 +20,7 @@ namespace {
 static std::atomic<bool> g_frameEffectsSafeMode{ false };
 static std::atomic<bool> g_frameEffectsSafeModePersisted{ false };
 static std::atomic<int> g_frameEffectsCrashGuardRequest{ -1 };
+static std::mutex g_frameEffectsCrashGuardMutex;
 
 static Path FrameEffectsCrashGuardPath() {
 	return GetSysDirectory(DIRECTORY_DUMP) / "melhorias_em_execucao.marker";
@@ -37,6 +39,7 @@ bool FrameEffects::SafeModeActive() {
 bool FrameEffects::RecoverCrashGuard() {
 	if (!IsFirstInstance())
 		return false;
+	std::lock_guard<std::mutex> lock(g_frameEffectsCrashGuardMutex);
 
 	const Path safeModePath = FrameEffectsSafeModePath();
 	if (File::Exists(safeModePath)) {
@@ -83,6 +86,7 @@ bool FrameEffects::RecoverCrashGuard() {
 bool FrameEffects::ClearSafeMode() {
 	if (!IsFirstInstance())
 		return false;
+	std::lock_guard<std::mutex> lock(g_frameEffectsCrashGuardMutex);
 
 	const Path safeModePath = FrameEffectsSafeModePath();
 	const Path crashMarkerPath = FrameEffectsCrashGuardPath();
@@ -114,7 +118,10 @@ bool FrameEffects::ClearSafeMode() {
 }
 
 void FrameEffects::UpdateCrashGuard(bool effectsActive) {
-	if (!IsFirstInstance() || SafeModeActive())
+	if (!IsFirstInstance())
+		return;
+	std::lock_guard<std::mutex> lock(g_frameEffectsCrashGuardMutex);
+	if (SafeModeActive())
 		return;
 
 	const int requested = effectsActive ? 1 : 0;
@@ -146,6 +153,7 @@ void FrameEffects::UpdateCrashGuard(bool effectsActive) {
 void FrameEffects::ClearCrashGuard() {
 	if (!IsFirstInstance())
 		return;
+	std::lock_guard<std::mutex> lock(g_frameEffectsCrashGuardMutex);
 	if (SafeModeActive() && !g_frameEffectsSafeModePersisted.load()) {
 		// Without a persistent safe-mode marker, the original crash marker is the
 		// only durable protection against re-enabling effects on the next launch.
