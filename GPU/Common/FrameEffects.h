@@ -50,4 +50,5 @@ private:
 	int failedTargetWidth_ = 0;
 	int failedTargetHeight_ = 0;
 	int failedTargetCount_ = 0;
+	int lastSceneStatsLogFrame_ = -1;
 };
