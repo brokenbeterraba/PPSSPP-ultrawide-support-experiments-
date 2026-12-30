@@ -160,6 +160,13 @@ public:
 		return false;
 	}
 
+	// This is only a data-collection preflight; it does not mean that a light-space
+	// pipeline can replay the scene or that the resulting map would be visually correct.
+	bool ShadowReplayPreflightReady() const {
+		return shadowReplayCandidates_ > 0 && HasStableDepthConvention() &&
+			HasStableViewProjection() && HasDirectional3DLight();
+	}
+
 	// Lightweight census of draw batches suitable for later shadow-map replay.
 	// A hardware-transform draw is only a prefiltered replay candidate; it is not yet
 	// proven compatible with a separate light-space pipeline.
