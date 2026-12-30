@@ -72,7 +72,7 @@ require("GPU/Common/FrameEffects.cpp", [
     "shadowReplayCandidates=%u", "shadowRejectSkinned=%u",
     "shadowRejectClipped=%u", "shadowRejectState=%u", "shadowRejectPrimitive=%u",
     "softwareTransformBatches=%u", "throughModeBatches=%u",
-    "viewProjStable=%d", "frameNumber < lastSceneStatsLogFrame_",
+    "viewProjStable=%d", "directionalLight3D=%d", "frameNumber < lastSceneStatsLogFrame_",
 ])
 
 require("GPU/Common/FramebufferManagerCommon.cpp", [
