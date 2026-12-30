@@ -93,6 +93,12 @@ void NativeMix(short *audio, int num_samples, int sampleRateHz, void *userdata);
 void NativeShutdownGraphics(GraphicsContext *graphicsContext);
 void NativeShutdown();
 
+// Graphics enhancements crash guard. The guard is armed while experimental effects
+// are in use, and the next startup can enter a one-session safe mode after an unclean exit.
+bool NativeGraphicsEnhancementsSafeModeActive();
+void NativeUpdateGraphicsEnhancementsCrashGuard(bool effectsActive);
+void NativeClearGraphicsEnhancementsCrashGuard();
+
 void PostLoadConfig();
 // Loads the config again, after the memory stick folder changed or became readable. Keeps the
 // graphics backend that's running, and applies the command line again.
