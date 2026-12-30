@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "Common/GPU/ShaderWriter.h"
+#include "Common/Log.h"
 #include "GPU/Common/FrameEffects.h"
 
 namespace {
@@ -180,11 +181,14 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 
 	ShaderModule *vs = draw->CreateShaderModule(ShaderStage::Vertex, language.shaderLanguage,
 		(const uint8_t *)vertexCode, strlen(vertexCode), "frame_effects_vs");
-	if (!vs)
+	if (!vs) {
+		ERROR_LOG(Log::G3D, "FrameEffects: failed to create vertex shader module");
 		return false;
+	}
 	ShaderModule *fs = draw->CreateShaderModule(ShaderStage::Fragment, language.shaderLanguage,
 		(const uint8_t *)fragmentCode, strlen(fragmentCode), "frame_effects_fs");
 	if (!fs) {
+		ERROR_LOG(Log::G3D, "FrameEffects: failed to create fragment shader module");
 		vs->Release();
 		return false;
 	}
@@ -206,6 +210,7 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 		if (depth) depth->Release();
 		if (blend) blend->Release();
 		if (raster) raster->Release();
+		ERROR_LOG(Log::G3D, "FrameEffects: failed to create input/depth/blend/raster state");
 		vs->Release();
 		fs->Release();
 		return false;
@@ -222,6 +227,8 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	raster->Release();
 	vs->Release();
 	fs->Release();
+	if (!*pipeline)
+		ERROR_LOG(Log::G3D, "FrameEffects: graphics pipeline creation failed");
 	return *pipeline != nullptr;
 }
 
@@ -244,8 +251,10 @@ bool FrameEffects::EnsurePipeline() {
 		return false;
 	if (!pipeline_ && !pipelineAttempted_) {
 		pipelineAttempted_ = true;
-		if (!BuildFrameEffectsPipeline(draw_, &pipeline_))
+		if (!BuildFrameEffectsPipeline(draw_, &pipeline_)) {
+			ERROR_LOG(Log::G3D, "FrameEffects: pipeline unavailable; effects will remain disabled until graphics device restore");
 			return false;
+		}
 	}
 	if (!pipeline_)
 		return false;
@@ -288,6 +297,7 @@ bool FrameEffects::EnsureTargets(int width, int height, int targetCount) {
 	for (int i = 0; i < targetCount; ++i) {
 		created[i] = draw_->CreateFramebuffer(desc);
 		if (!created[i]) {
+			ERROR_LOG(Log::G3D, "FrameEffects: framebuffer allocation failed (%dx%d, %d targets)", width, height, targetCount);
 			for (Draw::Framebuffer *target : created) {
 				if (target)
 					target->Release();
