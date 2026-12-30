@@ -39,7 +39,7 @@ public:
 		softwareTransformBatches_ = 0;
 		throughModeBatches_ = 0;
 		skinnedDrawBatches_ = 0;
-		submittedVertices_ = 0;
+		submittedElements_ = 0;
 		depthConventionCaptured_ = false;
 		depthConventionValid_ = true;
 		viewProjectionCaptured_ = false;
@@ -194,7 +194,7 @@ public:
 	// A hardware-transform draw is only a prefiltered replay candidate; it is not yet
 	// proven compatible with a separate light-space pipeline.
 	void CaptureDraw(bool throughMode, bool hardwareTransform, bool skinned, bool alphaTest, bool alphaBlend,
-		bool colorTest, bool clearMode, bool stencilTest, bool antiAlias, bool clipSpecialState, bool trianglePrimitive, int vertexCount) {
+		bool colorTest, bool clearMode, bool stencilTest, bool antiAlias, bool clipSpecialState, bool trianglePrimitive, int submittedElements) {
 		if (!captureLights_)
 			return;
 		++submittedDrawBatches_;
@@ -209,8 +209,8 @@ public:
 		}
 		if (skinned)
 			++skinnedDrawBatches_;
-		if (vertexCount > 0)
-			submittedVertices_ += (u32)vertexCount;
+		if (submittedElements > 0)
+			submittedElements_ += (u32)submittedElements;
 
 		// Conservative first-pass eligibility: triangles only, HW transform, no clip-special state,
 		// skinning, alpha/color/stencil tests, blending, AA, or clear-mode behavior.
@@ -240,7 +240,7 @@ public:
 	u32 SoftwareTransformBatches() const { return softwareTransformBatches_; }
 	u32 ThroughModeBatches() const { return throughModeBatches_; }
 	u32 SkinnedDrawBatches() const { return skinnedDrawBatches_; }
-	u32 SubmittedVertices() const { return submittedVertices_; }
+	u32 SubmittedElements() const { return submittedElements_; }
 
 	void CaptureLight(int index, const GEFrameSceneLight &light) {
 		if (!captureLights_ || index < 0 || index >= MAX_LIGHTS)
@@ -290,6 +290,6 @@ private:
 	u32 softwareTransformBatches_ = 0;
 	u32 throughModeBatches_ = 0;
 	u32 skinnedDrawBatches_ = 0;
-	u32 submittedVertices_ = 0;
+	u32 submittedElements_ = 0;
 	GEFrameSceneLight lights_[MAX_LIGHTS]{};
 };
