@@ -666,7 +666,18 @@ static Path GraphicsEnhancementsDiagnosticPath() {
 
 static void WriteGraphicsEnhancementsDiagnosticReport() {
 	const Path reportPath = GraphicsEnhancementsDiagnosticPath();
+	const Path previousPath = reportPath.NavigateUp() / "melhorias_diagnostico_anterior.txt";
 	File::CreateFullPath(reportPath.NavigateUp());
+	if (File::Exists(reportPath)) {
+		File::Delete(previousPath, true);
+		bool preservedPreviousReport = File::Move(reportPath, previousPath);
+		if (!preservedPreviousReport)
+			preservedPreviousReport = File::Copy(reportPath, previousPath);
+		if (!preservedPreviousReport) {
+			WARN_LOG(Log::System, "Could not preserve previous graphics diagnostics; leaving existing report untouched: %s", reportPath.c_str());
+			return;
+		}
+	}
 	FILE *file = File::OpenCFile(reportPath, "wt");
 	if (!file) {
 		WARN_LOG(Log::System, "Could not create graphics enhancements diagnostic report: %s", reportPath.c_str());
