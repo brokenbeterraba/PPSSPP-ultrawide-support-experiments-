@@ -488,12 +488,21 @@ void FrameEffects::Reset() {
 	writeIndex_ = 0;
 	lastOutputIndex_ = 0;
 	lastProcessedFrame_ = -1;
-	lastSceneStatsLogFrame_ = -1;
 }
 
 Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber, float shadowStrength, float shadowDistancePixels) {
 	if (!source || !draw_)
 		return source;
+
+	// Log before checking depth support/target allocation. A game with a usable draw
+	// stream but an unsupported depth path still needs to appear in the census.
+	if (contactShadows && scene && (lastSceneStatsLogFrame_ < 0 || frameNumber < lastSceneStatsLogFrame_ || frameNumber - lastSceneStatsLogFrame_ >= 1800)) {
+		INFO_LOG(Log::G3D, "FrameEffects scene census: lightMask=0x%X depthStable=%d drawBatches=%u 3DBatches=%u hardwareTransformCandidates=%u softwareTransformBatches=%u throughModeBatches=%u skinnedBatches=%u vertices=%u",
+			scene->LightMask(), scene->HasStableDepthConvention() ? 1 : 0, scene->SubmittedDrawBatches(),
+			scene->ThreeDDrawBatches(), scene->HardwareTransformCandidates(), scene->SoftwareTransformBatches(),
+			scene->ThroughModeBatches(), scene->SkinnedDrawBatches(), scene->SubmittedVertices());
+		lastSceneStatsLogFrame_ = frameNumber;
+	}
 	if (videoPlaying || source->MultiSampleLevel() != 0 || source->Layers() != 1) {
 		ReleaseTargets();
 		return source;
@@ -514,16 +523,6 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	if (!EnsurePipeline() || !EnsureTargets(width, height, requiredTargets)) {
 		Reset();
 		return source;
-	}
-
-	// Log a small per-frame census so the next shadow-map stage can be enabled only
-	// on games that submit usable 3D geometry. These are candidates, not final casters.
-	if (contactShadows && scene && (lastSceneStatsLogFrame_ < 0 || frameNumber - lastSceneStatsLogFrame_ >= 1800)) {
-		INFO_LOG(Log::G3D, "FrameEffects scene census: lightMask=0x%X depthStable=%d drawBatches=%u 3DBatches=%u hardwareTransformCandidates=%u softwareTransformBatches=%u throughModeBatches=%u skinnedBatches=%u vertices=%u",
-			scene->LightMask(), scene->HasStableDepthConvention() ? 1 : 0, scene->SubmittedDrawBatches(),
-			scene->ThreeDDrawBatches(), scene->HardwareTransformCandidates(), scene->SoftwareTransformBatches(),
-			scene->ThroughModeBatches(), scene->SkinnedDrawBatches(), scene->SubmittedVertices());
-		lastSceneStatsLogFrame_ = frameNumber;
 	}
 
 	float lightVectorX = 0.0f;
