@@ -29,6 +29,7 @@ class SettingsPageHost;
 
 // The settings screen's tabs.
 void BuildGraphicsSettings(SettingsPage *page);
+void BuildEnhancementsSettings(SettingsPage *page);
 void BuildControlsSettings(SettingsPage *page);
 void BuildAudioSettings(SettingsPage *page);
 void BuildNetworkingSettings(SettingsPage *page);
