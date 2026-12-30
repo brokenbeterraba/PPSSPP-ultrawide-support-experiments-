@@ -465,8 +465,14 @@ bool FrameEffects::EnsureTargets(int width, int height, int targetCount) {
 
 	// FrameEffects targets are RGBA8 on Vulkan. Bound their aggregate allocation before
 	// asking the backend to create images, especially on low-memory mobile GPUs.
-	const uint64_t estimatedBytes = (uint64_t)width * (uint64_t)height * 4ull * (uint64_t)targetCount;
-	if (estimatedBytes > kFrameEffectsMaxTargetBytes) {
+	// Check the budget before multiplying all dimensions. Although normal render
+	// sizes are small, malformed or extreme dimensions must not wrap uint64_t and
+	// accidentally bypass the allocation guard.
+	const uint64_t bytesPerPixel = 4ull * (uint64_t)targetCount;
+	const uint64_t maxPixels = kFrameEffectsMaxTargetBytes / bytesPerPixel;
+	const bool exceedsBudget = (uint64_t)width > maxPixels / (uint64_t)height;
+	const uint64_t estimatedBytes = exceedsBudget ? kFrameEffectsMaxTargetBytes + 1 : (uint64_t)width * (uint64_t)height * bytesPerPixel;
+	if (exceedsBudget || estimatedBytes > kFrameEffectsMaxTargetBytes) {
 		ERROR_LOG(Log::G3D, "FrameEffects: refusing %d targets at %dx%d (estimated %llu bytes; budget %llu bytes)",
 			targetCount, width, height, (unsigned long long)estimatedBytes, (unsigned long long)kFrameEffectsMaxTargetBytes);
 		ReleaseTargets();
