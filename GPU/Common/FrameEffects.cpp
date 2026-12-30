@@ -66,7 +66,7 @@ bool FrameEffects::RecoverCrashGuard() {
 		// silently re-enabling effects when storage cannot preserve the crash record.
 		WARN_LOG(Log::System, "Graphics enhancements crash marker could not be archived; safe mode remains armed");
 	} else {
-		NOTICE_LOG(Log::System, "Previous session ended unexpectedly with graphics enhancements active; entering one-session safe mode");
+		NOTICE_LOG(Log::System, "Previous session ended unexpectedly with graphics enhancements active; entering persistent safe mode");
 	}
 	return true;
 }
