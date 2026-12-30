@@ -199,6 +199,27 @@ require("UI/Settings/GraphicsPage.cpp", [
 ])
 
 
+# Camera/light capture is diagnostic preflight only, never a substitute for a light-space pass.
+require("GPU/Common/GEFrameScene.h", [
+    "void CaptureViewProjection(const float *view, const float *projection)",
+    "const float viewDet", "const float projDet",
+    "HasStableViewProjection()", "HasInvertibleViewProjection()",
+    "HasDirectional3DLight()", "ShadowReplayPreflightReady()",
+    "HasStableDepthConvention()",
+])
+require("GPU/Common/DrawEngineCommon.cpp", [
+    "frameScene_.CaptureViewProjection(gstate.viewMatrix, gstate.projMatrix)",
+    "light.geDirection[0] = x", "light.geDirection[1] = y", "light.geDirection[2] = z",
+    "light.viewDirection[0]", "light.viewDirection[1]", "light.viewDirection[2]",
+])
+require("GPU/Common/FrameEffects.cpp", [
+    "viewProjInvertible=%d", "directionalLight3D=%d",
+    "shadowPreflightReady=%d", "scene->HasInvertibleViewProjection() ? 1 : 0",
+    "scene->HasDirectional3DLight() ? 1 : 0",
+    "scene->ShadowReplayPreflightReady() ? 1 : 0",
+])
+
+
 # Census calls must follow the Vulkan command enqueue, never count failed pipeline attempts.
 vulkan_source = (ROOT / "GPU/Vulkan/DrawEngineVulkan.cpp").read_text(encoding="utf-8", errors="replace")
 hw_capture = vulkan_source.find("frameScene_.CaptureDraw(gstate.isModeThrough(), true, hasSkinning,")
