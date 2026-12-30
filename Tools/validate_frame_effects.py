@@ -41,6 +41,9 @@ require("GPU/Common/FrameEffects.cpp", [
     "shadowFallbackWidth_ == width && shadowFallbackHeight_ == height",
     "shadowFallbackWidth_ = width",
     "shadowFallbackWidth_ = shadowFallbackHeight_ = 0",
+    "const uint64_t bytesPerPixel = 4ull * (uint64_t)targetCount",
+    "const uint64_t maxPixels = kFrameEffectsMaxTargetBytes / bytesPerPixel",
+    "const bool exceedsBudget = (uint64_t)width > maxPixels / (uint64_t)height",
 ])
 require("android/build.gradle.kts", [
     '"-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"',
