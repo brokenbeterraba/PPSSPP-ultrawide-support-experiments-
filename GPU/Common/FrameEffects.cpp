@@ -87,6 +87,7 @@ void FrameEffects::ClearCrashGuard() {
 		WARN_LOG(Log::System, "Could not clear graphics enhancements crash guard during clean shutdown: %s", markerPath.c_str());
 	}
 	g_frameEffectsCrashGuardRequest.store(-1);
+	g_frameEffectsSafeMode.store(false);
 }
 
 namespace {
