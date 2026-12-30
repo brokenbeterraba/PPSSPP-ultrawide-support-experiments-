@@ -7,6 +7,12 @@
 class FrameEffects {
 public:
 	explicit FrameEffects(Draw::DrawContext *draw) : draw_(draw) {}
+
+	// Process-wide crash recovery shared by all FrameEffects instances.
+	static bool SafeModeActive();
+	static bool RecoverCrashGuard();
+	static void UpdateCrashGuard(bool effectsActive);
+	static void ClearCrashGuard();
 	~FrameEffects();
 
 	FrameEffects(const FrameEffects &) = delete;
