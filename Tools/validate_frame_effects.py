@@ -107,6 +107,8 @@ require("UI/Settings/GraphicsPage.cpp", [
     "currentDraw->GetShaderLanguageDesc().shaderLanguage == GLSL_VULKAN",
     "Disponível somente no Vulkan.",
     "g_Config.bFrameEffectsContactShadows && FrameEffectsVulkanBackendAvailable(host)",
+    "!FrameEffects::SafeModeActive() && FrameEffectsVulkanBackendAvailable(host)",
+    "!FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows",
 ])
 require("GPU/Common/FramebufferManagerCommon.cpp", [
     "static bool FrameEffectsBackendSupported(const Draw::DrawContext *draw)",
