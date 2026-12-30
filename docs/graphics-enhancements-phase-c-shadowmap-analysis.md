@@ -1,0 +1,107 @@
+# PPSSPP Melhorado — Fase C: análise para Shadow Mapping
+
+Data: 30/12/2026  
+Branch: `work/moto-e7-native-render-foundation`
+
+## Estado desta fase
+
+Foi adicionado um censo leve por frame para medir quantos draws o jogo envia ao GE e quantos parecem candidatos à futura passagem de sombra. **Nenhum shadow map foi implementado nesta fase.** O censo não copia nem mantém buffers de vértices ou índices e não altera a renderização do jogo.
+
+## Descobertas no código
+
+### 1. Onde a geometria passa
+
+`DrawEngineCommon::SubmitPrim` registra os draws deferidos (`DeferredVerts` e `DeferredInds`) e decodifica os dados antes do envio. O Vulkan faz o flush em `DrawEngineVulkan::Flush`.
+
+Quando a decisão final usa transformação por hardware, o caminho Vulkan:
+- decodifica/organiza os vértices;
+- envia os dados para o `pushVertex_` pool da GPU;
+- envia os índices para `pushIndex_`;
+- atualiza os UBOs com matrizes/estado do draw;
+- emite `Draw` ou `DrawIndexed`.
+
+Isto é uma base promissora para uma passagem adicional de profundidade na própria GPU. O futuro passe deverá reutilizar os buffers e offsets que já foram produzidos, em vez de copiar geometria para a CPU e voltar a carregá-la.
+
+### 2. Nem todo draw serve como caster
+
+O motor tem pelo menos três categorias que precisam de tratamento diferente:
+
+- **Draws com transformação por hardware:** candidatos iniciais para replay num passe de luz. A classificação atual é apenas uma estimativa em `SubmitPrim`: no flush, Vulkan ainda pode cair para software por flat shading, clipping ou outras condições.
+- **Draws com transformação por software:** o caminho `RunSoftwareTransform` produz vértices transformados para a tela. Isso não fornece diretamente posições de mundo reutilizáveis para shadow mapping.
+- **Through mode:** frequentemente representa HUD, texto e elementos 2D. Não deve projetar sombras 3D na primeira versão.
+
+Skinned meshes precisam de um caminho específico. O fato de um draw ser candidato a hardware transform não prova que a geometria, os pesos e a pose estejam prontos para serem repetidos corretamente numa passagem de luz.
+
+### 3. Luzes atuais não bastam para uma matriz de sombra
+
+O `GEFrameScene` atual guarda um vetor 2D em espaço de tela para orientar a aproximação de contato. Uma shadow map precisa de dados 3D completos:
+- posição/direção original da luz no espaço GE;
+- transformação necessária para o espaço de mundo/vista;
+- limites de cena/caster para construir uma projeção ortográfica ou perspectiva da luz;
+- consistência com a matriz de mundo e, quando aplicável, com skinning.
+
+O vetor 2D atual não pode ser convertido de volta, com segurança, numa matriz de luz 3D.
+
+### 4. O passe atual acontece depois da composição
+
+Hoje `FramebufferManagerCommon` executa `FrameEffects::Process` no framebuffer apresentado, depois de o jogo já ter desenhado a cena e seus elementos 2D. Portanto, os efeitos de tela podem afetar HUD/texto.
+
+A futura arquitetura de sombras precisa preservar a cena 3D separadamente ou inserir o passe de sombra antes do primeiro grupo de draws que compõe o HUD. Não basta executar um shadow map no framebuffer final e chamá-lo de scene-only.
+
+## Censo introduzido
+
+`GEFrameScene::CaptureDraw` registra contagens simples por frame:
+- draws submetidos;
+- draws 3D;
+- candidatos a hardware transform;
+- draws no caminho de transformação por software;
+- draws em through mode;
+- draws com skinning no decoder;
+- número de vértices submetidos.
+
+`FrameEffects::Process` escreve uma linha de diagnóstico no log de gráficos na primeira amostra e, depois, periodicamente (aproximadamente a cada 1.800 frames). Como o log já é anexado a `melhorias_diagnostico.txt`, o usuário pode enviar esse TXT para identificar quais jogos têm candidatos úteis.
+
+As contagens são **estimativas de elegibilidade**, não uma lista de casters validados. O ponto de captura atual é anterior à decisão final de fallback do backend.
+
+## Próxima arquitetura proposta
+
+1. Mover a classificação do censo para perto do ponto de emissão do draw Vulkan e registrar apenas draws que realmente usaram hardware transform.
+2. Criar uma estrutura de draw compacta e válida apenas durante o frame, referenciando buffers/offsets/índices já alocados no push pool. Evitar retenção após o frame.
+3. Capturar os dados 3D da luz GE e definir um primeiro perfil restrito a uma luz direcional.
+4. Alocar uma depth map pequena, com orçamento explícito e fallback automático.
+5. Reexecutar apenas os draws compatíveis num passe de profundidade da luz. No início, excluir skinned/alpha-tested/transparentes se não houver suporte seguro.
+6. Separar a imagem da cena do HUD para aplicar a sombra antes da composição 2D.
+7. Aplicar PCF de baixo custo e oferecer uma visualização de depuração da depth map.
+8. Habilitar por jogo, com fallback desligado para jogos incompatíveis.
+
+## Perfil inicial recomendado para hardware móvel
+
+Para o primeiro protótipo, limitar a:
+- Vulkan;
+- uma luz direcional;
+- um mapa 512×512;
+- PCF 3×3;
+- sem cascatas;
+- sem cópia de geometria para a CPU;
+- desativado quando a cena não fornece draws compatíveis ou quando a alocação falha.
+
+A resolução poderá ser ajustada após medições. Não há benchmark neste momento que prove que 512×512 atende a todos os aparelhos.
+
+## Testes previstos
+
+O censo deve ser coletado em jogos com cenas 3D, jogos com muitos objetos skinned, títulos com HUD through-mode intenso e títulos que renderizam muito em software. Os primeiros candidatos ao shadow map devem apresentar:
+- profundidade estável;
+- ao menos uma luz 3D válida;
+- draws 3D suficientes;
+- candidatos reais ao caminho Vulkan de hardware transform;
+- comportamento consistente ao trocar de câmera.
+
+O teste de referência será feito com `frametests.py`/homebrew de teste e depois em aparelho real. Ainda é obrigatório compilar Android e validar o APK antes de ativar qualquer passe adicional.
+
+## Limitações atuais
+
+- O censo está implementado, mas ainda é aproximado.
+- Não existe lista persistente de casters, passe adicional, shadow texture ou PCF.
+- A separação cena/HUD ainda não está implementada.
+- O relatório de censo só aparece quando o caminho de efeitos consegue executar `FrameEffects::Process`.
+- Compilação e teste no Moto E7 ainda não foram realizados.
