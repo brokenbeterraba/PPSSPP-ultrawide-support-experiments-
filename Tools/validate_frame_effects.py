@@ -40,6 +40,7 @@ require("GPU/Common/FrameEffects.h", [
     "lastProcessedFrame_", "historyValid_",
 ])
 require("GPU/Common/FrameEffects.cpp", [
+    '#include "Core/Util/PathUtil.h"',
     "BuildFrameEffectsPipeline", "CreateShaderModule(ShaderStage::Vertex",
     "CreateShaderModule(ShaderStage::Fragment", "CreateGraphicsPipeline",
     "effectMode < 0.5", "effectMode > 0.5", "historyWeight",
