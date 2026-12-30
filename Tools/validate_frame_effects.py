@@ -180,6 +180,8 @@ require("GPU/Common/FrameEffects.cpp", [
     "FrameEffects::ClearCrashGuard()",
     "if (!IsFirstInstance())",
     "g_frameEffectsSafeMode.store(true)",
+    "return !IsFirstInstance() || g_frameEffectsSafeMode.load();",
+    "bool FrameEffects::SafeModeCanBeCleared()",
     "g_frameEffectsSafeModePersisted",
     "bool safeModePersisted = File::Exists(safeModePath)",
     "keeping the crash marker for the next launch",
@@ -205,6 +207,7 @@ require("UI/Settings/GraphicsPage.cpp", [
     "FrameEffects::SafeModeCanBeCleared()",
     "GraphicsEnhancementsSafeModeDescription",
     "GraphicsEnhancementsSecondaryInstanceDescription",
+    "FrameEffects::SafeModeCanBeCleared()",
     "Sair do modo seguro e reativar os efeitos experimentais",
 ])
 
