@@ -154,7 +154,7 @@ static void BuildEnhancementsPage(SettingsPage *page) {
 	using namespace UI;
 	SettingsPageHost *host = page->Host();
 
-	page->Description({I18NCat::GRAPHICS, "GraphicsEnhancementsDescription", "Advanced graphics options. Some effects are experimental and may reduce performance or vary by game."});
+	page->Description({I18NCat::GRAPHICS, "GraphicsEnhancementsDescription", "Opções gráficas avançadas. Alguns efeitos são experimentais e podem reduzir o desempenho ou variar conforme o jogo."});
 
 	page->Header("Sombras e iluminação");
 	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
@@ -360,7 +360,7 @@ void BuildGraphicsSettings(SettingsPage *page) {
 	page->Setting(&g_Config.iLimitFrameRateTo30).Hint({I18NCat::GRAPHICS, "LimitFrameRateTo30 Tip", "Some games run better if limited to 30 fps. Auto is recommended, Always can cause problems in some games."});
 
 	page->Header();
-	page->Link({I18NCat::GRAPHICS, "Melhorias"}, I18NCat::GRAPHICS, &BuildEnhancementsPage).Hint({I18NCat::GRAPHICS, "Advanced graphics improvements"});
+	page->Link({I18NCat::GRAPHICS, "Melhorias"}, I18NCat::GRAPHICS, &BuildEnhancementsPage).Hint({I18NCat::GRAPHICS, "Advanced graphics improvements", "Configurações avançadas de sombras, iluminação, resolução e texturas."});
 	page->Link({I18NCat::GRAPHICS, "Speed Hacks"}, I18NCat::GRAPHICS, &BuildSpeedHacksPage).Hint({I18NCat::GRAPHICS, "SpeedHacksHint", "These settings can cause rendering errors"});
 
 	page->Header();
