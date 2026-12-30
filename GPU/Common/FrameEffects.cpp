@@ -539,7 +539,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	// Log before checking depth support/target allocation. A game with a usable draw
 	// stream but an unsupported depth path still needs to appear in the census.
 	if (contactShadows && scene && (lastSceneStatsLogFrame_ < 0 || frameNumber < lastSceneStatsLogFrame_ || frameNumber - lastSceneStatsLogFrame_ >= 1800)) {
-		INFO_LOG(Log::G3D, "FrameEffects scene census: lightMask=0x%X depthStable=%d viewProjStable=%d viewProjInvertible=%d directionalLight3D=%d shadowPreflightReady=%d drawBatches=%u 3DBatches=%u hardwareTransformDraws=%u shadowReplayCandidates=%u shadowRejectSkinned=%u shadowRejectClipped=%u shadowRejectState=%u shadowRejectPrimitive=%u softwareTransformBatches=%u throughModeBatches=%u skinnedBatches=%u vertices=%u",
+		INFO_LOG(Log::G3D, "FrameEffects scene census: lightMask=0x%X depthStable=%d viewProjStable=%d viewProjInvertible=%d directionalLight3D=%d shadowPreflightReady=%d drawBatches=%u 3DBatches=%u hardwareTransformDraws=%u shadowReplayCandidates=%u shadowRejectSkinned=%u shadowRejectClipped=%u shadowRejectState=%u shadowRejectPrimitive=%u softwareTransformBatches=%u throughModeBatches=%u skinnedBatches=%u elements=%u",
 			scene->LightMask(), scene->HasStableDepthConvention() ? 1 : 0,
 			scene->HasStableViewProjection() ? 1 : 0, scene->HasInvertibleViewProjection() ? 1 : 0,
 			scene->HasDirectional3DLight() ? 1 : 0,
@@ -547,7 +547,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 			scene->ThreeDDrawBatches(), scene->HardwareTransformDraws(), scene->ShadowReplayCandidates(),
 			scene->ShadowReplayRejectedSkinned(), scene->ShadowReplayRejectedClipped(), scene->ShadowReplayRejectedState(),
 			scene->ShadowReplayRejectedPrimitive(), scene->SoftwareTransformBatches(), scene->ThroughModeBatches(),
-			scene->SkinnedDrawBatches(), scene->SubmittedVertices());
+			scene->SkinnedDrawBatches(), scene->SubmittedElements());
 		lastSceneStatsLogFrame_ = frameNumber;
 	}
 	if (videoPlaying || source->MultiSampleLevel() != 0 || source->Layers() != 1) {
