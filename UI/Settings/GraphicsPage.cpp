@@ -163,7 +163,11 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 	SettingsPageHost *host = page->Host();
 
 	if (FrameEffects::SafeModeActive()) {
-		page->Description({I18NCat::GRAPHICS, "GraphicsEnhancementsSafeModeDescription", "Modo seguro ativo nesta sessão: os efeitos experimentais foram desativados após um encerramento inesperado. Feche o PPSSPP normalmente e abra novamente para tentar reativá-los."});
+		page->Description({I18NCat::GRAPHICS, "GraphicsEnhancementsSafeModeDescription", "Modo seguro persistente: os efeitos experimentais foram bloqueados após um encerramento inesperado. Revise as configurações antes de reativá-los."});
+		page->Choice("Sair do modo seguro e reativar os efeitos experimentais").OnClick([host](UI::EventParams &) {
+			if (FrameEffects::ClearSafeMode())
+				host->RecreatePageViews();
+		});
 	} else {
 		page->Description({I18NCat::GRAPHICS, "GraphicsEnhancementsDescription", "Opções gráficas avançadas. Alguns efeitos são experimentais e podem reduzir o desempenho ou variar conforme o jogo."});
 	}
