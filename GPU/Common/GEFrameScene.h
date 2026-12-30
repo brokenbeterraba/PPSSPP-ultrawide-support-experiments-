@@ -164,7 +164,7 @@ public:
 	// A hardware-transform draw is only a prefiltered replay candidate; it is not yet
 	// proven compatible with a separate light-space pipeline.
 	void CaptureDraw(bool throughMode, bool hardwareTransform, bool skinned, bool alphaTest, bool alphaBlend,
-		bool colorTest, bool clearMode, bool stencilTest, bool antiAlias, bool cpuClipped, bool trianglePrimitive, int vertexCount) {
+		bool colorTest, bool clearMode, bool stencilTest, bool antiAlias, bool clipSpecialState, bool trianglePrimitive, int vertexCount) {
 		if (!captureLights_)
 			return;
 		++submittedDrawBatches_;
@@ -182,12 +182,12 @@ public:
 		if (vertexCount > 0)
 			submittedVertices_ += (u32)vertexCount;
 
-		// Conservative first-pass eligibility: triangles only, HW transform, no CPU clip,
-		// skinning, alpha/color tests, blending, or clear-mode behavior.
+		// Conservative first-pass eligibility: triangles only, HW transform, no clip-special state,
+		// skinning, alpha/color/stencil tests, blending, AA, or clear-mode behavior.
 		if (!throughMode && hardwareTransform) {
 			if (skinned) {
 				++shadowReplayRejectedSkinned_;
-			} else if (cpuClipped) {
+			} else if (clipSpecialState) {
 				++shadowReplayRejectedClipped_;
 			} else if (alphaTest || alphaBlend || colorTest || clearMode || stencilTest || antiAlias) {
 				++shadowReplayRejectedState_;
