@@ -179,16 +179,16 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 	page->Header("Sombras e iluminação");
 	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
 		Draw::DrawContext *currentDraw = host->PageScreenManager()->getDrawContext();
-		return FrameEffectsVulkanBackendAvailable(host) && currentDraw && currentDraw->GetDeviceCaps().textureDepthSupported;
+		return !FrameEffects::SafeModeActive() && FrameEffectsVulkanBackendAvailable(host) && currentDraw && currentDraw->GetDeviceCaps().textureDepthSupported;
 	}).Hint("Disponível somente no Vulkan. Sombras de contato em espaço de tela, calculadas a partir da profundidade; ainda não são mapas de sombra completos.");
 	page->Setting(&g_Config.fFrameEffectsShadowStrength).LiveUpdate().EnabledFunc([host] {
-		return g_Config.bFrameEffectsContactShadows && FrameEffectsVulkanBackendAvailable(host);
+		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsVulkanBackendAvailable(host);
 	});
 	page->Setting(&g_Config.fFrameEffectsShadowDistance).LiveUpdate().EnabledFunc([host] {
 		return g_Config.bFrameEffectsContactShadows && FrameEffectsVulkanBackendAvailable(host);
 	});
 	page->Setting(&g_Config.bFrameEffectsTemporalAA).EnabledFunc([host] {
-		return FrameEffectsVulkanBackendAvailable(host);
+		return !FrameEffects::SafeModeActive() && FrameEffectsVulkanBackendAvailable(host);
 	}).Hint("Disponível somente no Vulkan. Estabilização temporal de imagem baseada no quadro anterior; não substitui um TAA com vetores de movimento.");
 	page->Setting(&g_Config.bFrameEffectsMotionBlur).EnabledFunc([host] {
 		return FrameEffectsVulkanBackendAvailable(host);
