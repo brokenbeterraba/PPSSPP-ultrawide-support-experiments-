@@ -50,6 +50,7 @@ require("GPU/Common/GEFrameScene.h", [
 # Vulkan shadow-map feasibility census: actual queued draws and conservative prefiltering.
 require("GPU/Common/GEFrameScene.h", [
     "void CaptureDraw(bool throughMode, bool hardwareTransform, bool skinned, bool alphaTest, bool alphaBlend",
+    "bool colorTest, bool clearMode, bool stencilTest, bool antiAlias",
     "HardwareTransformDraws()", "ShadowReplayCandidates()",
     "ShadowReplayRejectedSkinned()", "ShadowReplayRejectedClipped()",
     "ShadowReplayRejectedState()", "ShadowReplayRejectedPrimitive()",
@@ -66,6 +67,7 @@ require("GPU/Vulkan/DrawEngineVulkan.cpp", [
     "frameScene_.CaptureDraw(gstate.isModeThrough(), true, hasSkinning,",
     "frameScene_.CaptureDraw(gstate.isModeThrough(), false, hasSkinning,",
     "gstate.isAlphaTestEnabled()", "gstate.isAlphaBlendEnabled()", "gstate.isColorTestEnabled()",
+    "gstate.isStencilTestEnabled()", "gstate.isAntiAliasEnabled()", "GE_VTYPE_WEIGHT_MASK",
     "cpuClip.active", "result.drawIndexCount > 0",
 ])
 require("GPU/Common/FrameEffects.cpp", [
