@@ -1,6 +1,9 @@
 name: Manual Generate Android APK
 
 on:
+  push:
+    branches:
+      - work/moto-e7-native-render-foundation
   workflow_dispatch:
     inputs:
       buildVariant:
@@ -270,6 +273,17 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew --no-daemon --max-workers=2 :android:lintNormalOptimized --stacktrace
+
+      - name: Upload Android Lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-reports
+          path: |
+            android/build/reports/lint-results-normalOptimized.html
+            android/build/reports/lint-results-normalOptimized.sarif
+            android/build/intermediates/lint_intermediate_text_report/normalOptimized/lintReportNormalOptimized/lint-results-normalOptimized.txt
+          if-no-files-found: warn
 
       - name: Package APK
         shell: bash
