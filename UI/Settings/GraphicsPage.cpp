@@ -150,7 +150,7 @@ static bool HasBackendChoice() {
 	return count >= 2 || (count == 1 && g_Config.IsBackendEnabled(GPUBackend::VULKAN));
 }
 
-static void BuildEnhancementsPage(SettingsPage *page) {
+void BuildEnhancementsSettings(SettingsPage *page) {
 	using namespace UI;
 	SettingsPageHost *host = page->Host();
 
@@ -170,22 +170,6 @@ static void BuildEnhancementsPage(SettingsPage *page) {
 	page->Setting(&g_Config.bFrameEffectsMotionBlur).EnabledFunc([] {
 		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0;
 	}).Hint("Mistura temporal simples de quadros; não é desfoque direcional com vetores de movimento.");
-
-	page->Header("Modelos, resolução e texturas");
-	page->Setting(&g_Config.iInternalResolution).EnabledFunc([] {
-		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects;
-	});
-	page->Setting(&g_Config.bReplaceTextures);
-	page->Setting(&g_Config.iTexFiltering);
-	page->Setting(&g_Config.iAnisotropyLevel);
-	page->Setting(&g_Config.iTexScalingLevel);
-	page->Setting(&g_Config.iTexScalingType).EnabledFunc([] {
-		return g_Config.iTexScalingLevel > 0;
-	});
-	page->Setting(&g_Config.bTexDeposterize).EnabledFunc([] {
-		return g_Config.iTexScalingLevel > 0;
-	});
-	page->Description({I18NCat::GRAPHICS, "GeometryEnhancementLimit", "A substituição de texturas HD já é suportada por jogo. Subdivisão automática de malhas e substituição genérica de modelos 3D ainda exigem identificação de malhas, animações e transformações específicas de cada jogo; nenhum controle fictício é exibido para esses recursos."});
 
 	page->Header("Distância de renderização do jogo");
 	page->Setting(&g_Config.fRenderDistance).LiveUpdate().Hint("Multiplica o plano de corte distante das projeções em perspectiva do jogo. Esta opção é diferente do alcance das sombras, configurado acima.");
@@ -360,7 +344,6 @@ void BuildGraphicsSettings(SettingsPage *page) {
 	page->Setting(&g_Config.iLimitFrameRateTo30).Hint({I18NCat::GRAPHICS, "LimitFrameRateTo30 Tip", "Some games run better if limited to 30 fps. Auto is recommended, Always can cause problems in some games."});
 
 	page->Header();
-	page->Link({I18NCat::GRAPHICS, "Melhorias"}, I18NCat::GRAPHICS, &BuildEnhancementsPage).Hint({I18NCat::GRAPHICS, "Advanced graphics improvements", "Configurações avançadas de sombras, iluminação, resolução e texturas."});
 	page->Link({I18NCat::GRAPHICS, "Speed Hacks"}, I18NCat::GRAPHICS, &BuildSpeedHacksPage).Hint({I18NCat::GRAPHICS, "SpeedHacksHint", "These settings can cause rendering errors"});
 
 	page->Header();
