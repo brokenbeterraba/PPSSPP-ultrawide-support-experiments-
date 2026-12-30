@@ -23,6 +23,10 @@ static Path FrameEffectsCrashGuardPath() {
 	return GetSysDirectory(DIRECTORY_DUMP) / "melhorias_em_execucao.marker";
 }
 
+static Path FrameEffectsSafeModePath() {
+	return GetSysDirectory(DIRECTORY_DUMP) / "melhorias_modo_seguro.marker";
+}
+
 }  // namespace
 
 bool FrameEffects::SafeModeActive() {
@@ -33,11 +37,22 @@ bool FrameEffects::RecoverCrashGuard() {
 	if (!IsFirstInstance())
 		return false;
 
+	const Path safeModePath = FrameEffectsSafeModePath();
+	if (File::Exists(safeModePath)) {
+		g_frameEffectsSafeMode.store(true);
+		NOTICE_LOG(Log::System, "Graphics enhancements safe mode remains active until explicitly disabled in the Improvements settings");
+		return true;
+	}
+
 	const Path markerPath = FrameEffectsCrashGuardPath();
 	if (!File::Exists(markerPath))
 		return false;
 
 	g_frameEffectsSafeMode.store(true);
+	File::CreateFullPath(safeModePath.NavigateUp());
+	if (!File::Exists(safeModePath) && !File::CreateEmptyFile(safeModePath)) {
+		WARN_LOG(Log::System, "Could not persist graphics enhancements safe mode; it will protect this session only");
+	}
 	const Path recoveredPath = markerPath.NavigateUp() / "melhorias_crash_detectado.txt";
 	File::Delete(recoveredPath, true);
 	bool preserved = File::Move(markerPath, recoveredPath);
@@ -53,6 +68,20 @@ bool FrameEffects::RecoverCrashGuard() {
 	} else {
 		NOTICE_LOG(Log::System, "Previous session ended unexpectedly with graphics enhancements active; entering one-session safe mode");
 	}
+	return true;
+}
+
+bool FrameEffects::ClearSafeMode() {
+	if (!IsFirstInstance())
+		return false;
+	const Path safeModePath = FrameEffectsSafeModePath();
+	if (File::Exists(safeModePath) && !File::Delete(safeModePath, true)) {
+		WARN_LOG(Log::System, "Could not remove graphics enhancements safe-mode marker: %s", safeModePath.c_str());
+		return false;
+	}
+	g_frameEffectsSafeMode.store(false);
+	g_frameEffectsCrashGuardRequest.store(-1);
+	NOTICE_LOG(Log::System, "Graphics enhancements safe mode disabled by user");
 	return true;
 }
 
@@ -87,7 +116,6 @@ void FrameEffects::ClearCrashGuard() {
 		WARN_LOG(Log::System, "Could not clear graphics enhancements crash guard during clean shutdown: %s", markerPath.c_str());
 	}
 	g_frameEffectsCrashGuardRequest.store(-1);
-	g_frameEffectsSafeMode.store(false);
 }
 
 namespace {
