@@ -46,7 +46,7 @@ static bool UsingHardwareTextureScaling() {
 }
 
 static bool FrameEffectsVulkanBackendAvailable(SettingsPageHost *host) {
-	if (!host || g_Config.bSoftwareRendering || g_Config.bSkipBufferEffects || g_Config.iMultiSampleLevel != 0)
+	if (NativeGraphicsEnhancementsSafeModeActive() || !host || g_Config.bSoftwareRendering || g_Config.bSkipBufferEffects || g_Config.iMultiSampleLevel != 0)
 		return false;
 	Draw::DrawContext *currentDraw = host->PageScreenManager()->getDrawContext();
 	return currentDraw && currentDraw->GetShaderLanguageDesc().shaderLanguage == GLSL_VULKAN;
@@ -161,7 +161,11 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 	using namespace UI;
 	SettingsPageHost *host = page->Host();
 
-	page->Description({I18NCat::GRAPHICS, "GraphicsEnhancementsDescription", "Opções gráficas avançadas. Alguns efeitos são experimentais e podem reduzir o desempenho ou variar conforme o jogo."});
+	if (NativeGraphicsEnhancementsSafeModeActive()) {
+		page->Description({I18NCat::GRAPHICS, "GraphicsEnhancementsSafeModeDescription", "Modo seguro ativo nesta sessão: os efeitos experimentais foram desativados após um encerramento inesperado. Feche o PPSSPP normalmente e abra novamente para tentar reativá-los."});
+	} else {
+		page->Description({I18NCat::GRAPHICS, "GraphicsEnhancementsDescription", "Opções gráficas avançadas. Alguns efeitos são experimentais e podem reduzir o desempenho ou variar conforme o jogo."});
+	}
 
 	page->Header("Sombras e iluminação");
 	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
