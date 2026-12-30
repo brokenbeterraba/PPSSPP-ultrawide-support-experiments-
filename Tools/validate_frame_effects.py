@@ -113,6 +113,38 @@ require("GPU/Common/FrameEffects.cpp", [
     "FrameEffects: framebuffer allocation failed",
 ])
 
+# Vulkan-specific safety requirements from the graphics-enhancements review.
+require("GPU/Common/FrameEffects.cpp", [
+    "BeginVSMain(g_frameEffectsInputs, g_frameEffectsUniformDefs, g_frameEffectsVaryings)",
+    "float texelGuard = texelSize.x > 0.0 ? 1.0 : 0.0;",
+    "kFrameEffectsMaxTargetBytes = 16ull * 1024ull * 1024ull",
+    "estimatedBytes > kFrameEffectsMaxTargetBytes",
+    "estimatedBytes, (unsigned long long)kFrameEffectsMaxTargetBytes",
+    "Draw::Aspect::COLOR_BIT, -1",
+    "depthInput ? Draw::Aspect::DEPTH_BIT : Draw::Aspect::COLOR_BIT, -1",
+])
+require("Common/GPU/Vulkan/VulkanFramebuffer.h", [
+    "bool IsValid() const { return valid_; }",
+    "static bool CreateImage(",
+])
+require("Common/GPU/Vulkan/VulkanFramebuffer.cpp", [
+    "if (!CreateImage(vulkan_, barriers, color",
+    "if (res != VK_SUCCESS)",
+    "failed to allocate framebuffer image",
+    "failed to create framebuffer array texture view",
+    "valid_ = true;",
+])
+require("Common/GPU/Vulkan/thin3d_vulkan.cpp", [
+    "if (!vkrfb->IsValid())",
+    "framebuffer creation failed",
+    "return nullptr;",
+])
+require("UI/NativeApp.cpp", [
+    "melhorias_diagnostico_anterior.txt",
+    "File::Move(reportPath, previousPath)",
+    "File::Copy(reportPath, previousPath)",
+])
+
 if errors:
     print(f"FrameEffects integration validation FAILED ({len(errors)} issue(s), {checks} checks):")
     for error in errors:
