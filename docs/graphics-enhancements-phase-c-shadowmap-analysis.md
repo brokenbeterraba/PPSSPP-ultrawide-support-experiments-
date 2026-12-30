@@ -61,7 +61,7 @@ A futura arquitetura de sombras precisa preservar a cena 3D separadamente ou ins
 
 `FrameEffects::Process` escreve uma linha de diagnóstico no log de gráficos na primeira amostra e, depois, periodicamente (aproximadamente a cada 1.800 frames). Como o log já é anexado a `melhorias_diagnostico.txt`, o usuário pode enviar esse TXT para identificar quais jogos têm candidatos úteis.
 
-As contagens são **estimativas de elegibilidade**, não uma lista de casters validados. O ponto de captura atual é anterior à decisão final de fallback do backend.
+As contagens são **estimativas de elegibilidade**, não uma lista de casters validados. O ponto de captura atual é anterior à decisão final de fallback do backend. O censo é ligado somente quando Vulkan está selecionado, sombras de contato estão habilitadas e o modo seguro não está ativo. A linha de log é emitida antes de verificar suporte de depth/allocação dos efeitos, para ainda registrar jogos sem um caminho de profundidade compatível; repete-se a cada 1.800 frames e quando o contador de frames reinicia.
 
 ## Próxima arquitetura proposta
 
