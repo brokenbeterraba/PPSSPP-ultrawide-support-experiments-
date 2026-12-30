@@ -609,9 +609,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 			WARN_LOG(Log::G3D, "FrameEffects: combined shadow/temporal targets unavailable; retrying temporal effects without contact shadows");
 			useShadows = false;
 			requiredTargets = 2;
-			if (EnsureTargets(width, height, requiredTargets)) {
-				// Continue with the two-target temporal path.
-			} else {
+			if (!EnsureTargets(width, height, requiredTargets)) {
 				Reset();
 				return source;
 			}
