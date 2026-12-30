@@ -55,7 +55,7 @@ A futura arquitetura de sombras precisa preservar a cena 3D separadamente ou ins
 - draws no caminho de transformação por software;
 - draws em through mode;
 - draws com skinning no decoder;
-- número de vértices submetidos;
+- número de elementos enviados aos draws (vértices não indexados ou índices em draws indexados);
 - candidatos conservadores a replay de sombra e rejeições por skinning, estados especiais de clipping, estado do pixel pipeline e primitiva não triangular.
 
 `FrameEffects::Process` escreve uma linha de diagnóstico no log de gráficos na primeira amostra e, depois, periodicamente (aproximadamente a cada 1.800 frames). Como o log já é anexado a `melhorias_diagnostico.txt`, o usuário pode enviar esse TXT para identificar quais jogos têm candidatos úteis.
