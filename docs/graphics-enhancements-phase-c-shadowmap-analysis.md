@@ -24,7 +24,7 @@ Isto é uma base promissora para uma passagem adicional de profundidade na próp
 
 ### 2. Censo dos draws elegíveis e filtros mínimos
 
-O censo agora conta draws depois que `DrawEngineVulkan::Flush` enfileira efetivamente o comando `Draw`/`DrawIndexed`, não em `SubmitPrim` nem antes da emissão. `hardwareTransformDraws` representa a rota de hardware real. Além disso, `shadowReplayCandidates` conta apenas draws triangulares em HW transform sem skinning (incluindo pesos processados pela GPU), clipping por CPU, alpha test, blending, color test ou clear mode. Os rejeitados são separados por motivo no log. Isso é apenas pré-seleção conservadora: ainda não comprova que os draws possam ser reproduzidos num pipeline de luz.
+O censo agora conta draws depois que `DrawEngineVulkan::Flush` enfileira efetivamente o comando `Draw`/`DrawIndexed`, não em `SubmitPrim` nem antes da emissão. `hardwareTransformDraws` representa a rota de hardware real. Além disso, `shadowReplayCandidates` conta apenas draws triangulares em HW transform sem skinning (incluindo pesos processados pela GPU), clipping por CPU, alpha test, blending, color test, clear mode, stencil test ou anti-aliasing. Os rejeitados são separados por motivo no log. Isso é apenas pré-seleção conservadora: ainda não comprova que os draws possam ser reproduzidos num pipeline de luz.
 
 ### 3. Nem todo draw serve como caster
 
