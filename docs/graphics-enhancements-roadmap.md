@@ -28,3 +28,43 @@ Texture replacement is per-game and hash-based. It improves texture detail but d
 6. Test frame captures and reference games on OpenGL, Vulkan, and Metal. GLES devices without sampleable depth should gracefully disable depth-based effects.
 
 The render-manager unification design in `docs/render-manager-unification.md` already identifies shared frame editing, scene/HUD separation, depth prepasses, and replay as the architectural foundation. Implement these stages independently so every backend remains usable after each step.
+
+## Implementation stages before claiming full functionality
+
+### Stage A — make the existing post-process path safe
+
+- Treat depth sampling as optional per backend and per framebuffer. A device capability alone is not enough: the actual displayed framebuffer must have a sampleable depth attachment, be single-sampled, and have a stable depth convention for the current frame.
+- Keep the effect output in separate color-only targets; never sample an attachment while it is bound for writing.
+- If shader, sampler, or target creation fails, return the original framebuffer unchanged and avoid retrying expensive allocation every frame at the same dimensions.
+- Reset temporal history after resize, backend/device recreation, video playback, skipped frames, and changes to effect enablement.
+- Add debug counters for pipeline creation, depth availability, target allocation failures, and effect bypass reasons. Counters must be optional and must not require guest-memory readbacks.
+
+### Stage B — build a scene/depth capture path
+
+- Capture GE draw boundaries and the state needed to replay a draw: vertex/index ranges, primitive type, texture identity, framebuffer/depth addresses, viewport/scissor, depth and blend state, culling, and model/view/projection transforms.
+- Identify 3D scene draws separately from 2D through-mode/HUD draws. Do not infer this only from the final framebuffer or a global draw count.
+- Resolve the actual depth attachment into a sampleable single-sample texture where the backend requires it. OpenGL ES and Vulkan must expose the same normalized depth convention to the effect pass.
+- Reject frames with mixed or ambiguous depth conventions rather than producing incorrect shadows.
+
+### Stage C — real ambient occlusion and shadows
+
+- Add depth reconstruction using the captured projection parameters (near/far and reversed-Z state where applicable), not a fixed screen-space multiplier.
+- Implement a low-resolution depth prepass and separable blur for AO, with bilateral depth-aware upsampling. Expose AO radius, intensity, and quality separately from shadow distance.
+- Implement light-space shadow maps from supported GE lights. Render eligible opaque scene draws into the map, apply bias and filtering, then composite the result before HUD rendering.
+- Keep contact shadows and AO separate from direct-light shadows; each must be independently switchable and have a low-cost mobile preset.
+
+### Stage D — model and geometry enhancement
+
+- Introduce stable per-draw identifiers and a per-game manifest before supporting replacement meshes.
+- Define a versioned model format that stores vertex attributes, indices, material/texture references, skeleton bindings, and animation compatibility metadata.
+- Validate replacement topology and skinning against the original draw; fall back to the original mesh on any mismatch.
+- Do not promise automatic polygon enhancement for arbitrary PSP games. Mesh subdivision can break UV seams, hard edges, skin weights, and game-specific vertex effects unless handled per asset.
+
+## Acceptance criteria
+
+- The default configuration must render identically to the unmodified path when all enhancements are disabled.
+- Enabling one effect must not make the other effect's resources mandatory.
+- Unsupported depth formats, MSAA, video frames, missing light data, and failed allocations must fall back to the original framebuffer without a crash.
+- OpenGL ES and Vulkan must pass the same test scenes: depth discontinuities, reversed depth, render-to-texture, HUD composition, resolution changes, pause/resume, and device loss/recreation.
+- Measure GPU time and memory at native resolution and 2x/3x internal resolution on low-end mobile hardware. Do not enable expensive presets by default.
+- A feature is not marked supported until it has a successful build and visual validation on both backends; compilation alone does not prove correct rendering.
