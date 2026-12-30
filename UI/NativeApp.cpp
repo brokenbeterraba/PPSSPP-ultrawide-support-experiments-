@@ -677,7 +677,9 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
 	// Make sure UI state is MENU.
 	ResetUIState();
 
-	bool skipLogo = false;
+	// This fork opens the main screen directly on normal startup, without the splash/logo intro.
+	// Required setup screens (such as initial memory stick configuration) still take precedence below.
+	bool skipLogo = true;
 	setlocale( LC_ALL, "C" );
 	std::string user_data_path = savegame_dir;
 	pendingMessages.clear();
