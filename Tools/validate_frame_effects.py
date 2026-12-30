@@ -121,6 +121,36 @@ require("UI/NativeApp.cpp", [
     "GraphicsEnhancementsDiagnosticPath", "melhorias_diagnostico.txt",
     "WriteGraphicsEnhancementsDiagnosticReport()", "GetSysDirectory(DIRECTORY_DUMP)",
 ])
+
+# Crash recovery is session-scoped and follows the renderer's actual per-game settings.
+require("Common/System/NativeApp.h", [
+    "NativeGraphicsEnhancementsSafeModeActive()",
+    "NativeUpdateGraphicsEnhancementsCrashGuard(bool effectsActive)",
+    "NativeClearGraphicsEnhancementsCrashGuard()",
+])
+require("UI/NativeApp.cpp", [
+    "melhorias_em_execucao.marker",
+    "melhorias_crash_detectado.txt",
+    "RecoverGraphicsEnhancementsCrashGuard()",
+    "NativeGraphicsEnhancementsSafeModeActive()",
+    "NativeClearGraphicsEnhancementsCrashGuard();",
+    "Modo seguro de Melhorias:",
+])
+require("GPU/Common/FramebufferManagerCommon.cpp", [
+    '#include "Common/System/NativeApp.h"',
+    "!NativeGraphicsEnhancementsSafeModeActive()",
+    "static bool FrameEffectsRequested()",
+    "NativeUpdateGraphicsEnhancementsCrashGuard(frameEffectsSupported && FrameEffectsRequested());",
+])
+frame_manager_source = (ROOT / "GPU/Common/FramebufferManagerCommon.cpp").read_text(encoding="utf-8", errors="replace")
+checks += 1
+if frame_manager_source.count("NativeUpdateGraphicsEnhancementsCrashGuard(frameEffectsSupported && FrameEffectsRequested());") != 2:
+    errors.append("Crash guard: must update state at initialization and after per-game settings are applied in BeginFrame")
+require("UI/Settings/GraphicsPage.cpp", [
+    "NativeGraphicsEnhancementsSafeModeActive()",
+    "GraphicsEnhancementsSafeModeDescription",
+    "Feche o PPSSPP normalmente e abra novamente",
+])
 require("GPU/Common/FrameEffects.cpp", [
     "FrameEffects: failed to create vertex shader module",
     "FrameEffects: failed to create fragment shader module",
