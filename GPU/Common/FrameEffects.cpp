@@ -569,7 +569,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		return source;
 	}
 	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
-	const bool useShadows = contactShadows && source->HasDepthStencil() && caps.textureDepthSupported && scene && scene->HasStableDepthConvention();
+	bool useShadows = contactShadows && source->HasDepthStencil() && caps.textureDepthSupported && scene && scene->HasStableDepthConvention();
 	const bool useTemporal = temporalAA || motionBlur;
 	if (!useShadows && !useTemporal) {
 		ReleaseTargets();
@@ -577,13 +577,31 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	}
 	const int width = source->Width();
 	const int height = source->Height();
-	const int requiredTargets = useTemporal ? (useShadows ? 3 : 2) : 1;
+	int requiredTargets = useTemporal ? (useShadows ? 3 : 2) : 1;
 	const float effectiveShadowStrength = std::clamp(shadowStrength, 0.0f, 1.0f);
 	// Five depth samples are taken along each ray; this setting controls their maximum screen-space reach.
 	const float shadowStepPixels = std::clamp(shadowDistancePixels, 5.0f, 80.0f) / 5.0f;
-	if (!EnsurePipeline() || !EnsureTargets(width, height, requiredTargets)) {
+	if (!EnsurePipeline()) {
 		Reset();
 		return source;
+	}
+	if (!EnsureTargets(width, height, requiredTargets)) {
+		// On memory-constrained devices, preserve temporal processing when the combined
+		// shadow + temporal target set is too expensive. Shadows are the optional part.
+		if (useShadows && useTemporal) {
+			WARN_LOG(Log::G3D, "FrameEffects: combined shadow/temporal targets unavailable; retrying temporal effects without contact shadows");
+			useShadows = false;
+			requiredTargets = 2;
+			if (EnsureTargets(width, height, requiredTargets)) {
+				// Continue with the two-target temporal path.
+			} else {
+				Reset();
+				return source;
+			}
+		} else {
+			Reset();
+			return source;
+		}
 	}
 
 	// A frame counter rollback indicates a reset/load boundary. Invalidate temporal
