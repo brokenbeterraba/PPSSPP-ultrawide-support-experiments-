@@ -703,7 +703,7 @@ static void WriteGraphicsEnhancementsDiagnosticReport() {
 	fprintf(file, "Antialiasing temporal: %s\n", g_Config.bFrameEffectsTemporalAA ? "ativado" : "desativado");
 	fprintf(file, "Desfoque temporal: %s\n", g_Config.bFrameEffectsMotionBlur ? "ativado" : "desativado");
 	fprintf(file, "Distancia de renderizacao: %.3f\n", g_Config.fRenderDistance);
-	fprintf(file, "Modo seguro de Melhorias: %s\n", FrameEffects::SafeModeActive() ? "ativado nesta sessao apos encerramento inesperado" : "desativado");
+	fprintf(file, "Modo seguro de Melhorias: %s\n", FrameEffects::SafeModeActive() ? "ativado e persistente ate ser desativado manualmente" : "desativado");
 	fprintf(file, "\nOs logs de inicializacao e renderizacao serao acrescentados abaixo quando o log em arquivo estiver ativo.\n");
 	fclose(file);
 	INFO_LOG(Log::System, "Graphics enhancements diagnostic report: %s", reportPath.c_str());
@@ -994,7 +994,7 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
 		g_logManager.EnableOutput(LogOutput::File);
 	}
 	if (FrameEffects::SafeModeActive()) {
-		WARN_LOG(Log::G3D, "Graphics enhancements are temporarily disabled for this session after an unclean previous exit. Close PPSSPP normally to clear safe mode.");
+		WARN_LOG(Log::G3D, "Graphics enhancements are disabled after an unclean previous exit. Use 'Sair do modo seguro' in the Improvements page only after reviewing the settings.");
 	}
 
 #if PPSSPP_PLATFORM(ANDROID)
