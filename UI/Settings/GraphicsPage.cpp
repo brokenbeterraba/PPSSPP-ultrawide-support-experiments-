@@ -35,6 +35,7 @@
 #include "Core/KeyMap.h"
 #include "Core/System.h"
 #include "GPU/Common/PostShader.h"
+#include "GPU/Common/FrameEffects.h"
 #include "UI/DevScreens.h"
 #include "UI/DisplayLayoutScreen.h"
 #include "UI/MiscScreens.h"
@@ -46,7 +47,7 @@ static bool UsingHardwareTextureScaling() {
 }
 
 static bool FrameEffectsVulkanBackendAvailable(SettingsPageHost *host) {
-	if (NativeGraphicsEnhancementsSafeModeActive() || !host || g_Config.bSoftwareRendering || g_Config.bSkipBufferEffects || g_Config.iMultiSampleLevel != 0)
+	if (FrameEffects::SafeModeActive() || !host || g_Config.bSoftwareRendering || g_Config.bSkipBufferEffects || g_Config.iMultiSampleLevel != 0)
 		return false;
 	Draw::DrawContext *currentDraw = host->PageScreenManager()->getDrawContext();
 	return currentDraw && currentDraw->GetShaderLanguageDesc().shaderLanguage == GLSL_VULKAN;
@@ -161,7 +162,7 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 	using namespace UI;
 	SettingsPageHost *host = page->Host();
 
-	if (NativeGraphicsEnhancementsSafeModeActive()) {
+	if (FrameEffects::SafeModeActive()) {
 		page->Description({I18NCat::GRAPHICS, "GraphicsEnhancementsSafeModeDescription", "Modo seguro ativo nesta sessão: os efeitos experimentais foram desativados após um encerramento inesperado. Feche o PPSSPP normalmente e abra novamente para tentar reativá-los."});
 	} else {
 		page->Description({I18NCat::GRAPHICS, "GraphicsEnhancementsDescription", "Opções gráficas avançadas. Alguns efeitos são experimentais e podem reduzir o desempenho ou variar conforme o jogo."});
