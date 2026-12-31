@@ -946,9 +946,7 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	virtualLight.geDirection[0] = 0.35f;
 	virtualLight.geDirection[1] = 0.82f;
 	virtualLight.geDirection[2] = 0.45f;
-	const GEFrameSceneLight *light = scene.PreferredLight();
-	if (!light || !light->enabled || !light->directional || !light->direction3DValid)
-		light = &virtualLight;
+	const GEFrameSceneLight *light = &virtualLight;
 	if (!scene.HasShadowGeometry() || !scene.HasStableViewProjection() ||
 		!scene.HasStableViewport() || !scene.HasStableRenderTarget() || !scene.HasStableDepthConvention())
 		return false;
@@ -1197,8 +1195,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	bool useShadows = contactShadows && caps.textureDepthSupported &&
 		caps.fragmentShaderFullPrecisionFloat && scene && scene->HasShadowGeometry() &&
 		scene->HasStableDepthConvention() && scene->HasStableViewProjection() && scene->HasStableViewport() &&
-		scene->HasStableRenderTarget() &&
-		scene && scene->HasShadowGeometry();
+		scene->HasStableRenderTarget();
 	const bool useTemporal = temporalAA || motionBlur;
 	if (useShadows && useTemporal) {
 		if (shadowFallbackWidth_ == width && shadowFallbackHeight_ == height) {
