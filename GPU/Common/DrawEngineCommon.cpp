@@ -50,6 +50,22 @@ enum {
 	TRANSFORMED_VERTEX_BUFFER_SIZE = VERTEX_BUFFER_MAX * sizeof(TransformedVertex),
 };
 
+// Mirrors PPSSPP's IsProjection2D heuristic without the VR geometry counter side effect.
+static bool IsProjection2DForShadowCapture(const float *projection) {
+	constexpr float kProjectionEpsilon = 0.0001f;
+	if (std::fabs(std::fabs(projection[12]) - 1.0f) < kProjectionEpsilon &&
+		std::fabs(std::fabs(projection[13]) - 1.0f) < kProjectionEpsilon &&
+		std::fabs(std::fabs(projection[14]) - 1.0f) < kProjectionEpsilon)
+		return true;
+	if (std::fabs(projection[0]) > 10.0f && std::fabs(projection[5]) > 10.0f)
+		return true;
+	return std::fabs(projection[15] - 1.0f) < kProjectionEpsilon;
+}
+
+bool DrawEngineCommon::IsShadowProjection3D() const {
+	return !gstate.isModeThrough() && !IsProjection2DForShadowCapture(gstate.projMatrix);
+}
+
 DrawEngineCommon::DrawEngineCommon() : decoderMap_(32) {
 	if (g_Config.bVertexDecoderJit && PSP_CoreParameter().bUseVertexDecoderJit) {
 		decJitCache_ = new VertexDecoderJitCache();
@@ -1568,7 +1584,7 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 	seenPrims_ |= (1 << prim);
 
 	// Keep compact GE metadata. Final draw-path classification is recorded by Vulkan after fallback decisions.
-	if (frameScene_.CapturesLights() && !gstate.isModeThrough()) {
+	if (frameScene_.CapturesLights() && IsShadowProjection3D()) {
 		frameScene_.CaptureDepthConvention(gstate.getViewportZScale(), gstate.getViewportZCenter());
 		frameScene_.CaptureViewport(gstate.getViewportXScale(), gstate.getViewportXCenter(),
 			gstate.getViewportYScale(), gstate.getViewportYCenter());
