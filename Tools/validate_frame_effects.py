@@ -402,6 +402,9 @@ require("Core/Config.h", [
     "bool bFrameEffectsMotionBlur = false;",
     "float fFrameEffectsShadowStrength = 0.35f;",
     "float fFrameEffectsShadowDistance = 20.0f;",
+    "float fFrameEffectsShadowAzimuth = 0.0f;",
+    "float fFrameEffectsShadowElevation = 0.0f;",
+    "float fFrameEffectsShadowRange = 1.0f;",
 ])
 require("Core/Config.cpp", [
     'ConfigSetting("FrameEffectsContactShadows", SETTING(g_Config, bFrameEffectsContactShadows), false, CfgFlag::PER_GAME | CfgFlag::REPORT)',
@@ -409,6 +412,9 @@ require("Core/Config.cpp", [
     'ConfigSetting("FrameEffectsMotionBlur", SETTING(g_Config, bFrameEffectsMotionBlur), false, CfgFlag::PER_GAME | CfgFlag::REPORT)',
     'ConfigSetting("FrameEffectsShadowStrength", SETTING(g_Config, fFrameEffectsShadowStrength),',
     'ConfigSetting("FrameEffectsShadowDistance", SETTING(g_Config, fFrameEffectsShadowDistance),',
+    'ConfigSetting("FrameEffectsShadowAzimuth", SETTING(g_Config, fFrameEffectsShadowAzimuth),',
+    'ConfigSetting("FrameEffectsShadowElevation", SETTING(g_Config, fFrameEffectsShadowElevation),',
+    'ConfigSetting("FrameEffectsShadowRange", SETTING(g_Config, fFrameEffectsShadowRange),',
 ])
 require("UI/GameSettingsScreen.cpp", [
     '"GameSettingsEnhancements", "Melhorias"',
@@ -421,6 +427,9 @@ require("UI/Settings/GraphicsPage.cpp", [
     "page->Setting(&g_Config.bFrameEffectsMotionBlur)",
     "page->Setting(&g_Config.fFrameEffectsShadowStrength)",
     "page->Setting(&g_Config.fFrameEffectsShadowDistance)",
+    "page->Setting(&g_Config.fFrameEffectsShadowAzimuth)",
+    "page->Setting(&g_Config.fFrameEffectsShadowElevation)",
+    "page->Setting(&g_Config.fFrameEffectsShadowRange)",
     "FrameEffectsContactShadowsAvailable(host)",
     "FrameEffectsBackendAvailable(host)",
 ])
