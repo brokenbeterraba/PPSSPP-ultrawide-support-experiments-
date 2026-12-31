@@ -65,6 +65,14 @@ require("GPU/Common/FrameEffects.cpp", [
     "const bool exceedsBudget = (uint64_t)width > maxPixels / (uint64_t)height",
     "ReleaseShadowTargets()", "DeviceLost()",
 ])
+require("GPU/Common/FrameEffects.cpp", [
+    "static bool BuildShadowMatrices(",
+    "lightProjection[10] = -1.0f / (farPlane - nearPlane)",
+    "receiverUniforms.shadowParams[2] = 0.0015f",
+    "receiverUniforms.cameraParams[2] = depthMinusOneToOne ? 1.0f : 0.0f",
+    "depthDesc.depthCompare = Comparison::LESS",
+])
+
 require("android/build.gradle.kts", [
     '"-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"',
 ])
@@ -158,7 +166,7 @@ require("UI/Settings/GraphicsPage.cpp", [
     "language.shaderLanguage == GLSL_3xx && language.gles && language.glslES30",
     "Mapa de profundidade direcional real com comparação PCF.",
     "Mapas de sombra",
-    "currentDraw->GetDeviceCaps().fragmentShaderFullPrecisionFloat",
+    "return caps.textureDepthSupported && caps.fragmentShaderFullPrecisionFloat",
     "g_Config.bFrameEffectsContactShadows && FrameEffectsBackendAvailable(host)",
     "!FrameEffects::SafeModeActive() && FrameEffectsBackendAvailable(host)",
     "!FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows",
