@@ -436,7 +436,7 @@ static bool BuildShadowDepthPipeline(Draw::DrawContext *draw, Draw::Pipeline **p
 
 	char fragmentCode[1024];
 	ShaderWriter fragmentWriter(fragmentCode, language, ShaderStage::Fragment);
-	fragmentWriter.BeginFSMain(g_shadowDepthUniforms, g_shadowDepthVaryings);
+	fragmentWriter.BeginFSMain(Slice<UniformDef>(), g_shadowDepthVaryings);
 	fragmentWriter.C("  vec4 shadowDepthColor = vec4(1.0);\n");
 	fragmentWriter.EndFSMain("shadowDepthColor");
 
@@ -464,7 +464,7 @@ static bool BuildShadowDepthPipeline(Draw::DrawContext *draw, Draw::Pipeline **p
 	depthDesc.depthCompare = Comparison::LESS;
 	DepthStencilState *depth = draw->CreateDepthStencilState(depthDesc);
 	BlendStateDesc blendDesc{};
-	blendDesc.colorMask = 0;  // Depth-only pass.
+	blendDesc.colorMask = 0xF;  // The depth attachment is sampled; the auxiliary color target is ignored.
 	BlendState *blend = draw->CreateBlendState(blendDesc);
 	RasterState *raster = draw->CreateRasterState({ CullMode::NONE, Facing::CCW });
 	if (!inputLayout || !depth || !blend || !raster) {
