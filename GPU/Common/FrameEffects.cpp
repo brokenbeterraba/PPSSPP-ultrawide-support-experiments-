@@ -1072,7 +1072,7 @@ void FrameEffects::Reset() {
 }
 
 Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber, float shadowStrength, float shadowDistancePixels) {
-	const float shadowFilterRadius = std::clamp(shadowDistancePixels, 5.0f, 80.0f) / 16.0f;
+	const float shadowFilterRadius = 1.0f + (std::clamp(shadowDistancePixels, 5.0f, 80.0f) - 5.0f) / 18.75f;
 	if (!source || !draw_)
 		return source;
 
@@ -1224,7 +1224,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		drawPass(processed, targets_[outputIndex], nullptr,
 			useHistory ? targets_[historyIndex] : processed,
 			0.0f, temporalAA ? 0.10f : 0.0f, motionBlur ? 0.08f : 0.0f,
-			2.0f, useHistory, 1.0f);
+			useHistory, 1.0f);
 		if (!duplicateFrame) {
 			historyValid_ = true;
 			lastProcessedFrame_ = frameNumber;
