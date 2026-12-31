@@ -1121,7 +1121,6 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	} else {
 		shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
 	}
-	const bool attemptedShadowPass = useShadows;
 	if (useShadows && !RenderShadowMap(*scene, width, height, shadowFilterRadius))
 		useShadows = false;
 	// Preserve a same-resolution allocation-failure latch so a low-memory device
