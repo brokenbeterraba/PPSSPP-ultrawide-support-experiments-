@@ -608,7 +608,8 @@ static void Cross3(const float a[3], const float b[3], float out[3]) {
 static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLight &light,
 	float cameraViewProj[16], float cameraView[16], float lightViewProj[16], float *cameraNear, float *cameraRange) {
 	const std::vector<GEFrameShadowVertex> &vertices = scene.ShadowVertices();
-	if (vertices.empty() || !scene.HasStableViewProjection() || !scene.HasStableViewport() || !scene.HasStableDepthConvention())
+	if (vertices.empty() || !scene.HasStableViewProjection() || !scene.HasStableViewport() ||
+		!scene.HasStableRenderTarget() || !scene.HasStableDepthConvention())
 		return false;
 
 	float boundsMin[3] = { FLT_MAX, FLT_MAX, FLT_MAX };
@@ -701,14 +702,17 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 	BuildViewMatrix43(scene.ViewMatrix(), cameraView);
 	MultiplyMatrix4(scene.ProjectionMatrix(), cameraView, cameraViewProj);
 
-	// Match the PSP GE viewport transform. The captured projection matrix is still in
-	// clip space; the GE's viewport scale/center maps it to native 480x272 coordinates.
+	// Match the exact hardware vertex shader transform:
+	// (clip * GE viewport scale / w + GE center + RT offset) * (2 / RT size) - 1.
+	// Do not hardcode 480x272: the active framebuffer may be internally upscaled.
+	const float rtScaleX = 2.0f / (float)scene.RenderTargetWidth();
+	const float rtScaleY = 2.0f / (float)scene.RenderTargetHeight();
+	const float rtOffsetX = (scene.ViewportXCenter() + (float)scene.RenderTargetOffsetX()) * rtScaleX - 1.0f;
+	const float rtOffsetY = (scene.ViewportYCenter() + (float)scene.RenderTargetOffsetY()) * rtScaleY - 1.0f;
 	for (int column = 0; column < 4; ++column) {
-		float w = cameraViewProj[column * 4 + 3];
-		cameraViewProj[column * 4 + 0] = (2.0f * scene.ViewportXScale() / 480.0f) * cameraViewProj[column * 4 + 0] +
-			(2.0f * scene.ViewportXCenter() / 480.0f - 1.0f) * w;
-		cameraViewProj[column * 4 + 1] = (-2.0f * scene.ViewportYScale() / 272.0f) * cameraViewProj[column * 4 + 1] +
-			(1.0f - 2.0f * scene.ViewportYCenter() / 272.0f) * w;
+		const float w = cameraViewProj[column * 4 + 3];
+		cameraViewProj[column * 4 + 0] = scene.ViewportXScale() * rtScaleX * cameraViewProj[column * 4 + 0] + rtOffsetX * w;
+		cameraViewProj[column * 4 + 1] = scene.ViewportYScale() * rtScaleY * cameraViewProj[column * 4 + 1] + rtOffsetY * w;
 	}
 
 	float minCameraDepth = FLT_MAX;
