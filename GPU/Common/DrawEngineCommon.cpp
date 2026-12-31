@@ -1571,7 +1571,11 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 		frameScene_.CaptureDepthConvention(gstate.getViewportZScale(), gstate.getViewportZCenter());
 		frameScene_.CaptureViewport(gstate.getViewportXScale(), gstate.getViewportXCenter(),
 			gstate.getViewportYScale(), gstate.getViewportYCenter());
-		frameScene_.CaptureViewProjection(gstate.viewMatrix, gstate.projMatrix);
+		// Match the actual camera transforms used by the hardware vertex shader,
+		// including the per-game projection hacks when they are enabled.
+		float renderView[12];
+		float renderProjection[16];
+		frameScene_.CaptureViewProjection(GetRenderViewMatrix(renderView), GetRenderProjMatrix(renderProjection));
 		for (int lightIndex = 0; lightIndex < GEFrameScene::MAX_LIGHTS; ++lightIndex) {
 			GEFrameSceneLight light{};
 			light.enabled = gstate.isLightingEnabled() && gstate.isLightChanEnabled(lightIndex);
