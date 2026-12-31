@@ -350,6 +350,20 @@ require("UI/Settings/GraphicsPage.cpp", [
 
 
 # Camera/light capture and the bounded GE geometry snapshot feed the actual directional light-space passes.
+# The capture must use the exact native GE matrix dimensions and projection accessor.
+require("GPU/GPUState.h", [
+    "float viewMatrix[12];",
+    "const float *GetRenderProjMatrix(float temp[16]);",
+])
+require("GPU/Common/DrawEngineCommon.cpp", [
+    "float renderProjection[16];",
+    "frameScene_.CaptureViewProjection(gstate.viewMatrix, GetRenderProjMatrix(renderProjection));",
+])
+draw_engine_source = (ROOT / "GPU/Common/DrawEngineCommon.cpp").read_text(encoding="utf-8", errors="replace")
+checks += 1
+if "GetRenderViewMatrix" in draw_engine_source:
+    errors.append("Frame scene capture: removed GetRenderViewMatrix API must not be referenced")
+
 require("GPU/Common/GEFrameScene.h", [
     "void CaptureViewProjection(const float *view, const float *projection)",
     "const float viewDet", "const float projDet",
