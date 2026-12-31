@@ -887,7 +887,7 @@ bool FrameEffects::EnsureShadowTargets(int width, int height) {
 	return true;
 }
 
-bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int height) {
+bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int height, float filterRadius) {
 	const GEFrameSceneLight *light = scene.PreferredLight();
 	if (!light || !light->enabled || !light->directional || !light->direction3DValid ||
 		!scene.HasShadowGeometry() || !scene.HasStableViewProjection() ||
@@ -910,7 +910,7 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	receiverUniforms.shadowParams[0] = depthMinusOneToOne ? 0.5f : 1.0f;
 	receiverUniforms.shadowParams[1] = depthMinusOneToOne ? 0.5f : 0.0f;
 	receiverUniforms.shadowParams[2] = 0.0015f;
-	receiverUniforms.shadowParams[3] = 1.0f / (float)shadowMapSize_;
+	receiverUniforms.shadowParams[3] = std::clamp(filterRadius, 1.0f, 5.0f) / (float)shadowMapSize_;
 	receiverUniforms.cameraParams[0] = cameraNear;
 	receiverUniforms.cameraParams[1] = cameraRange;
 	receiverUniforms.cameraParams[2] = depthMinusOneToOne ? 1.0f : 0.0f;
@@ -1096,7 +1096,7 @@ void FrameEffects::Reset() {
 }
 
 Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber, float shadowStrength, float shadowDistancePixels) {
-	(void)shadowDistancePixels;  // Shadow-map filtering is resolution-based, not a screen-space ray length.
+	const float shadowFilterRadius = std::clamp(shadowDistancePixels, 5.0f, 80.0f) / 16.0f;
 	if (!source || !draw_)
 		return source;
 
@@ -1141,7 +1141,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
 	}
 	const bool attemptedShadowPass = useShadows;
-	if (useShadows && !RenderShadowMap(*scene, width, height))
+	if (useShadows && !RenderShadowMap(*scene, width, height, shadowFilterRadius))
 		useShadows = false;
 	// Preserve a same-resolution allocation-failure latch so a low-memory device
 	// doesn't attempt the same framebuffer allocation on every emulated frame.
