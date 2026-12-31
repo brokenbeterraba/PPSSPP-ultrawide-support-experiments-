@@ -283,8 +283,11 @@ else:
 
 # Never present an unimplemented render-distance multiplier as a working graphics feature.
 require("UI/Settings/GraphicsPage.cpp", ["page->Header(\"Mapas de sombra\")"])
-if "fRenderDistance" in ui or "RenderDistance" in (ROOT / "Core/Config.cpp").read_text(encoding="utf-8", errors="replace"):
-    errors.append("Graphics settings: unwired render-distance control must not be exposed")
+config_source = (ROOT / "Core/Config.cpp").read_text(encoding="utf-8", errors="replace")
+gpu_state_source = (ROOT / "GPU/GPUState.cpp").read_text(encoding="utf-8", errors="replace")
+checks += 1
+if "fRenderDistance" in ui or "RenderDistance" in config_source or "fRenderDistance" in gpu_state_source:
+    errors.append("Graphics projection: unwired render-distance setting must not be referenced by UI, config, or GPU state")
 
 # A diagnostic TXT must be generated in the emulator's dump folder, and pipeline failures must be logged.
 require("UI/NativeApp.cpp", [
