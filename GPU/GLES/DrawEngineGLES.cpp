@@ -398,9 +398,15 @@ void DrawEngineGLES::Flush() {
 		if (useDepthRaster_) {
 			DepthRasterSubmitHW(prim, vertexCount, cpuClip);
 		}
-		if (vertexCount > 0 && captureShadowGeometry && useElements) {
-			frameScene_.CaptureShadowGeometry(decoded_, (u32)cpuClip.numVerts, cpuClip.fmt.stride,
-				cpuClip.fmt.posoff, decIndex_, (u32)vertexCount, gstate.worldMatrix);
+		if (vertexCount > 0 && frameScene_.CapturesLights()) {
+			frameScene_.CaptureDraw(gstate.isModeThrough(), true, hasSkinning,
+				gstate.isAlphaTestEnabled(), gstate.isAlphaBlendEnabled(), gstate.isColorTestEnabled(), gstate.isModeClear(),
+				gstate.isStencilTestEnabled(), gstate.isAntiAliasEnabled(),
+				cpuClip.active || !CanReplayShadowGeometry(), trianglePrimitive, vertexCount);
+			if (captureShadowGeometry && useElements) {
+				frameScene_.CaptureShadowGeometry(decoded_, (u32)cpuClip.numVerts, cpuClip.fmt.stride,
+					cpuClip.fmt.posoff, decIndex_, (u32)vertexCount, gstate.worldMatrix);
+			}
 		}
 	} else {
 		PROFILE_LABEL("soft");

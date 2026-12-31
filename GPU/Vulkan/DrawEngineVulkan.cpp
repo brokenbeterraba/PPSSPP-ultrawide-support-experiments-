@@ -277,9 +277,6 @@ void DrawEngineVulkan::Flush() {
 	const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;
 	// Shadow replay currently stores a canonical triangle list. Do not capture strips/fans until their indices are explicitly triangulated.
 	const bool trianglePrimitive = prim == GE_PRIM_TRIANGLES;
-	// Only capture opaque, ordinary hardware-transform triangles. Clipped, skinned, blended,
-	// stencil, anti-aliased and through-mode draws are deliberately deferred until their
-	// exact raster semantics can be reproduced in the shadow pass.
 	// Capture all ordinary 3D triangle geometry, including transparent and tested draws.
 	// The shadow pass intentionally treats the captured mesh as solid geometry: the user's
 	// virtual light should not depend on the game's material or lighting configuration.
@@ -434,7 +431,7 @@ void DrawEngineVulkan::Flush() {
 			frameScene_.CaptureDraw(gstate.isModeThrough(), true, hasSkinning,
 				gstate.isAlphaTestEnabled(), gstate.isAlphaBlendEnabled(), gstate.isColorTestEnabled(), gstate.isModeClear(),
 				gstate.isStencilTestEnabled(), gstate.isAntiAliasEnabled(),
-				cpuClip.active || clipInfoFlags_ != ClipInfoFlags::Empty, trianglePrimitive, vertexCount);
+				cpuClip.active || !CanReplayShadowGeometry(), trianglePrimitive, vertexCount);
 			if (captureShadowGeometry && useElements) {
 				frameScene_.CaptureShadowGeometry(decoded_, (u32)cpuClip.numVerts, cpuClip.fmt.stride,
 					cpuClip.fmt.posoff, decIndex_, (u32)vertexCount, gstate.worldMatrix);

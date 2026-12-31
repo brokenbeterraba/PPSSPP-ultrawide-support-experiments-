@@ -257,7 +257,7 @@ public:
 	// require a directional light from the emulated PSP game.
 	bool ShadowReplayPreflightReady() const {
 		return HasShadowGeometry() && HasStableViewProjection() &&
-			HasStableViewport() && HasStableRenderTarget();
+			HasStableViewport() && HasStableRenderTarget() && HasStableDepthConvention();
 	}
 
 	// Lightweight census of draw batches; geometry capture below is stricter than
@@ -281,14 +281,14 @@ public:
 		if (submittedElements > 0)
 			submittedElements_ += (u32)submittedElements;
 
-		// Conservative first-pass eligibility: triangles only, HW transform, no clip-special state,
-		// skinning, alpha/color/stencil tests, blending, AA, or clear-mode behavior.
+		// Match the actual replay gate. Alpha/color/stencil tests and blending are
+		// intentionally accepted in this first shadow pass and treated as solid geometry.
 		if (!throughMode && hardwareTransform) {
 			if (skinned) {
 				++shadowReplayRejectedSkinned_;
 			} else if (clipSpecialState) {
 				++shadowReplayRejectedClipped_;
-			} else if (alphaTest || alphaBlend || colorTest || clearMode || stencilTest || antiAlias) {
+			} else if (clearMode) {
 				++shadowReplayRejectedState_;
 			} else if (!trianglePrimitive) {
 				++shadowReplayRejectedPrimitive_;
@@ -296,6 +296,11 @@ public:
 				++shadowReplayCandidates_;
 			}
 		}
+		(void)alphaTest;
+		(void)alphaBlend;
+		(void)colorTest;
+		(void)stencilTest;
+		(void)antiAlias;
 	}
 
 	// Keep a bounded copy of eligible hardware-transformed geometry. Vertices are

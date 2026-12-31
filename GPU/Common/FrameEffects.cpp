@@ -481,7 +481,7 @@ static bool BuildShadowDepthPipeline(Draw::DrawContext *draw, Draw::Pipeline **p
 	return *pipeline != nullptr;
 }
 
-static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline **pipeline) {
+static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline **pipeline, bool depthReversed) {
 	using namespace Draw;
 	const ShaderLanguageDesc &language = draw->GetShaderLanguageDesc();
 	char vertexCode[4096];
@@ -491,7 +491,16 @@ static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline 
 	vertexWriter.C("  vec4 cameraClip = cameraViewProj * worldPosition;\n");
 	vertexWriter.C("  v_lightClip = lightViewProj * worldPosition;\n");
 	vertexWriter.C("  if (cameraClip.w <= 0.0001) {\n    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n  } else {\n");
-	vertexWriter.C("    gl_Position = cameraClip;\n  }\n");
+	if (depthReversed) {
+		if (language.depthMinusOneToOne && ShaderLanguageIsOpenGL(language.shaderLanguage)) {
+			vertexWriter.C("    gl_Position = vec4(cameraClip.xy, -cameraClip.z, cameraClip.w);\n");
+		} else {
+			vertexWriter.C("    gl_Position = vec4(cameraClip.xy, cameraClip.w - cameraClip.z, cameraClip.w);\n");
+		}
+	} else {
+		vertexWriter.C("    gl_Position = cameraClip;\n");
+	}
+	vertexWriter.C("  }\n");
 	vertexWriter.EndVSMain(g_shadowReceiverVaryings);
 
 	char fragmentCode[4096];
@@ -540,7 +549,7 @@ static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline 
 	DepthStencilStateDesc depthDesc{};
 	depthDesc.depthTestEnabled = true;
 	depthDesc.depthWriteEnabled = true;
-	depthDesc.depthCompare = Comparison::LESS;
+	depthDesc.depthCompare = depthReversed ? Comparison::GREATER : Comparison::LESS;
 	DepthStencilState *depth = draw->CreateDepthStencilState(depthDesc);
 	BlendStateDesc blendDesc{};
 	blendDesc.colorMask = 0xF;
@@ -573,7 +582,7 @@ static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline 
 	return *pipeline != nullptr;
 }
 
-static void MultiplyMatrix4(const float a[16], const float b[16], float out[16]) {
+static void MultiplyMatrix4(static void MultiplyMatrix4(const float a[16], const float b[16], float out[16]) {
 	float result[16]{};
 	for (int column = 0; column < 4; ++column) {
 		for (int row = 0; row < 4; ++row) {
@@ -960,17 +969,19 @@ bool FrameEffects::EnsureShadowPipelines() {
 	if (!shadowPipelineAttempted_) {
 		shadowPipelineAttempted_ = true;
 		const bool depthReady = BuildShadowDepthPipeline(draw_, &shadowDepthPipeline_);
-		const bool receiverReady = depthReady && BuildShadowReceiverPipeline(draw_, &shadowReceiverPipeline_);
-		if (!depthReady || !receiverReady) {
+		const bool receiverReady = depthReady && BuildShadowReceiverPipeline(draw_, &shadowReceiverPipeline_, false);
+		const bool reverseReceiverReady = receiverReady && BuildShadowReceiverPipeline(draw_, &shadowReceiverReversePipeline_, true);
+		if (!depthReady || !receiverReady || !reverseReceiverReady) {
 			// Pipeline creation is not transactional. Release any object created before
 			// a later shader/pipeline failure so a device restore starts from a clean state.
 			ReleaseObject(shadowDepthPipeline_);
 			ReleaseObject(shadowReceiverPipeline_);
+			ReleaseObject(shadowReceiverReversePipeline_);
 			ERROR_LOG(Log::G3D, "FrameEffects: real shadow-map pipelines unavailable; shadow pass disabled for this device session");
 			return false;
 		}
 	}
-	if (!shadowDepthPipeline_ || !shadowReceiverPipeline_)
+	if (!shadowDepthPipeline_ || !shadowReceiverPipeline_ || !shadowReceiverReversePipeline_)
 		return false;
 	if (!shadowMapSampler_) {
 		Draw::SamplerStateDesc desc{};
@@ -1080,7 +1091,7 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	virtualLight.geDirection[1] = 0.82f;
 	virtualLight.geDirection[2] = 0.45f;
 	if (!scene.HasShadowGeometry() || !scene.HasStableViewProjection() ||
-		!scene.HasStableViewport() || !scene.HasStableRenderTarget())
+		!scene.HasStableViewport() || !scene.HasStableRenderTarget() || !scene.HasStableDepthConvention())
 		return false;
 
 	ShadowDepthUniforms depthUniforms{};
@@ -1136,13 +1147,13 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	maskPass.depth = Draw::RPAction::CLEAR;
 	maskPass.stencil = Draw::RPAction::DONT_CARE;
 	maskPass.clearColor = 0;
-	maskPass.clearDepth = 1.0f;
+	maskPass.clearDepth = scene.DepthReversed() ? 0.0f : 1.0f;
 	maskPass.clearStencil = 0;
 	maskPass.tag = "FrameEffectsShadowReceivers";
 	draw_->BindFramebufferAsRenderTarget(shadowMask_, maskPass, maskPass.tag);
 	draw_->SetViewport({ 0.0f, 0.0f, (float)width, (float)height, 0.0f, 1.0f });
 	draw_->SetScissorRect(0, 0, width, height);
-	draw_->BindPipeline(shadowReceiverPipeline_);
+	draw_->BindPipeline(scene.DepthReversed() ? shadowReceiverReversePipeline_ : shadowReceiverPipeline_);
 	draw_->UpdateDynamicUniformBuffer(&receiverUniforms, sizeof(receiverUniforms));
 	draw_->DrawUP(clippedGeometry.data(), (int)clippedGeometry.size());
 	draw_->Invalidate(InvalidationFlags::CACHED_RENDER_STATE);
@@ -1244,6 +1255,7 @@ void FrameEffects::DeviceLost() {
 	ReleaseObject(sampler_);
 	ReleaseObject(shadowDepthPipeline_);
 	ReleaseObject(shadowReceiverPipeline_);
+	ReleaseObject(shadowReceiverReversePipeline_);
 	ReleaseObject(shadowMapSampler_);
 	pipelineAttempted_ = false;
 	samplerAttempted_ = false;
@@ -1302,7 +1314,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	const int height = source->Height();
 	bool useShadows = contactShadows && caps.fragmentShaderFullPrecisionFloat &&
 		scene && scene->HasShadowGeometry() && scene->HasStableViewProjection() &&
-		scene->HasStableViewport() && scene->HasStableRenderTarget();
+		scene->HasStableViewport() && scene->HasStableRenderTarget() && scene->HasStableDepthConvention();
 	const bool useTemporal = temporalAA || motionBlur;
 	if (useShadows && useTemporal) {
 		if (shadowFallbackWidth_ == width && shadowFallbackHeight_ == height) {
