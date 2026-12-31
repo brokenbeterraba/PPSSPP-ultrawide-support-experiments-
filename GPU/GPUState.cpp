@@ -478,16 +478,11 @@ const float *GetRenderProjMatrix(float temp[16]) {
 		yScale = aspectScale;
 	}
 
-	float distanceScale = g_Config.fRenderDistance;
-	if (!std::isfinite(distanceScale) || distanceScale <= 0.0f) {
-		distanceScale = 1.0f;
-	}
-	distanceScale = std::clamp(distanceScale, 0.001f, 5.0f);
-	const bool adjustDistance = std::fabs(distanceScale - 1.0f) > 0.0001f;
 	const bool adjustXY = std::fabs(xScale - 1.0f) > 0.0001f || std::fabs(yScale - 1.0f) > 0.0001f;
 
 	// Orthographic matrices (used by 2D and HUD drawing) have no perspective W term.
-	if (std::fabs(m[11]) < 0.000001f || (!adjustXY && !adjustDistance)) {
+	// Leave them untouched; the aspect correction applies only to perspective scenes.
+	if (std::fabs(m[11]) < 0.000001f || !adjustXY) {
 		return m;
 	}
 
@@ -496,26 +491,6 @@ const float *GetRenderProjMatrix(float temp[16]) {
 		temp[i + 1] = m[i + 1] * yScale;
 		temp[i + 2] = m[i + 2];
 		temp[i + 3] = m[i + 3];
-	}
-
-	// Standard PSP perspective matrices use OpenGL's -1..1 clip-depth convention.
-	// Keep the near plane fixed and scale only the far plane.
-	if (adjustDistance && std::fabs(m[15]) < 0.000001f) {
-		const float nearNdc = -1.0f;
-		const float a = m[10] / m[11];
-		const float b = m[14] / m[11];
-		const float nearPlane = b / (a - nearNdc);
-		const float farPlane = b / (a - 1.0f);
-		if (std::isfinite(nearPlane) && std::isfinite(farPlane) && nearPlane > 0.0f && farPlane > nearPlane + 0.0001f) {
-			const float newFar = nearPlane + (farPlane - nearPlane) * distanceScale;
-			const float denominator = newFar - nearPlane;
-			const float newZScale = m[11] * (newFar - nearPlane * nearNdc) / denominator;
-			const float newZOffset = newFar * (newZScale - m[11]);
-			if (std::isfinite(newZScale) && std::isfinite(newZOffset)) {
-				temp[10] = newZScale;
-				temp[14] = newZOffset;
-			}
-		}
 	}
 	return temp;
 }
