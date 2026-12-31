@@ -337,7 +337,10 @@ public:
 	const std::vector<u16> &ShadowIndices() const { return shadowIndices_; }
 	const std::vector<GEFrameShadowDraw> &ShadowDraws() const { return shadowDraws_; }
 	bool HasShadowGeometry() const { return !shadowDraws_.empty() && !shadowGeometryOverflow_; }
-	size_t ShadowGeometryBytes() const { return shadowGeometryBytes_; }
+	u32 ShadowGeometryDraws() const { return (u32)shadowDraws_.size(); }
+	u32 ShadowGeometryVertices() const { return (u32)shadowVertices_.size(); }
+	u32 ShadowGeometryIndices() const { return (u32)shadowIndices_.size(); }
+	u32 ShadowGeometryBytes() const { return (u32)shadowGeometryBytes_; }
 	bool ShadowGeometryOverflowed() const { return shadowGeometryOverflow_; }
 
 	u32 SubmittedDrawBatches() const { return submittedDrawBatches_; }
