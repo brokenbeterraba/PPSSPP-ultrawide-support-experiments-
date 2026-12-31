@@ -700,6 +700,9 @@ static void WriteGraphicsEnhancementsDiagnosticReport() {
 	fprintf(file, "Sombras de contato: %s\n", g_Config.bFrameEffectsContactShadows ? "ativado" : "desativado");
 	fprintf(file, "Forca das sombras: %.3f\n", g_Config.fFrameEffectsShadowStrength);
 	fprintf(file, "Alcance das sombras (pixels): %.1f\n", g_Config.fFrameEffectsShadowDistance);
+	fprintf(file, "Angulo horizontal da luz: %.1f\\n", g_Config.fFrameEffectsShadowAzimuth);
+	fprintf(file, "Elevacao da luz: %.1f\\n", g_Config.fFrameEffectsShadowElevation);
+	fprintf(file, "Distancia de renderizacao das sombras: %.2fx\\n", g_Config.fFrameEffectsShadowRange);
 	fprintf(file, "Antialiasing temporal: %s\n", g_Config.bFrameEffectsTemporalAA ? "ativado" : "desativado");
 	fprintf(file, "Desfoque temporal: %s\n", g_Config.bFrameEffectsMotionBlur ? "ativado" : "desativado");
 		fprintf(file, "Modo seguro de Melhorias: %s\n", FrameEffects::SafeModeActive() ? "ativado e persistente ate ser desativado manualmente" : "desativado");
