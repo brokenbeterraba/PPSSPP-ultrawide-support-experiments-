@@ -816,6 +816,185 @@ bool FrameEffects::EnsurePipeline() {
 	return pipeline_ && sampler_;
 }
 
+
+bool FrameEffects::EnsureShadowPipelines() {
+	if (!draw_)
+		return false;
+	if (!shadowPipelineAttempted_) {
+		shadowPipelineAttempted_ = true;
+		if (!BuildShadowDepthPipeline(draw_, &shadowDepthPipeline_) ||
+			!BuildShadowReceiverPipeline(draw_, &shadowReceiverPipeline_)) {
+			ERROR_LOG(Log::G3D, "FrameEffects: real shadow-map pipelines unavailable");
+			return false;
+		}
+	}
+	if (!shadowDepthPipeline_ || !shadowReceiverPipeline_)
+		return false;
+	if (!shadowMapSampler_) {
+		Draw::SamplerStateDesc desc{};
+		desc.magFilter = Draw::TextureFilter::NEAREST;
+		desc.minFilter = Draw::TextureFilter::NEAREST;
+		desc.mipFilter = Draw::TextureFilter::NEAREST;
+		desc.maxAniso = 1.0f;
+		desc.wrapU = Draw::TextureAddressMode::CLAMP_TO_EDGE;
+		desc.wrapV = Draw::TextureAddressMode::CLAMP_TO_EDGE;
+		desc.wrapW = Draw::TextureAddressMode::CLAMP_TO_EDGE;
+		desc.shadowCompareEnabled = false;
+		shadowMapSampler_ = draw_->CreateSamplerState(desc);
+	}
+	return shadowMapSampler_ != nullptr;
+}
+
+void FrameEffects::ReleaseShadowTargets() {
+	ReleaseObject(shadowMap_);
+	ReleaseObject(shadowMask_);
+	shadowMapSize_ = 0;
+	shadowMaskWidth_ = 0;
+	shadowMaskHeight_ = 0;
+	shadowTargetFailedWidth_ = 0;
+	shadowTargetFailedHeight_ = 0;
+}
+
+bool FrameEffects::EnsureShadowTargets(int width, int height) {
+	if (!draw_ || width <= 0 || height <= 0)
+		return false;
+	const uint32_t maxTextureSize = draw_->GetDeviceCaps().maxTextureSize;
+	const int mapSize = (int)std::min<uint32_t>(512, maxTextureSize);
+	if (mapSize < 128 || width > (int)maxTextureSize || height > (int)maxTextureSize)
+		return false;
+	if (shadowMap_ && shadowMask_ && shadowMapSize_ == mapSize &&
+		shadowMaskWidth_ == width && shadowMaskHeight_ == height)
+		return true;
+	if (shadowTargetFailedWidth_ == width && shadowTargetFailedHeight_ == height)
+		return false;
+
+	// Both targets carry a color and depth attachment on the shared thin3d API.
+	// Keep their combined conservative estimate below 8 MiB on mobile hardware.
+	const uint64_t mapPixels = (uint64_t)mapSize * (uint64_t)mapSize;
+	const uint64_t maskPixels = (uint64_t)width * (uint64_t)height;
+	const uint64_t bytes = (mapPixels + maskPixels) * 8ull;
+	if (bytes > 8ull * 1024ull * 1024ull) {
+		WARN_LOG(Log::G3D, "FrameEffects: refusing shadow targets (%dx%d map, %dx%d mask; estimated %llu bytes)",
+			mapSize, mapSize, width, height, (unsigned long long)bytes);
+		shadowTargetFailedWidth_ = width;
+		shadowTargetFailedHeight_ = height;
+		return false;
+	}
+
+	ReleaseShadowTargets();
+	Draw::FramebufferDesc mapDesc{ mapSize, mapSize, 1, 1, 0, true, "frame-effects-shadow-map" };
+	Draw::FramebufferDesc maskDesc{ width, height, 1, 1, 0, true, "frame-effects-shadow-mask" };
+	Draw::Framebuffer *newMap = draw_->CreateFramebuffer(mapDesc);
+	Draw::Framebuffer *newMask = newMap ? draw_->CreateFramebuffer(maskDesc) : nullptr;
+	if (!newMap || !newMask || !newMap->HasDepthStencil() || !newMask->HasDepthStencil()) {
+		if (newMap)
+			newMap->Release();
+		if (newMask)
+			newMask->Release();
+		shadowTargetFailedWidth_ = width;
+		shadowTargetFailedHeight_ = height;
+		ERROR_LOG(Log::G3D, "FrameEffects: failed to allocate sampleable shadow-map or receiver-mask framebuffer");
+		return false;
+	}
+	shadowMap_ = newMap;
+	shadowMask_ = newMask;
+	shadowMapSize_ = mapSize;
+	shadowMaskWidth_ = width;
+	shadowMaskHeight_ = height;
+	shadowTargetFailedWidth_ = 0;
+	shadowTargetFailedHeight_ = 0;
+	return true;
+}
+
+bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int height) {
+	const GEFrameSceneLight *light = scene.PreferredLight();
+	if (!light || !light->enabled || !light->directional || !light->direction3DValid ||
+		!scene.HasShadowGeometry() || !scene.HasStableViewProjection() ||
+		!scene.HasStableViewport() || !scene.HasStableDepthConvention())
+		return false;
+	if (!EnsureShadowPipelines() || !EnsureShadowTargets(width, height))
+		return false;
+
+	const bool depthMinusOneToOne = draw_->GetShaderLanguageDesc().depthMinusOneToOne;
+	ShadowDepthUniforms depthUniforms{};
+	ShadowReceiverUniforms receiverUniforms{};
+	float cameraNear = 0.0f;
+	float cameraRange = 0.0f;
+	if (!BuildShadowMatrices(scene, *light, depthMinusOneToOne,
+		receiverUniforms.cameraViewProj, receiverUniforms.cameraView,
+		receiverUniforms.lightViewProj, &cameraNear, &cameraRange))
+		return false;
+
+	memcpy(depthUniforms.lightViewProj, receiverUniforms.lightViewProj, sizeof(depthUniforms.lightViewProj));
+	receiverUniforms.shadowParams[0] = depthMinusOneToOne ? 0.5f : 1.0f;
+	receiverUniforms.shadowParams[1] = depthMinusOneToOne ? 0.5f : 0.0f;
+	receiverUniforms.shadowParams[2] = 0.0015f;
+	receiverUniforms.shadowParams[3] = 1.0f / (float)shadowMapSize_;
+	receiverUniforms.cameraParams[0] = cameraNear;
+	receiverUniforms.cameraParams[1] = cameraRange;
+	receiverUniforms.cameraParams[2] = depthMinusOneToOne ? 1.0f : 0.0f;
+	receiverUniforms.cameraParams[3] = 0.0f;
+
+	const std::vector<GEFrameShadowVertex> &vertices = scene.ShadowVertices();
+	const std::vector<u16> &indices = scene.ShadowIndices();
+	const std::vector<GEFrameShadowDraw> &draws = scene.ShadowDraws();
+	if (vertices.empty() || indices.empty() || draws.empty())
+		return false;
+
+	// Pass 1: render the captured opaque geometry from the directional light.
+	Draw::RenderPassInfo depthPass{};
+	depthPass.color = Draw::RPAction::DONT_CARE;
+	depthPass.depth = Draw::RPAction::CLEAR;
+	depthPass.stencil = Draw::RPAction::DONT_CARE;
+	depthPass.clearColor = 0;
+	depthPass.clearDepth = 1.0f;
+	depthPass.clearStencil = 0;
+	depthPass.tag = "FrameEffectsShadowDepth";
+	draw_->BindFramebufferAsRenderTarget(shadowMap_, depthPass, depthPass.tag);
+	draw_->SetViewport({ 0.0f, 0.0f, (float)shadowMapSize_, (float)shadowMapSize_, 0.0f, 1.0f });
+	draw_->SetScissorRect(0, 0, shadowMapSize_, shadowMapSize_);
+	draw_->BindPipeline(shadowDepthPipeline_);
+	draw_->UpdateDynamicUniformBuffer(&depthUniforms, sizeof(depthUniforms));
+	for (const GEFrameShadowDraw &draw : draws) {
+		if (draw.vertexCount < 3 || draw.indexCount < 3 ||
+			draw.firstVertex + draw.vertexCount > vertices.size() ||
+			draw.firstIndex + draw.indexCount > indices.size())
+			continue;
+		draw_->DrawIndexedUP(&vertices[draw.firstVertex], (int)draw.vertexCount,
+			&indices[draw.firstIndex], (int)draw.indexCount);
+	}
+	draw_->Invalidate(InvalidationFlags::CACHED_RENDER_STATE);
+
+	// Pass 2: replay the same geometry in the game's camera depth order. The
+	// receiver shader compares each visible fragment against the light-space map.
+	draw_->BindFramebufferAsTexture(shadowMap_, 0, Draw::Aspect::DEPTH_BIT, -1);
+	Draw::SamplerState *shadowSamplers[1] = { shadowMapSampler_ };
+	draw_->BindSamplerStates(0, 1, shadowSamplers);
+	Draw::RenderPassInfo maskPass{};
+	maskPass.color = Draw::RPAction::CLEAR;
+	maskPass.depth = Draw::RPAction::CLEAR;
+	maskPass.stencil = Draw::RPAction::DONT_CARE;
+	maskPass.clearColor = 0;
+	maskPass.clearDepth = 1.0f;
+	maskPass.clearStencil = 0;
+	maskPass.tag = "FrameEffectsShadowReceivers";
+	draw_->BindFramebufferAsRenderTarget(shadowMask_, maskPass, maskPass.tag);
+	draw_->SetViewport({ 0.0f, 0.0f, (float)width, (float)height, 0.0f, 1.0f });
+	draw_->SetScissorRect(0, 0, width, height);
+	draw_->BindPipeline(shadowReceiverPipeline_);
+	draw_->UpdateDynamicUniformBuffer(&receiverUniforms, sizeof(receiverUniforms));
+	for (const GEFrameShadowDraw &draw : draws) {
+		if (draw.vertexCount < 3 || draw.indexCount < 3 ||
+			draw.firstVertex + draw.vertexCount > vertices.size() ||
+			draw.firstIndex + draw.indexCount > indices.size())
+			continue;
+		draw_->DrawIndexedUP(&vertices[draw.firstVertex], (int)draw.vertexCount,
+			&indices[draw.firstIndex], (int)draw.indexCount);
+	}
+	draw_->Invalidate(InvalidationFlags::CACHED_RENDER_STATE);
+	return true;
+}
+
 void FrameEffects::Prepare(bool contactShadows, bool temporalAA, bool motionBlur) {
 	if (!draw_)
 		return;
