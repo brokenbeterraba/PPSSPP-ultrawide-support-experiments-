@@ -174,6 +174,12 @@ require("UI/Settings/GraphicsPage.cpp", [
     "g_Config.fCameraHeight",
     "g_Config.fCameraSide",
     "g_Config.fCameraPitch",
+    "g_Config.bStereoRendering",
+    "g_Config.fStereoSeparation",
+    "g_Config.bSwapStereoEyes",
+    "g_Config.sStereoToMonoShader",
+    "BuildStereoPage",
+    "multiViewSupported",
 ])
 
 # Keep native PPSSPP options out of the fork-specific Improvements page.
