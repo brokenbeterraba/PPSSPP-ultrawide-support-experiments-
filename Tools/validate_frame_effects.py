@@ -41,16 +41,21 @@ require("GPU/Common/FrameEffects.h", [
 ])
 require("GPU/Common/FrameEffects.cpp", [
     '#include "Core/Util/PathUtil.h"',
-    "BuildFrameEffectsPipeline", "CreateShaderModule(ShaderStage::Vertex",
-    "CreateShaderModule(ShaderStage::Fragment", "CreateGraphicsPipeline",
+    "BuildFrameEffectsPipeline", "BuildShadowDepthPipeline", "BuildShadowReceiverPipeline",
+    "CreateShaderModule(ShaderStage::Vertex", "CreateShaderModule(ShaderStage::Fragment",
+    "CreateGraphicsPipeline", "bool FrameEffects::RenderShadowMap(",
+    "FrameEffectsShadowDepth", "FrameEffectsShadowReceivers",
+    "BindFramebufferAsTexture(shadowMap_, 0, Draw::Aspect::DEPTH_BIT, -1)",
+    "shadowMaskTex", "occlusion * (1.0 / 9.0)",
+    "shadowParams[3]", "shadowFilterRadius",
     "effectMode < 0.5", "effectMode > 0.5", "historyWeight",
-    "shadowLight && shadowLight->screenVectorValid",
-    "caps.fragmentShaderFullPrecisionFloat && scene",
-    "float shadow = directionalShadow * surfaceMask;",
-
+    "EnsureShadowTargets(width, height)", "shadowMapSize_",
+    "kFrameEffectsMaxTargetBytes",
     "EnsureTargets(width, height, requiredTargets)", "MultiSampleLevel() != 0",
-    "sizeof(FrameEffectsVertex) == 16", "sizeof(FrameEffectsUniforms) == 64", "char fragmentCode[16384]", "pipelineAttempted_", "samplerAttempted_", "targetAllocationFailed_", "void FrameEffects::Prepare",
-    "combined shadow/temporal targets unavailable",
+    "sizeof(FrameEffectsVertex) == 16", "sizeof(FrameEffectsUniforms) == 32",
+    "sizeof(ShadowDepthUniforms) == 64", "sizeof(ShadowReceiverUniforms) == 224",
+    "char fragmentCode[16384]", "pipelineAttempted_", "samplerAttempted_", "targetAllocationFailed_",
+    "void FrameEffects::Prepare", "shadowTargetFailedWidth_",
     "requiredTargets = 2",
     "shadowFallbackWidth_ == width && shadowFallbackHeight_ == height",
     "shadowFallbackWidth_ = width",
@@ -58,6 +63,7 @@ require("GPU/Common/FrameEffects.cpp", [
     "const uint64_t bytesPerPixel = 4ull * (uint64_t)targetCount",
     "const uint64_t maxPixels = kFrameEffectsMaxTargetBytes / bytesPerPixel",
     "const bool exceedsBudget = (uint64_t)width > maxPixels / (uint64_t)height",
+    "ReleaseShadowTargets()", "DeviceLost()",
 ])
 require("android/build.gradle.kts", [
     '"-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"',
@@ -68,9 +74,13 @@ require("GPU/Common/DrawEngineCommon.h", [
 require("GPU/Common/GEFrameScene.h", [
     "CaptureDepthConvention", "HasStableDepthConvention",
     "DepthReversed()", "DepthFar()", "DepthScale()",
+    "CaptureViewport", "HasStableViewport",
+    "CaptureShadowGeometry", "kMaxShadowGeometryBytes",
+    "ShadowVertices()", "ShadowIndices()", "ShadowDraws()",
+    "shadowGeometryOverflow_",
 ])
 
-# Vulkan shadow-map feasibility census: actual queued draws and conservative prefiltering.
+# The shadow-map replay begins with a deliberately conservative hardware-transform geometry capture.
 require("GPU/Common/GEFrameScene.h", [
     "void CaptureDraw(bool throughMode, bool hardwareTransform, bool skinned, bool alphaTest, bool alphaBlend",
     "bool colorTest, bool clearMode, bool stencilTest, bool antiAlias",
@@ -81,17 +91,32 @@ require("GPU/Common/GEFrameScene.h", [
 ])
 require("GPU/Common/DrawEngineCommon.cpp", [
     '#include "GPU/Common/FrameEffects.h"',
-    "g_Config.iGPUBackend == (int)GPUBackend::VULKAN",
-    "g_Config.bFrameEffectsContactShadows && !FrameEffects::SafeModeActive()",
+    "const bool supportedBackend = g_Config.iGPUBackend == (int)GPUBackend::VULKAN",
+    "g_Config.iGPUBackend == (int)GPUBackend::OPENGL",
+    "g_Config.bFrameEffectsContactShadows &&",
+    "frameScene_.CaptureViewport(",
+    "GetRenderViewMatrix(renderView)",
+    "GetRenderProjMatrix(renderProjection)",
 ])
 require("GPU/Vulkan/DrawEngineVulkan.cpp", [
     "const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;",
+    "const bool captureShadowGeometry = frameScene_.CapturesLights()",
+    "const bool forceIndexed = draw_->GetDeviceCaps().verySlowShaderCompiler || captureShadowGeometry",
+    "DecodeIndsAndGetData(&prim, &vertexCount, &maxIndex, &useElements, forceIndexed)",
+    "frameScene_.CaptureShadowGeometry(decoded_, (u32)numDecodedVerts_",
     "frameScene_.CaptureDraw(gstate.isModeThrough(), true, hasSkinning,",
     "frameScene_.CaptureDraw(gstate.isModeThrough(), false, hasSkinning,",
     "gstate.isAlphaTestEnabled()", "gstate.isAlphaBlendEnabled()", "gstate.isColorTestEnabled()",
     "gstate.isStencilTestEnabled()", "gstate.isAntiAliasEnabled()", "GE_VTYPE_WEIGHT_MASK",
     "cpuClip.active || clipInfoFlags_ != ClipInfoFlags::Empty", "result.drawIndexCount > 0",
 ])
+require("GPU/GLES/DrawEngineGLES.cpp", [
+    "const bool captureShadowGeometry = frameScene_.CapturesLights()",
+    "const bool forceIndexed = captureShadowGeometry",
+    "DecodeIndsAndGetData(&prim, &vertexCount, &maxIndex, &useElements, forceIndexed)",
+    "frameScene_.CaptureShadowGeometry(decoded_, (u32)numDecodedVerts_",
+])
+
 require("GPU/Common/FrameEffects.cpp", [
     "FrameEffects scene census:", "hardwareTransformDraws=%u",
     "shadowReplayCandidates=%u", "shadowRejectSkinned=%u",
@@ -131,7 +156,8 @@ require("UI/Settings/GraphicsPage.cpp", [
     "caps.textureDepthSupported && caps.fragmentShaderFullPrecisionFloat",
     "language.shaderLanguage == GLSL_VULKAN",
     "language.shaderLanguage == GLSL_3xx && language.gles && language.glslES30",
-    "Disponível no Vulkan ou em OpenGL ES 3.0+ compatível.",
+    "Mapa de profundidade direcional real com comparação PCF.",
+    "Mapas de sombra",
     "currentDraw->GetDeviceCaps().fragmentShaderFullPrecisionFloat",
     "g_Config.bFrameEffectsContactShadows && FrameEffectsBackendAvailable(host)",
     "!FrameEffects::SafeModeActive() && FrameEffectsBackendAvailable(host)",
@@ -270,7 +296,7 @@ require("UI/Settings/GraphicsPage.cpp", [
 ])
 
 
-# Camera/light capture is diagnostic preflight only, never a substitute for a light-space pass.
+# Camera/light capture and the bounded GE geometry snapshot feed the actual directional light-space passes.
 require("GPU/Common/GEFrameScene.h", [
     "void CaptureViewProjection(const float *view, const float *projection)",
     "const float viewDet", "const float projDet",
@@ -279,7 +305,7 @@ require("GPU/Common/GEFrameScene.h", [
     "HasStableDepthConvention()",
 ])
 require("GPU/Common/DrawEngineCommon.cpp", [
-    "frameScene_.CaptureViewProjection(gstate.viewMatrix, gstate.projMatrix)",
+    "frameScene_.CaptureViewProjection(GetRenderViewMatrix(renderView), GetRenderProjMatrix(renderProjection))",
     "light.geDirection[0] = x", "light.geDirection[1] = y", "light.geDirection[2] = z",
     "light.viewDirection[0]", "light.viewDirection[1]", "light.viewDirection[2]",
 ])
