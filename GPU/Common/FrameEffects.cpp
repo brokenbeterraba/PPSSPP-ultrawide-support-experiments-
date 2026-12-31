@@ -711,10 +711,13 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 		center[1] + lightDirection[1] * eyeDistance,
 		center[2] + lightDirection[2] * eyeDistance,
 	};
+	// Matrices in PPSSPP/Draw are column-major. Store each light-camera
+	// basis vector as a column; the previous row-major ordering transposed the
+	// rotation and sent the shadow geometry into the wrong light-space volume.
 	float lightView[16] = {
-		right[0], lightUp[0], lightDirection[0], 0.0f,
-		right[1], lightUp[1], lightDirection[1], 0.0f,
-		right[2], lightUp[2], lightDirection[2], 0.0f,
+		right[0], right[1], right[2], 0.0f,
+		lightUp[0], lightUp[1], lightUp[2], 0.0f,
+		lightDirection[0], lightDirection[1], lightDirection[2], 0.0f,
 		-Dot3(right, eye), -Dot3(lightUp, eye), -Dot3(lightDirection, eye), 1.0f,
 	};
 
