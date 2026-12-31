@@ -291,7 +291,7 @@ void DrawEngineGLES::Flush() {
 	const bool trianglePrimitive = prim == GE_PRIM_TRIANGLES || prim == GE_PRIM_TRIANGLE_STRIP || prim == GE_PRIM_TRIANGLE_FAN;
 	const bool captureShadowGeometry = frameScene_.CapturesLights() && useHWTransform && !cpuClip.active &&
 		!hasSkinning && IsShadowProjection3D() && !gstate.isModeClear() && trianglePrimitive &&
-		clipInfoFlags_ == ClipInfoFlags::Empty && !gstate.isAlphaTestEnabled() && !gstate.isAlphaBlendEnabled() &&
+		CanReplayShadowGeometry() && !gstate.isAlphaTestEnabled() && !gstate.isAlphaBlendEnabled() &&
 		!gstate.isColorTestEnabled() && !gstate.isStencilTestEnabled() && !gstate.isAntiAliasEnabled();
 	const bool forceIndexed = captureShadowGeometry;
 
