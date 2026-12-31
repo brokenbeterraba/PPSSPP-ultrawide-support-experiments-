@@ -455,7 +455,7 @@ if enhancements_start < 0 or enhancements_end < 0:
 else:
     enhancements_block = enhancements_ui[enhancements_start:enhancements_end]
     if enhancements_block.count("!FrameEffects::SafeModeActive()") != 8:
-        errors.append("Improvements page: all five experimental effect controls must be disabled in safe mode")
+        errors.append("Improvements page: all eight experimental effect controls must be disabled in safe mode")
 
 
 
