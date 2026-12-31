@@ -191,7 +191,10 @@ require("UI/Settings/GraphicsPage.cpp", [
     "Mapa de profundidade direcional real com comparação PCF.",
     "Mapas de sombra",
     "return caps.textureDepthSupported && caps.fragmentShaderFullPrecisionFloat",
-    "g_Config.bFrameEffectsContactShadows && FrameEffectsBackendAvailable(host)",
+    # The checkbox remains activatable while off; dependent sliders require the
+    # per-game toggle plus the stricter depth-texture/fragment-precision capability gate.
+    "!FrameEffects::SafeModeActive() && FrameEffectsContactShadowsAvailable(host)",
+    "!FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host)",
     "!FrameEffects::SafeModeActive() && FrameEffectsBackendAvailable(host)",
     "!FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows",
 ])
