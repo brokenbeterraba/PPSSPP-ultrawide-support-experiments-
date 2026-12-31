@@ -44,6 +44,9 @@ require("GPU/Common/FrameEffects.cpp", [
     "BuildFrameEffectsPipeline", "CreateShaderModule(ShaderStage::Vertex",
     "CreateShaderModule(ShaderStage::Fragment", "CreateGraphicsPipeline",
     "effectMode < 0.5", "effectMode > 0.5", "historyWeight",
+    "shadowLight && shadowLight->screenVectorValid",
+    "float shadow = directionalShadow * surfaceMask;",
+
     "EnsureTargets(width, height, requiredTargets)", "MultiSampleLevel() != 0",
     "sizeof(FrameEffectsVertex) == 16", "sizeof(FrameEffectsUniforms) == 64", "char fragmentCode[16384]", "pipelineAttempted_", "samplerAttempted_", "targetAllocationFailed_", "void FrameEffects::Prepare",
     "combined shadow/temporal targets unavailable",
@@ -182,10 +185,15 @@ if start < 0 or end < 0:
     errors.append("Improvements page: function boundary is missing")
 else:
     improvements_page = ui[start:end]
-    for native_setting in ("iInternalResolution", "bReplaceTextures", "iTexFiltering", "iAnisotropyLevel", "iTexScalingLevel", "bTexDeposterize"):
+    for native_setting in ("iInternalResolution", "bReplaceTextures", "iTexFiltering", "iAnisotropyLevel", "iTexScalingLevel", "bTexDeposterize", "b3DCameraHacks", "fFieldOfViewPercentage", "fProjectionAspectRatio", "fCameraDistance", "fCameraHeight", "fCameraSide", "fCameraPitch"):
         checks += 1
         if native_setting in improvements_page:
             errors.append(f"Improvements page: native PPSSPP setting {native_setting!r} leaked into the fork page")
+
+# Never present an unimplemented render-distance multiplier as a working graphics feature.
+require("UI/Settings/GraphicsPage.cpp", ["page->Header(\"Sombras e iluminação\")"])
+if "fRenderDistance" in ui or "RenderDistance" in (ROOT / "Core/Config.cpp").read_text(encoding="utf-8", errors="replace"):
+    errors.append("Graphics settings: unwired render-distance control must not be exposed")
 
 # A diagnostic TXT must be generated in the emulator's dump folder, and pipeline failures must be logged.
 require("UI/NativeApp.cpp", [
