@@ -887,8 +887,10 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 		return false;
 
 	memcpy(depthUniforms.lightViewProj, receiverUniforms.lightViewProj, sizeof(depthUniforms.lightViewProj));
-	receiverUniforms.shadowParams[0] = depthMinusOneToOne ? 0.5f : 1.0f;
-	receiverUniforms.shadowParams[1] = depthMinusOneToOne ? 0.5f : 0.0f;
+	// The shadow shader receives normalized 0..1 depth on every supported backend.
+	receiverUniforms.shadowParams[0] = 1.0f;
+	// The second component carries the Y orientation used when sampling the light map.
+	receiverUniforms.shadowParams[1] = 1.0f;
 	receiverUniforms.shadowParams[2] = 0.0015f;
 	receiverUniforms.shadowParams[3] = std::clamp(filterRadius, 1.0f, 5.0f) / (float)shadowMapSize_;
 	receiverUniforms.cameraParams[0] = cameraNear;
