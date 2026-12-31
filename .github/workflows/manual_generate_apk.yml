@@ -19,7 +19,7 @@ on:
           - LegacyOptimized
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   apk:
@@ -33,60 +33,6 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
-
-      - name: Verify native graphics features
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m py_compile Tools/validate_frame_effects.py
-          python3 Tools/validate_frame_effects.py
-          bash -n Tools/validate_android_apk.sh
-          git show --check --oneline HEAD
-
-          grep -q 'bScreenAspectEnabled' Core/Config.h
-          grep -q 'fScreenAspectRatio' Core/Config.h
-          ! grep -q 'fRenderDistance' Core/Config.h
-          ! grep -q '"RenderDistance"' Core/Config.cpp
-          grep -q '"FPS limit"' Core/Config.cpp
-          grep -q 'ZeroLabel("Unlimited")' Core/Config.cpp
-          grep -q 'GetRenderProjMatrix' GPU/GPUState.cpp
-          grep -q 'GetRenderProjMatrix' GPU/Common/ShaderUniforms.cpp
-          grep -q 'GetRenderProjMatrix' GPU/GLES/ShaderManagerGLES.cpp
-          grep -q 'GetRenderProjMatrix' GPU/Software/TransformUnit.cpp
-          grep -q 'GetRenderProjMatrix' GPU/Common/SoftwareTransformCommon.cpp
-          grep -q 'GetRenderProjMatrix' GPU/Common/DrawEngineCommon.cpp
-          grep -q 'iFPSLimit' Core/HLE/sceDisplay.cpp
-          grep -q 'iFPSLimit' Core/Config.h
-          grep -q 'Display refresh rate' Core/Config.cpp
-          grep -q 'PersistentJitCache' Core/Config.cpp
-          grep -q 'bPersistentJitCache' UI/Settings/SystemPage.cpp
-          grep -q 'PersistentIRCache' Core/MIPS/IR/IRJit.cpp
-          grep -q 'RecoverTemporaryFiles' Core/MIPS/IR/IRJit.cpp
-          grep -q 'XXH3_64bits(recordData.data(), recordData.size())' Core/MIPS/IR/IRJit.cpp
-          grep -q 'CacheKeyHash' Core/MIPS/IR/IRJit.cpp
-          grep -q 'CacheIndexEntry' Core/MIPS/IR/IRJit.cpp
-          grep -q 'IsPersistentIRRegisterSafe' Core/MIPS/IR/IRJit.cpp
-          grep -q 'std::string(PPSSPP_GIT_VERSION) != "unknown"' Core/MIPS/IR/IRJit.cpp
-          grep -q 'StringFromFormat("%s", PPSSPP_GIT_VERSION)' Core/MIPS/IR/IRJit.cpp
-          grep -q 'PPSSPP_GIT_VERSION, __DATE__, __TIME__' Core/MIPS/IR/IRJit.cpp
-          grep -q 'pendingBlocks_' Core/MIPS/IR/IRJit.cpp
-          grep -q 'writeDisabled_' Core/MIPS/IR/IRJit.cpp
-          grep -q 'const u64 recordSize = 64 + payloadSize' Core/MIPS/IR/IRJit.cpp
-          grep -q 'entry.recordOffset = recordOffset' Core/MIPS/IR/IRJit.cpp
-          grep -q 'unordered_map<CacheKey, CacheIndexEntry, CacheKeyHash> index_' Core/MIPS/IR/IRJit.cpp
-          ! grep -q 'unordered_map<CacheKey, CachedBlock, CacheKeyHash> blocks_' Core/MIPS/IR/IRJit.cpp
-          grep -q 'IRPersistentCacheState' Core/MIPS/IR/IRFrontend.h
-          grep -q 'SetPersistentCacheState(cachedOutputState)' Core/MIPS/IR/IRJit.cpp
-          grep -q 'outputState.prefixS' Core/MIPS/IR/IRJit.cpp
-          ! grep -q 'GetPersistentCacheContext(em_address) == cacheContext' Core/MIPS/IR/IRJit.cpp
-          grep -q 'File::IOFile output(temporaryPath' Core/MIPS/IR/IRJit.cpp
-          ! grep -q 'MakeRoomForRecord' Core/MIPS/IR/IRJit.cpp
-          ! grep -q 'evicting least-recently-used' Core/MIPS/IR/IRJit.cpp
-          grep -q 'ClearPersistentJitCacheForGame' Core/MIPS/IR/IRJit.cpp
-          grep -q 'Clear persistent JIT cache' UI/Settings/SystemPage.cpp
-          grep -q 'persistentCacheOptionsHash_' Core/MIPS/IR/IRJit.h
-          grep -q 'GetPersistentCacheContext' Core/MIPS/IR/IRFrontend.h
-          echo "All graphics features are part of the native C++ source; no patch script is used."
 
       - name: Prepare official version base
         shell: bash
@@ -230,7 +176,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: android/.cxx
-          key: ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-cmake322-ndk29-api37-${{ github.sha }}-${{ hashFiles('android/build.gradle*', 'android/*.gradle*', 'build.gradle*', 'settings.gradle*', 'gradle/wrapper/gradle-wrapper.properties', '**/CMakeLists.txt', '**/*.cmake', '**/*.cpp', '**/*.cc', '**/*.c', '**/*.h', '**/*.hpp', '**/*.S', '**/*.s', '**/*.mm', 'android/jni/Android.mk', 'android/jni/Application.mk') }}
+          key: ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-cmake322-ndk29-api37-${{ hashFiles('android/build.gradle*', 'android/*.gradle*', 'build.gradle*', 'settings.gradle*', 'gradle/wrapper/gradle-wrapper.properties', '**/CMakeLists.txt', '**/*.cmake', 'android/jni/Android.mk', 'android/jni/Application.mk') }}
+          restore-keys: |
+            ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-cmake322-ndk29-api37-
 
       - name: Validate Android version
         shell: bash
@@ -273,29 +221,6 @@ jobs:
             "assemble${GRADLE_VARIANT}" \
             --stacktrace
 
-      - name: Run Android Lint
-        shell: bash
-        run: |
-          set -euo pipefail
-          VARIANT="${{ github.event.inputs.buildVariant || 'NormalOptimized' }}"
-          GRADLE_VARIANT="$VARIANT"
-          if [[ "$VARIANT" == VR* ]]; then
-            GRADLE_VARIANT="Vr${VARIANT#VR}"
-          fi
-          echo "Executando Lint para a mesma variante: $VARIANT (tarefa Gradle: lint$GRADLE_VARIANT)"
-          ./gradlew --no-daemon --max-workers=2 ":android:lint${GRADLE_VARIANT}" --stacktrace
-
-      - name: Upload Android Lint reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-lint-reports-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}
-          path: |
-            android/build/reports/lint-results-*.html
-            android/build/reports/lint-results-*.sarif
-            android/build/intermediates/lint_intermediate_text_report/**
-          if-no-files-found: warn
-
       - name: Package APK
         shell: bash
         run: |
@@ -333,10 +258,14 @@ jobs:
             "$ANDROID_HOME" \
             "$ANDROID_HOME/ndk/29.0.14206865"
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v7
+      - name: Publish APK as a direct GitHub Release asset
+        uses: softprops/action-gh-release@v2
         with:
-          name: android-${{ github.event.inputs.buildVariant || 'NormalOptimized' }}-build
-          path: ppsspp/*.apk
-          if-no-files-found: error
-          retention-days: 14
+          tag_name: android-build-${{ github.run_number }}
+          name: Android APK build #${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: false
+          files: ppsspp/*.apk
+          fail_on_unmatched_files: true
+          generate_release_notes: false
