@@ -237,7 +237,7 @@ else:
             errors.append(f"Improvements page: native PPSSPP setting {native_setting!r} leaked into the fork page")
 
 # Never present an unimplemented render-distance multiplier as a working graphics feature.
-require("UI/Settings/GraphicsPage.cpp", ["page->Header(\"Sombras de contato\")"])
+require("UI/Settings/GraphicsPage.cpp", ["page->Header(\"Mapas de sombra\")"])
 if "fRenderDistance" in ui or "RenderDistance" in (ROOT / "Core/Config.cpp").read_text(encoding="utf-8", errors="replace"):
     errors.append("Graphics settings: unwired render-distance control must not be exposed")
 
