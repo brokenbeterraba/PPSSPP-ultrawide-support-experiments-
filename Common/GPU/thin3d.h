@@ -800,7 +800,7 @@ public:
 	}
 
 	// Describes the primary shader language that this implementation prefers.
-	const ShaderLanguageDesc &GetShaderLanguageDesc() {
+	const ShaderLanguageDesc &GetShaderLanguageDesc() const {
 		return shaderLanguageDesc_;
 	}
 
