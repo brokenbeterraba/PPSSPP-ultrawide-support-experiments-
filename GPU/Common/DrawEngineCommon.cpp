@@ -61,6 +61,7 @@ static bool IsProjection2DForShadowCapture(const float *projection) {
 		return true;
 	// Orthographic projections are also used by real 3D games. Do not classify
 	// them as 2D solely because their homogeneous W term is one.
+	return false;
 }
 
 bool DrawEngineCommon::IsShadowProjection3D() const {
