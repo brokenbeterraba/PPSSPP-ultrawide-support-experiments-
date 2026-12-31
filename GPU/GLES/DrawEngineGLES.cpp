@@ -292,7 +292,7 @@ void DrawEngineGLES::Flush() {
 	// Capture all ordinary 3D triangle geometry, including transparent and tested draws.
 	// The shadow pass intentionally treats the captured mesh as solid geometry: the user's
 	// virtual light should not depend on the game's material or lighting configuration.
-	const bool captureShadowGeometry = frameScene_.CapturesLights() && useHWTransform && !cpuClip.active &&
+	const bool captureShadowGeometry = frameScene_.CapturesLights() && useHWTransform &&
 		(!hasSkinning || dec_->skinInDecode) && IsShadowProjection3D() && !gstate.isModeClear() && trianglePrimitive;
 	const bool forceIndexed = captureShadowGeometry;
 
@@ -397,7 +397,7 @@ void DrawEngineGLES::Flush() {
 			DepthRasterSubmitHW(prim, vertexCount, cpuClip);
 		}
 		if (vertexCount > 0 && captureShadowGeometry && useElements) {
-			frameScene_.CaptureShadowGeometry(decoded_, (u32)numDecodedVerts_, cpuClip.fmt.stride,
+			frameScene_.CaptureShadowGeometry(decoded_, (u32)cpuClip.numVerts, cpuClip.fmt.stride,
 				cpuClip.fmt.posoff, decIndex_, (u32)vertexCount, gstate.worldMatrix);
 		}
 	} else {
