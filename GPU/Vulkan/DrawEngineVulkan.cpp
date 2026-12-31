@@ -275,7 +275,8 @@ void DrawEngineVulkan::Flush() {
 
 	CpuClip cpuClip = BeginCpuClip(useHWTransform);
 	const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;
-	const bool trianglePrimitive = prim == GE_PRIM_TRIANGLES || prim == GE_PRIM_TRIANGLE_STRIP || prim == GE_PRIM_TRIANGLE_FAN;
+	// Shadow replay currently stores a canonical triangle list. Do not capture strips/fans until their indices are explicitly triangulated.
+	const bool trianglePrimitive = prim == GE_PRIM_TRIANGLES;
 	// Only capture opaque, ordinary hardware-transform triangles. Clipped, skinned, blended,
 	// stencil, anti-aliased and through-mode draws are deliberately deferred until their
 	// exact raster semantics can be reproduced in the shadow pass.
