@@ -286,7 +286,6 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord");
 	fragmentWriter.C(".r;\n    float centerDepth = depthReversed > 0.5 ? 1.0 - rawCenterDepth : rawCenterDepth;\n");
 	fragmentWriter.C("    float surfaceMask = step(0.001, abs(centerDepth - depthFar));\n");
-	fragmentWriter.C("    float contact = 0.0;\n");
 	fragmentWriter.C("    float directionalShadow = 0.0;\n");
 	fragmentWriter.C("    if (lightValid > 0.5) {\n");
 	fragmentWriter.C("      vec2 toLightUV = lightIsPosition > 0.5 ? (lightVector - v_texcoord) : lightVector;\n");
@@ -302,22 +301,8 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.C("          float depthDelta = max((centerDepth - blockerDepth - shadowDepthBias) * depthScale, 0.0);\n");
 	fragmentWriter.C("          float blocker = smoothstep(0.002, 0.030, depthDelta);\n");
 	fragmentWriter.C("          directionalShadow = max(directionalShadow, blocker * (1.0 - float(rayStep) * 0.16));\n");
-	fragmentWriter.C("        }\n      }\n    } else {\n");
-	fragmentWriter.C("      float rawDepthLeft = ");
-	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord - vec2(texelSize.x * shadowStepPixels, 0.0)");
-	fragmentWriter.C(".r;\n      float depthLeft = depthReversed > 0.5 ? 1.0 - rawDepthLeft : rawDepthLeft;\n");
-	fragmentWriter.C("      float rawDepthRight = ");
-	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord + vec2(texelSize.x * shadowStepPixels, 0.0)");
-	fragmentWriter.C(".r;\n      float depthRight = depthReversed > 0.5 ? 1.0 - rawDepthRight : rawDepthRight;\n");
-	fragmentWriter.C("      float rawDepthUp = ");
-	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord - vec2(0.0, texelSize.y * shadowStepPixels)");
-	fragmentWriter.C(".r;\n      float depthUp = depthReversed > 0.5 ? 1.0 - rawDepthUp : rawDepthUp;\n");
-	fragmentWriter.C("      float rawDepthDown = ");
-	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord + vec2(0.0, texelSize.y * shadowStepPixels)");
-	fragmentWriter.C(".r;\n      float depthDown = depthReversed > 0.5 ? 1.0 - rawDepthDown : rawDepthDown;\n");
-	fragmentWriter.C("      float depthEdge = max(max(abs(centerDepth - depthLeft), abs(centerDepth - depthRight)), max(abs(centerDepth - depthUp), abs(centerDepth - depthDown))) * depthScale;\n");
-	fragmentWriter.C("      contact = smoothstep(0.0025, 0.0200, depthEdge);\n    }\n");
-	fragmentWriter.C("    float shadow = max(contact * 0.35, directionalShadow) * surfaceMask;\n");
+	fragmentWriter.C("        }\n      }\n    }\n");
+	fragmentWriter.C("    float shadow = directionalShadow * surfaceMask;\n");
 	fragmentWriter.C("    currentColor.rgb *= 1.0 - shadow * shadowStrength;\n  }\n");
 
 	// Neighborhood clamping limits history ghosting. No general PSP GE motion-vector buffer exists.
@@ -579,7 +564,9 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		return source;
 	}
 	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
-	bool useShadows = contactShadows && source->HasDepthStencil() && caps.textureDepthSupported && scene && scene->HasStableDepthConvention();
+	const GEFrameSceneLight *shadowLight = scene ? scene->PreferredLight() : nullptr;
+	bool useShadows = contactShadows && source->HasDepthStencil() && caps.textureDepthSupported &&
+		scene && scene->HasStableDepthConvention() && shadowLight && shadowLight->screenVectorValid;
 	const bool useTemporal = temporalAA || motionBlur;
 	if (!useShadows && !useTemporal) {
 		ReleaseTargets();
@@ -642,9 +629,9 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	const float depthReversed = useShadows && scene->DepthReversed() ? 1.0f : 0.0f;
 	const float depthFar = useShadows ? scene->DepthFar() : 1.0f;
 	const float depthScale = useShadows ? scene->DepthScale() : 1.0f;
-	if (useShadows && scene) {
-		const GEFrameSceneLight *light = scene->PreferredLight();
-		if (light && light->enabled && light->screenVectorValid) {
+	if (useShadows && shadowLight) {
+		const GEFrameSceneLight *light = shadowLight;
+		if (light->enabled && light->screenVectorValid) {
 			lightVectorX = light->screenVector[0];
 			lightVectorY = light->screenVector[1];
 			lightIsPosition = light->screenVectorIsPosition ? 1.0f : 0.0f;
