@@ -47,11 +47,17 @@ static bool UsingHardwareTextureScaling() {
 	return g_Config.bTexHardwareScaling && (GetGPUBackend() == GPUBackend::VULKAN || GetGPUBackend() == GPUBackend::METAL) && !g_Config.bSoftwareRendering;
 }
 
-static bool FrameEffectsVulkanBackendAvailable(SettingsPageHost *host) {
+static bool FrameEffectsBackendAvailable(SettingsPageHost *host) {
 	if (FrameEffects::SafeModeActive() || !host || g_Config.bSoftwareRendering || g_Config.bSkipBufferEffects || g_Config.iMultiSampleLevel != 0)
 		return false;
 	Draw::DrawContext *currentDraw = host->PageScreenManager()->getDrawContext();
-	return currentDraw && currentDraw->GetShaderLanguageDesc().shaderLanguage == GLSL_VULKAN;
+	if (!currentDraw)
+		return false;
+	const ShaderLanguageDesc &language = currentDraw->GetShaderLanguageDesc();
+	// The generated shader uses only GLSL 3.0 features on GLES. Keep older GL
+	// profiles disabled; Vulkan remains supported through its array texture views.
+	return language.shaderLanguage == GLSL_VULKAN ||
+		(language.shaderLanguage == GLSL_3xx && language.gles && language.glslES30);
 }
 
 static std::string TextureTranslateName(std::string_view value) {
@@ -239,29 +245,29 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 	// Make the activation path explicit: these options are per-game and Vulkan-only.
 	// Without this guidance, users can open the Improvements tab on OpenGL and see
 	// disabled controls without knowing why no visual change is appearing.
-	if (!FrameEffectsVulkanBackendAvailable(host)) {
-		page->Description("Para visualizar os efeitos experimentais, selecione Vulkan em Gráficos > Rendering e reinicie o PPSSPP. Depois volte a esta aba e ative pelo menos um efeito. As opções são salvas separadamente para cada jogo.");
+	if (!FrameEffectsBackendAvailable(host)) {
+		page->Description("Para visualizar os efeitos experimentais, selecione Vulkan ou OpenGL ES 3.0+ compatível em Gráficos > Rendering e reinicie o PPSSPP. Depois volte a esta aba e ative pelo menos um efeito. As opções são salvas separadamente para cada jogo.");
 	} else {
-		page->Description("Vulkan ativo. Ative pelo menos um efeito abaixo para aplicá-lo ao jogo atual. Os efeitos começam desligados e as configurações são individuais por jogo.");
+		page->Description("Backend gráfico compatível ativo. Ative pelo menos um efeito abaixo para aplicá-lo ao jogo atual. Os efeitos começam desligados e as configurações são individuais por jogo.");
 	}
 
 	page->Header("Sombras e iluminação");
 	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
 		Draw::DrawContext *currentDraw = host->PageScreenManager()->getDrawContext();
-		return !FrameEffects::SafeModeActive() && FrameEffectsVulkanBackendAvailable(host) && currentDraw && currentDraw->GetDeviceCaps().textureDepthSupported;
-	}).Hint("Disponível somente no Vulkan. Sombras de contato em espaço de tela, calculadas a partir da profundidade; ainda não são mapas de sombra completos.");
+		return !FrameEffects::SafeModeActive() && FrameEffectsBackendAvailable(host) && currentDraw && currentDraw->GetDeviceCaps().textureDepthSupported;
+	}).Hint("Disponível no Vulkan ou em OpenGL ES 3.0+ compatível. Sombras de contato em espaço de tela, calculadas a partir da profundidade; ainda não são mapas de sombra completos.");
 	page->Setting(&g_Config.fFrameEffectsShadowStrength).LiveUpdate().EnabledFunc([host] {
-		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsVulkanBackendAvailable(host);
+		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsBackendAvailable(host);
 	});
 	page->Setting(&g_Config.fFrameEffectsShadowDistance).LiveUpdate().EnabledFunc([host] {
-		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsVulkanBackendAvailable(host);
+		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsBackendAvailable(host);
 	});
 	page->Setting(&g_Config.bFrameEffectsTemporalAA).EnabledFunc([host] {
-		return !FrameEffects::SafeModeActive() && FrameEffectsVulkanBackendAvailable(host);
-	}).Hint("Disponível somente no Vulkan. Estabilização temporal de imagem baseada no quadro anterior; não substitui um TAA com vetores de movimento.");
+		return !FrameEffects::SafeModeActive() && FrameEffectsBackendAvailable(host);
+	}).Hint("Disponível no Vulkan ou em OpenGL ES 3.0+ compatível. Estabilização temporal de imagem baseada no quadro anterior; não substitui um TAA com vetores de movimento.");
 	page->Setting(&g_Config.bFrameEffectsMotionBlur).EnabledFunc([host] {
-		return !FrameEffects::SafeModeActive() && FrameEffectsVulkanBackendAvailable(host);
-	}).Hint("Disponível somente no Vulkan. Mistura temporal simples de quadros; não é desfoque direcional com vetores de movimento.");
+		return !FrameEffects::SafeModeActive() && FrameEffectsBackendAvailable(host);
+	}).Hint("Disponível no Vulkan ou em OpenGL ES 3.0+ compatível. Mistura temporal simples de quadros; não é desfoque direcional com vetores de movimento.");
 
 }
 void BuildGraphicsSettings(SettingsPage *page) {
