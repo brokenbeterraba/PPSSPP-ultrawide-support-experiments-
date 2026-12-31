@@ -115,22 +115,18 @@ public:
 	void CaptureViewport(float xScale, float xCenter, float yScale, float yCenter) {
 		if (!captureLights_ || !std::isfinite(xScale) || !std::isfinite(xCenter) ||
 			!std::isfinite(yScale) || !std::isfinite(yCenter) ||
-			std::fabs(xScale) < 0.0001f || std::fabs(yScale) < 0.0001f) {
-			viewportStable_ = false;
+			std::fabs(xScale) < 0.0001f || std::fabs(yScale) < 0.0001f)
 			return;
-		}
 		if (!viewportCaptured_) {
 			viewportXScale_ = xScale;
 			viewportXCenter_ = xCenter;
 			viewportYScale_ = yScale;
 			viewportYCenter_ = yCenter;
 			viewportCaptured_ = true;
-		} else if (std::fabs(viewportXScale_ - xScale) > 0.001f ||
-			std::fabs(viewportXCenter_ - xCenter) > 0.001f ||
-			std::fabs(viewportYScale_ - yScale) > 0.001f ||
-			std::fabs(viewportYCenter_ - yCenter) > 0.001f) {
-			viewportStable_ = false;
 		}
+		// Keep the first valid 3D camera viewport for this frame. Games may render
+		// shadow maps, reflections, HUD layers, and post-processing into other viewports;
+		// those later passes must not invalidate the primary scene snapshot.
 	}
 
 	bool HasStableViewport() const {
@@ -138,20 +134,17 @@ public:
 	}
 
 	void CaptureRenderTarget(int width, int height, int offsetX, int offsetY) {
-		if (!captureLights_ || width <= 0 || height <= 0) {
-			renderTargetStable_ = false;
+		if (!captureLights_ || width <= 0 || height <= 0)
 			return;
-		}
 		if (!renderTargetCaptured_) {
 			renderTargetWidth_ = width;
 			renderTargetHeight_ = height;
 			renderTargetOffsetX_ = offsetX;
 			renderTargetOffsetY_ = offsetY;
 			renderTargetCaptured_ = true;
-		} else if (renderTargetWidth_ != width || renderTargetHeight_ != height ||
-			renderTargetOffsetX_ != offsetX || renderTargetOffsetY_ != offsetY) {
-			renderTargetStable_ = false;
 		}
+		// The first valid render target is the scene-space reference. Subsequent
+		// offscreen targets in the same frame are not allowed to poison it.
 	}
 
 	bool HasStableRenderTarget() const {
@@ -171,16 +164,12 @@ public:
 		if (!captureLights_ || !view || !projection)
 			return;
 		for (int i = 0; i < 12; ++i) {
-			if (!std::isfinite(view[i])) {
-				viewProjectionStable_ = false;
+			if (!std::isfinite(view[i]))
 				return;
-			}
 		}
 		for (int i = 0; i < 16; ++i) {
-			if (!std::isfinite(projection[i])) {
-				viewProjectionStable_ = false;
+			if (!std::isfinite(projection[i]))
 				return;
-			}
 		}
 		const float viewDet = view[0] * (view[4] * view[8] - view[7] * view[5]) -
 			view[3] * (view[1] * view[8] - view[7] * view[2]) +
@@ -208,14 +197,9 @@ public:
 			viewProjectionCaptured_ = true;
 			return;
 		}
-		for (int i = 0; i < 12; ++i) {
-			if (std::fabs(viewMatrix_[i] - view[i]) > 0.0001f)
-				viewProjectionStable_ = false;
-		}
-		for (int i = 0; i < 16; ++i) {
-			if (std::fabs(projectionMatrix_[i] - projection[i]) > 0.0001f)
-				viewProjectionStable_ = false;
-		}
+		// Preserve the first valid camera snapshot for the main 3D scene. Per-object
+		// projection changes and auxiliary camera passes are normal in PSP titles;
+		// they must not disable the entire frame's shadow system.
 	}
 
 	bool HasStableViewProjection() const {
@@ -268,8 +252,8 @@ public:
 	// Diagnostic summary for the virtual-light shadow path. The effect does not
 	// require a directional light from the emulated PSP game.
 	bool ShadowReplayPreflightReady() const {
-		return HasShadowGeometry() && HasStableDepthConvention() &&
-			HasStableViewProjection() && HasStableViewport() && HasStableRenderTarget();
+		return HasShadowGeometry() && HasStableViewProjection() &&
+			HasStableViewport() && HasStableRenderTarget();
 	}
 
 	// Lightweight census of draw batches; geometry capture below is stricter than
