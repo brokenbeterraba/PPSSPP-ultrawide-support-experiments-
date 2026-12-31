@@ -36,7 +36,7 @@ private:
 
 	bool EnsureShadowPipelines();
 	bool EnsureShadowTargets(int width, int height);
-	bool RenderShadowMap(const GEFrameScene &scene, int width, int height, float filterRadius);
+	bool RenderShadowMap(const GEFrameScene &scene, int width, int height, float filterRadius, float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale);
 	void ReleaseShadowTargets();
 
 	Draw::DrawContext *draw_ = nullptr;
