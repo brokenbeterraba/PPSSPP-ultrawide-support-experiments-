@@ -90,10 +90,12 @@ void DrawEngineCommon::Init() {
 }
 
 void DrawEngineCommon::BeginFrame() {
-	// GE scene capture is needed only by the Vulkan contact-shadow path. Keep it
-	// out of OpenGL/software runs and while persistent safe mode is active.
-	const bool captureScene = g_Config.iGPUBackend == (int)GPUBackend::VULKAN &&
-		g_Config.bFrameEffectsContactShadows && !FrameEffects::SafeModeActive();
+	// Capture only when a supported hardware renderer will use the geometry
+	// for the optional light-space shadow passes. OpenGL is GLES 3+ on Android.
+	const bool supportedBackend = g_Config.iGPUBackend == (int)GPUBackend::VULKAN ||
+		g_Config.iGPUBackend == (int)GPUBackend::OPENGL;
+	const bool captureScene = supportedBackend && g_Config.bFrameEffectsContactShadows &&
+		!FrameEffects::SafeModeActive();
 	frameScene_.BeginFrame(captureScene, captureScene);
 }
 
