@@ -253,7 +253,7 @@ static constexpr uint64_t kFrameEffectsMaxTargetBytes = 16ull * 1024ull * 1024ul
 
 static const SamplerDef g_frameEffectsSamplers[] = {
 	{ 0, "sourceTex", SamplerFlags::ARRAY_ON_VULKAN },
-	{ 1, "depthTex", SamplerFlags::ARRAY_ON_VULKAN },
+	{ 1, "shadowMaskTex", SamplerFlags::ARRAY_ON_VULKAN },
 	{ 2, "historyTex", SamplerFlags::ARRAY_ON_VULKAN },
 };
 
@@ -281,30 +281,11 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	fragmentWriter.SampleTexture2D("sourceTex", "v_texcoord");
 	fragmentWriter.C(";\n");
 
-	// Use real PSP GE light state to orient a bounded screen-space ray march.
-	// This is a depth-buffer shadow approximation, not yet a replayed light-space map.
-	fragmentWriter.C("  if (effectMode < 0.5 && shadowStrength > 0.0) {\n    float rawCenterDepth = ");
-	fragmentWriter.SampleTexture2D("depthTex", "v_texcoord");
-	fragmentWriter.C(".r;\n    float centerDepth = depthReversed > 0.5 ? 1.0 - rawCenterDepth : rawCenterDepth;\n");
-	fragmentWriter.C("    float surfaceMask = step(0.001, abs(centerDepth - depthFar));\n");
-	fragmentWriter.C("    float directionalShadow = 0.0;\n");
-	fragmentWriter.C("    if (lightValid > 0.5) {\n");
-	fragmentWriter.C("      vec2 toLightUV = lightIsPosition > 0.5 ? (lightVector - v_texcoord) : lightVector;\n");
-	fragmentWriter.C("      float lightLength = length(toLightUV);\n");
-	fragmentWriter.C("      vec2 rayDirection = lightLength > 0.0001 ? toLightUV / lightLength : vec2(0.0);\n");
-	fragmentWriter.C("      for (int rayStep = 1; rayStep <= 5; ++rayStep) {\n");
-	fragmentWriter.C("        float stepScale = float(rayStep) * shadowStepPixels;\n");
-	fragmentWriter.C("        vec2 sampleUV = v_texcoord + rayDirection * texelSize * stepScale;\n");
-	fragmentWriter.C("        if (sampleUV.x > 0.0 && sampleUV.x < 1.0 && sampleUV.y > 0.0 && sampleUV.y < 1.0) {\n");
-	fragmentWriter.C("          float rawBlockerDepth = ");
-	fragmentWriter.SampleTexture2D("depthTex", "sampleUV");
-	fragmentWriter.C(".r;\n          float blockerDepth = depthReversed > 0.5 ? 1.0 - rawBlockerDepth : rawBlockerDepth;\n");
-	fragmentWriter.C("          float depthDelta = max((centerDepth - blockerDepth - shadowDepthBias) * depthScale, 0.0);\n");
-	fragmentWriter.C("          float blocker = smoothstep(0.002, 0.030, depthDelta);\n");
-	fragmentWriter.C("          directionalShadow = max(directionalShadow, blocker * (1.0 - float(rayStep) * 0.16));\n");
-	fragmentWriter.C("        }\n      }\n    }\n");
-	fragmentWriter.C("    float shadow = directionalShadow * surfaceMask;\n");
-	fragmentWriter.C("    currentColor.rgb *= 1.0 - shadow * shadowStrength;\n  }\n");
+	// The receiver pass has already compared camera-visible geometry against a
+	// real light-space depth map. This pass only composites its PCF mask.
+	fragmentWriter.C("  if (effectMode < 0.5 && shadowStrength > 0.0) {\n    float shadow = ");
+	fragmentWriter.SampleTexture2D("shadowMaskTex", "v_texcoord");
+	fragmentWriter.C(".r;\n    currentColor.rgb *= 1.0 - clamp(shadow, 0.0, 1.0) * shadowStrength;\n  }\n");
 
 	// Neighborhood clamping limits history ghosting. No general PSP GE motion-vector buffer exists.
 	fragmentWriter.C("  if (effectMode > 0.5 && historyValid > 0.5 && (temporalStrength > 0.0 || motionBlurStrength > 0.0)) {\n");
@@ -1081,11 +1062,16 @@ void FrameEffects::ReleaseTargets() {
 
 void FrameEffects::DeviceLost() {
 	ReleaseTargets();
+	ReleaseShadowTargets();
 	shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
 	ReleaseObject(pipeline_);
 	ReleaseObject(sampler_);
+	ReleaseObject(shadowDepthPipeline_);
+	ReleaseObject(shadowReceiverPipeline_);
+	ReleaseObject(shadowMapSampler_);
 	pipelineAttempted_ = false;
 	samplerAttempted_ = false;
+	shadowPipelineAttempted_ = false;
 	draw_ = nullptr;
 }
 
@@ -1093,8 +1079,10 @@ void FrameEffects::DeviceRestore(Draw::DrawContext *draw) {
 	draw_ = draw;
 	pipelineAttempted_ = false;
 	samplerAttempted_ = false;
+	shadowPipelineAttempted_ = false;
 	targetAllocationFailed_ = false;
 	shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
+	shadowTargetFailedWidth_ = shadowTargetFailedHeight_ = 0;
 	Reset();
 }
 
