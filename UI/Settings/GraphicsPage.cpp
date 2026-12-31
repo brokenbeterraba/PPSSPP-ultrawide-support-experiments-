@@ -261,7 +261,7 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 		page->Description("Backend gráfico compatível ativo. Ative pelo menos um efeito abaixo para aplicá-lo ao jogo atual. Os efeitos começam desligados e as configurações são individuais por jogo.");
 	}
 
-	page->Header("Sombras e iluminação");
+	page->Header("Sombras de contato");
 	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
 		return FrameEffectsContactShadowsAvailable(host);
 	}).Hint("Disponível no Vulkan ou em OpenGL ES 3.0+ compatível com textura de profundidade e precisão alta no fragment shader. Sombras de contato em espaço de tela; ainda não são mapas de sombra completos.");
