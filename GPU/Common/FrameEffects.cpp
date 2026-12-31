@@ -607,7 +607,7 @@ static void Cross3(const float a[3], const float b[3], float out[3]) {
 
 static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLight &light,
 	float cameraViewProj[16], float cameraView[16], float lightViewProj[16], float *cameraNear, float *cameraRange,
-	float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale) {
+	float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale, float shadowVerticalScale) {
 	const std::vector<GEFrameShadowVertex> &vertices = scene.ShadowVertices();
 	if (vertices.empty() || !scene.HasStableViewProjection() || !scene.HasStableViewport() ||
 		!scene.HasStableRenderTarget() || !scene.HasStableDepthConvention())
@@ -697,7 +697,8 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 	const float centerX = (lightMin[0] + lightMax[0]) * 0.5f;
 	const float centerY = (lightMin[1] + lightMax[1]) * 0.5f;
 	const float halfWidth = std::max(0.05f, (lightMax[0] - lightMin[0]) * 0.5f + lightPadding) * rangeScale;
-	const float halfHeight = std::max(0.05f, (lightMax[1] - lightMin[1]) * 0.5f + lightPadding) * rangeScale;
+	const float verticalScale = std::clamp(shadowVerticalScale, 0.1f, 3.0f);
+	const float halfHeight = std::max(0.05f, (lightMax[1] - lightMin[1]) * 0.5f + lightPadding) * rangeScale * verticalScale;
 	float left = centerX - halfWidth;
 	float rightBound = centerX + halfWidth;
 	float bottom = centerY - halfHeight;
@@ -839,12 +840,13 @@ void FrameEffects::ReleaseShadowTargets() {
 	shadowTargetFailedHeight_ = 0;
 }
 
-bool FrameEffects::EnsureShadowTargets(int width, int height) {
+bool FrameEffects::EnsureShadowTargets(int width, int height, int requestedMapSize) {
 	if (!draw_ || width <= 0 || height <= 0)
 		return false;
 	const uint32_t maxTextureSize = draw_->GetDeviceCaps().maxTextureSize;
-	const int mapSize = (int)std::min<uint32_t>(512, maxTextureSize);
-	if (mapSize < 128 || width > (int)maxTextureSize || height > (int)maxTextureSize) {
+	const int safeRequest = std::clamp(requestedMapSize, 64, 2048);
+	const int mapSize = (int)std::min<uint32_t>((uint32_t)safeRequest, maxTextureSize);
+	if (mapSize < 64 || width > (int)maxTextureSize || height > (int)maxTextureSize) {
 		ReleaseShadowTargets();
 		shadowTargetFailedWidth_ = width;
 		shadowTargetFailedHeight_ = height;
@@ -859,11 +861,11 @@ bool FrameEffects::EnsureShadowTargets(int width, int height) {
 		return false;
 
 	// Both targets carry a color and depth attachment on the shared thin3d API.
-	// Keep their combined conservative estimate below 8 MiB on mobile hardware.
+	// Keep their combined conservative estimate below 40 MiB on mobile hardware.
 	const uint64_t mapPixels = (uint64_t)mapSize * (uint64_t)mapSize;
 	const uint64_t maskPixels = (uint64_t)width * (uint64_t)height;
 	const uint64_t bytes = (mapPixels + maskPixels) * 8ull;
-	if (bytes > 8ull * 1024ull * 1024ull) {
+	if (bytes > 40ull * 1024ull * 1024ull) {
 		ReleaseShadowTargets();
 		WARN_LOG(Log::G3D, "FrameEffects: refusing shadow targets (%dx%d map, %dx%d mask; estimated %llu bytes)",
 			mapSize, mapSize, width, height, (unsigned long long)bytes);
@@ -898,13 +900,13 @@ bool FrameEffects::EnsureShadowTargets(int width, int height) {
 }
 
 bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int height, float filterRadius,
-	float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale) {
+	float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale, int requestedMapSize, float shadowVerticalScale) {
 	const GEFrameSceneLight *light = scene.PreferredLight();
 	if (!light || !light->enabled || !light->directional || !light->direction3DValid ||
 		!scene.HasShadowGeometry() || !scene.HasStableViewProjection() ||
 		!scene.HasStableViewport() || !scene.HasStableRenderTarget() || !scene.HasStableDepthConvention())
 		return false;
-	if (!EnsureShadowPipelines() || !EnsureShadowTargets(width, height))
+	if (!EnsureShadowPipelines() || !EnsureShadowTargets(width, height, requestedMapSize))
 		return false;
 
 	ShadowDepthUniforms depthUniforms{};
@@ -914,7 +916,7 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	if (!BuildShadowMatrices(scene, *light,
 		receiverUniforms.cameraViewProj, receiverUniforms.cameraView,
 		receiverUniforms.lightViewProj, &cameraNear, &cameraRange,
-		shadowAzimuthDegrees, shadowElevationDegrees, shadowRangeScale))
+		shadowAzimuthDegrees, shadowElevationDegrees, shadowRangeScale, shadowMapResolution, shadowVerticalScale))
 		return false;
 
 	memcpy(depthUniforms.lightViewProj, receiverUniforms.lightViewProj, sizeof(depthUniforms.lightViewProj));
@@ -1106,7 +1108,7 @@ void FrameEffects::Reset() {
 	lastProcessedFrame_ = -1;
 }
 
-Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber, float shadowStrength, float shadowDistancePixels, float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale) {
+Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber, float shadowStrength, float shadowDistancePixels, float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale, int shadowMapResolution, float shadowVerticalScale) {
 	const float shadowFilterRadius = 1.0f + (std::clamp(shadowDistancePixels, 5.0f, 80.0f) - 5.0f) / 18.75f;
 	if (!source || !draw_)
 		return source;
@@ -1156,7 +1158,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
 	}
 	if (useShadows && !RenderShadowMap(*scene, width, height, shadowFilterRadius,
-		shadowAzimuthDegrees, shadowElevationDegrees, shadowRangeScale))
+		shadowAzimuthDegrees, shadowElevationDegrees, shadowRangeScale, shadowVerticalScale))
 		useShadows = false;
 	// Preserve a same-resolution allocation-failure latch so a low-memory device
 	// doesn't attempt the same framebuffer allocation on every emulated frame.
