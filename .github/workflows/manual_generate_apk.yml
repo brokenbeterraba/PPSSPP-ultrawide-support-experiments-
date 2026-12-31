@@ -42,7 +42,8 @@ jobs:
 
           grep -q 'bScreenAspectEnabled' Core/Config.h
           grep -q 'fScreenAspectRatio' Core/Config.h
-          grep -q 'fRenderDistance' Core/Config.h
+          ! grep -q 'fRenderDistance' Core/Config.h
+          ! grep -q '"RenderDistance"' Core/Config.cpp
           grep -q '"FPS limit"' Core/Config.cpp
           grep -q 'ZeroLabel("Unlimited")' Core/Config.cpp
           grep -q 'GetRenderProjMatrix' GPU/GPUState.cpp
