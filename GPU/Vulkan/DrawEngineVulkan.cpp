@@ -273,11 +273,19 @@ void DrawEngineVulkan::Flush() {
 
 	// TODO: Here we can check depths_ to see if we need to fall back to software transform for clipping.
 
-	// The optimization to avoid indexing isn't really worth it on Vulkan since it means creating more pipelines.
-	// This could be avoided with the new dynamic state extensions, but not available enough on mobile.
-	const bool forceIndexed = draw_->GetDeviceCaps().verySlowShaderCompiler;
-
 	CpuClip cpuClip = BeginCpuClip(useHWTransform);
+	const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;
+	const bool trianglePrimitive = prim == GE_PRIM_TRIANGLES || prim == GE_PRIM_TRIANGLE_STRIP || prim == GE_PRIM_TRIANGLE_FAN;
+	// Only capture opaque, ordinary hardware-transform triangles. Clipped, skinned, blended,
+	// stencil, anti-aliased and through-mode draws are deliberately deferred until their
+	// exact raster semantics can be reproduced in the shadow pass.
+	const bool captureShadowGeometry = frameScene_.CapturesLights() && useHWTransform && !cpuClip.active &&
+		!hasSkinning && !gstate.isModeThrough() && !gstate.isModeClear() && trianglePrimitive &&
+		clipInfoFlags_ == ClipInfoFlags::Empty && !gstate.isAlphaTestEnabled() && !gstate.isAlphaBlendEnabled() &&
+		!gstate.isColorTestEnabled() && !gstate.isStencilTestEnabled() && !gstate.isAntiAliasEnabled();
+	// The shadow replay consumes a canonical triangle list, so force index expansion only
+	// for these opt-in frames; the default render path remains unchanged.
+	const bool forceIndexed = draw_->GetDeviceCaps().verySlowShaderCompiler || captureShadowGeometry;
 
 	if (useHWTransform) {
 		uint32_t vbOffset;
@@ -286,14 +294,15 @@ void DrawEngineVulkan::Flush() {
 		int vertexCount;
 		int maxIndex;
 		bool useElements;
-		if (cpuClip.active || (lastVType_ & GE_VTYPE_WEIGHT_MASK)) {
-			// If skinning, or clipping on the CPU, we're predecoding into "decoded". So make sure we're done, then
-			// push that content.
+		if (cpuClip.active || hasSkinning || captureShadowGeometry) {
+			// CPU skinning/clipping and the optional shadow replay need decoded vertices in
+			// stable host memory before they are copied into the per-frame Vulkan push pool.
 			if (cpuClip.active) {
 				DecodeClipCull(&cpuClip, &prim, &vertexCount, &maxIndex, &useElements);
 			} else {
 				DecodeVerts(dec_, decoded_);
 				cpuClip.numVerts = numDecodedVerts_;
+				cpuClip.fmt = dec_->GetDecVtxFmt();
 			}
 			VkDeviceSize size = cpuClip.numVerts * cpuClip.fmt.stride;
 			u8 *dest = (u8 *)pushVertex_->Allocate(size, 4, &vbuf, &vbOffset);
@@ -307,7 +316,7 @@ void DrawEngineVulkan::Flush() {
 		}
 
 		if (!cpuClip.active) {
-			DecodeIndsAndGetData(&prim, &vertexCount, &maxIndex, &useElements, false);
+			DecodeIndsAndGetData(&prim, &vertexCount, &maxIndex, &useElements, forceIndexed);
 		}
 		gpuStats.perFrame.numVertsDrawn += vertexCount;
 
@@ -419,12 +428,14 @@ void DrawEngineVulkan::Flush() {
 			renderManager->Draw(descSetIndex, ARRAY_SIZE(dynamicUBOOffsets), dynamicUBOOffsets, vbuf, vbOffset, vertexCount, 0, cpuLitBuf, cpuLitOffset);
 		}
 		if (vertexCount > 0 && frameScene_.CapturesLights()) {
-			const bool trianglePrimitive = prim == GE_PRIM_TRIANGLES || prim == GE_PRIM_TRIANGLE_STRIP || prim == GE_PRIM_TRIANGLE_FAN;
-			const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;
 			frameScene_.CaptureDraw(gstate.isModeThrough(), true, hasSkinning,
 				gstate.isAlphaTestEnabled(), gstate.isAlphaBlendEnabled(), gstate.isColorTestEnabled(), gstate.isModeClear(),
 				gstate.isStencilTestEnabled(), gstate.isAntiAliasEnabled(),
 				cpuClip.active || clipInfoFlags_ != ClipInfoFlags::Empty, trianglePrimitive, vertexCount);
+			if (captureShadowGeometry && useElements) {
+				frameScene_.CaptureShadowGeometry(decoded_, (u32)numDecodedVerts_, cpuClip.fmt.stride,
+					cpuClip.fmt.posoff, decIndex_, (u32)vertexCount, gstate.worldMatrix);
+			}
 		}
 		if (useDepthRaster_) {
 			DepthRasterSubmitHW(prim, vertexCount, cpuClip);
