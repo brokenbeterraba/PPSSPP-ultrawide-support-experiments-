@@ -173,8 +173,6 @@ static void BuildStereoPage(SettingsPage *page) {
 
 	page->Header();
 	page->Setting(&g_Config.bStereoRendering);
-	page->Setting(&g_Config.fStereoSeparation).LiveUpdate().EnabledFunc(enableStereo);
-	page->Setting(&g_Config.bSwapStereoEyes).EnabledFunc(enableStereo);
 
 	page->Custom({ I18NCat::GRAPHICS, "Stereo display shader" }, [host](UI::ViewGroup *parent) -> UI::View * {
 		ChoiceWithValueDisplay *stereoShaderChoice = parent->Add(new ChoiceWithValueDisplay(&g_Config.sStereoToMonoShader, T(I18NCat::GRAPHICS, "Stereo display shader"), &PostShaderTranslateName));
@@ -512,22 +510,10 @@ void BuildGraphicsSettings(SettingsPage *page) {
 	page->Setting(&g_Config.iTexFiltering).Disabled(&g_Config.bSoftwareRendering);
 	page->Setting(&g_Config.bSmart2DTexFiltering).Disabled(&g_Config.bSoftwareRendering);
 
-	// Standard PPSSPP 3D camera controls. These are not free-camera tools;
-	// the existing GE projection hacks remain opt-in and are applied by the core.
-	if (deviceType != DEVICE_TYPE_VR) {
-		page->Header("3D camera hacks");
-		page->Setting(&g_Config.b3DCameraHacks);
-		page->Setting(&g_Config.fFieldOfViewPercentage).LiveUpdate().Enabled(&g_Config.b3DCameraHacks).Hint({I18NCat::GRAPHICS, "FieldOfViewScaleHint", "Widens or narrows the 3D view. Objects near the edges may pop in, since games skip drawing what they think is off screen."});
-		page->Setting(&g_Config.fProjectionAspectRatio).LiveUpdate().Enabled(&g_Config.b3DCameraHacks);
-		page->Setting(&g_Config.fCameraDistance).LiveUpdate().Enabled(&g_Config.b3DCameraHacks);
-		page->Setting(&g_Config.fCameraHeight).LiveUpdate().Enabled(&g_Config.b3DCameraHacks);
-		page->Setting(&g_Config.fCameraSide).LiveUpdate().Enabled(&g_Config.b3DCameraHacks);
-		page->Setting(&g_Config.fCameraPitch).LiveUpdate().Enabled(&g_Config.b3DCameraHacks);
-
-		if (draw->GetDeviceCaps().multiViewSupported) {
-			page->Header();
-			page->Link({I18NCat::GRAPHICS, "Stereo rendering"}, I18NCat::GRAPHICS, &BuildStereoPage).Image(ImageID("I_STEREO"));
-		}
+	// Stereo rendering is available only when the active backend exposes multiview.
+	if (deviceType != DEVICE_TYPE_VR && draw->GetDeviceCaps().multiViewSupported) {
+		page->Header();
+		page->Link({I18NCat::GRAPHICS, "Stereo rendering"}, I18NCat::GRAPHICS, &BuildStereoPage).Image(ImageID("I_STEREO"));
 	}
 
 #if PPSSPP_PLATFORM(ANDROID) || PPSSPP_PLATFORM(IOS)
