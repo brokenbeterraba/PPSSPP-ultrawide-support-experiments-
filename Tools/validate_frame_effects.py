@@ -119,17 +119,18 @@ require("Core/Config.cpp", [
 require("UI/Settings/GraphicsPage.cpp", [
     "bFrameEffectsContactShadows", "bFrameEffectsTemporalAA",
     "bFrameEffectsMotionBlur",
-    "Para visualizar os efeitos experimentais, selecione Vulkan",
-    "Vulkan ativo. Ative pelo menos um efeito abaixo",
+    "Para visualizar os efeitos experimentais, selecione Vulkan ou OpenGL ES 3.0+ compatível",
+    "Backend gráfico compatível ativo. Ative pelo menos um efeito abaixo",
 ])
 
 # Experimental effects are intentionally gated to Vulkan in both UI and render paths.
 require("UI/Settings/GraphicsPage.cpp", [
-    "FrameEffectsVulkanBackendAvailable(SettingsPageHost *host)",
-    "currentDraw->GetShaderLanguageDesc().shaderLanguage == GLSL_VULKAN",
-    "Disponível somente no Vulkan.",
-    "g_Config.bFrameEffectsContactShadows && FrameEffectsVulkanBackendAvailable(host)",
-    "!FrameEffects::SafeModeActive() && FrameEffectsVulkanBackendAvailable(host)",
+    "FrameEffectsBackendAvailable(SettingsPageHost *host)",
+    "language.shaderLanguage == GLSL_VULKAN",
+    "language.shaderLanguage == GLSL_3xx && language.gles && language.glslES30",
+    "Disponível no Vulkan ou em OpenGL ES 3.0+ compatível.",
+    "g_Config.bFrameEffectsContactShadows && FrameEffectsBackendAvailable(host)",
+    "!FrameEffects::SafeModeActive() && FrameEffectsBackendAvailable(host)",
     "!FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows",
 ])
 require("Common/GPU/thin3d.h", [
@@ -138,7 +139,8 @@ require("Common/GPU/thin3d.h", [
 
 require("GPU/Common/FramebufferManagerCommon.cpp", [
     "static bool FrameEffectsBackendSupported(const Draw::DrawContext *draw)",
-    "draw->GetShaderLanguageDesc().shaderLanguage == GLSL_VULKAN",
+    "language.shaderLanguage == GLSL_VULKAN",
+    "language.shaderLanguage == GLSL_3xx && language.gles && language.glslES30",
     "frameEffectsSupported && g_Config.bFrameEffectsContactShadows",
     "frameEffectsSupported && g_Config.bFrameEffectsTemporalAA",
     "frameEffectsSupported && g_Config.bFrameEffectsMotionBlur",
