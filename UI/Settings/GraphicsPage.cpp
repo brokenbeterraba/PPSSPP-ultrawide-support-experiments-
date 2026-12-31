@@ -262,7 +262,7 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 	page->Header("Mapas de sombra");
 	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && FrameEffectsContactShadowsAvailable(host);
-	}).Hint("Gera sombras 3D com uma luz virtual própria, mesmo em jogos sem iluminação dinâmica. A captura inicial usa geometria opaca elegível; transparências e alguns estados especiais ainda exigem caminhos de compatibilidade.");
+	}).Hint("Gera sombras 3D com uma luz virtual própria, independente da iluminação original. A captura inclui geometria opaca e transparente elegível; modelos que usam clipping especial ou transformação incompatível podem não participar.");
 	page->Setting(&g_Config.fFrameEffectsShadowStrength).LiveUpdate().EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
 	});
