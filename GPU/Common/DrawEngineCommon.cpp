@@ -1567,6 +1567,8 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 	// Keep compact GE metadata. Final draw-path classification is recorded by Vulkan after fallback decisions.
 	if (frameScene_.CapturesLights() && !gstate.isModeThrough()) {
 		frameScene_.CaptureDepthConvention(gstate.getViewportZScale(), gstate.getViewportZCenter());
+		frameScene_.CaptureViewport(gstate.getViewportXScale(), gstate.getViewportXCenter(),
+			gstate.getViewportYScale(), gstate.getViewportYCenter());
 		frameScene_.CaptureViewProjection(gstate.viewMatrix, gstate.projMatrix);
 		for (int lightIndex = 0; lightIndex < GEFrameScene::MAX_LIGHTS; ++lightIndex) {
 			GEFrameSceneLight light{};
