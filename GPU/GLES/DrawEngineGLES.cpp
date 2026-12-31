@@ -290,7 +290,7 @@ void DrawEngineGLES::Flush() {
 	const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;
 	const bool trianglePrimitive = prim == GE_PRIM_TRIANGLES || prim == GE_PRIM_TRIANGLE_STRIP || prim == GE_PRIM_TRIANGLE_FAN;
 	const bool captureShadowGeometry = frameScene_.CapturesLights() && useHWTransform && !cpuClip.active &&
-		!hasSkinning && !gstate.isModeThrough() && !gstate.isModeClear() && trianglePrimitive &&
+		!hasSkinning && IsShadowProjection3D() && !gstate.isModeClear() && trianglePrimitive &&
 		clipInfoFlags_ == ClipInfoFlags::Empty && !gstate.isAlphaTestEnabled() && !gstate.isAlphaBlendEnabled() &&
 		!gstate.isColorTestEnabled() && !gstate.isStencilTestEnabled() && !gstate.isAntiAliasEnabled();
 	const bool forceIndexed = captureShadowGeometry;
