@@ -121,7 +121,7 @@ require("GPU/Common/DrawEngineCommon.cpp", [
     "ClipInfoFlags::SoftClipCull | ClipInfoFlags::FlatZ",
     "ClipInfoFlags::CpuCull | ClipInfoFlags::CpuLit | ClipInfoFlags::MinMaxZCheck",
     "frameScene_.CaptureViewport(",
-    "GetRenderViewMatrix(renderView)",
+    "gstate.viewMatrix",
     "GetRenderProjMatrix(renderProjection)",
 ])
 require("GPU/Vulkan/DrawEngineVulkan.cpp", [
@@ -358,7 +358,7 @@ require("GPU/Common/GEFrameScene.h", [
     "HasStableDepthConvention()",
 ])
 require("GPU/Common/DrawEngineCommon.cpp", [
-    "frameScene_.CaptureViewProjection(GetRenderViewMatrix(renderView), GetRenderProjMatrix(renderProjection))",
+    "frameScene_.CaptureViewProjection(gstate.viewMatrix, GetRenderProjMatrix(renderProjection))",
     "light.geDirection[0] = x", "light.geDirection[1] = y", "light.geDirection[2] = z",
     "light.viewDirection[0]", "light.viewDirection[1]", "light.viewDirection[2]",
 ])
