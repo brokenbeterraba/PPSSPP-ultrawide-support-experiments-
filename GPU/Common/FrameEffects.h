@@ -53,6 +53,7 @@ private:
 	bool shadowPipelineAttempted_ = false;
 	int shadowTargetFailedWidth_ = 0;
 	int shadowTargetFailedHeight_ = 0;
+	int shadowTargetFailedMapSize_ = 0;
 	// Temporal history ping-pong targets plus a separate intermediate for the
 	// shadow pass when both shadowing and temporal effects are enabled.
 	Draw::Framebuffer *targets_[3]{};
