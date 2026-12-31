@@ -7,9 +7,9 @@
 #include "Common/CommonTypes.h"
 #include "GPU/ge_constants.h"
 
-// Fixed-size snapshot of PSP GE lights for the optional screen-space contact effect.
-// This deliberately stores no guest geometry: the current effect samples the existing
-// GPU depth attachment, so copying decoded vertices would add CPU/RAM cost without use.
+// Per-frame PSP GE scene snapshot for the optional directional shadow-map pass.
+// It stores only a bounded subset of opaque hardware-transformed geometry in world space;
+// all guest memory and backend transient buffers are released from the capture path.
 struct GEFrameShadowVertex {
 	float position[3]{};
 };
@@ -235,16 +235,15 @@ public:
 		return false;
 	}
 
-	// This is only a data-collection preflight; it does not mean that a light-space
-	// pipeline can replay the scene or that the resulting map would be visually correct.
+	// Diagnostic summary of scene state. The actual shadow pass additionally requires
+	// bounded geometry captured after the backend has queued each eligible triangle draw.
 	bool ShadowReplayPreflightReady() const {
 		return shadowReplayCandidates_ > 0 && HasStableDepthConvention() &&
 			HasStableViewProjection() && HasInvertibleViewProjection() && HasDirectional3DLight();
 	}
 
-	// Lightweight census of draw batches suitable for later shadow-map replay.
-	// A hardware-transform draw is only a prefiltered replay candidate; it is not yet
-	// proven compatible with a separate light-space pipeline.
+	// Lightweight census of draw batches; geometry capture below is stricter than
+	// these counters and is the only source used by the actual light-space passes.
 	void CaptureDraw(bool throughMode, bool hardwareTransform, bool skinned, bool alphaTest, bool alphaBlend,
 		bool colorTest, bool clearMode, bool stencilTest, bool antiAlias, bool clipSpecialState, bool trianglePrimitive, int submittedElements) {
 		if (!captureLights_)
