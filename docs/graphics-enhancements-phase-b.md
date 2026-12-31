@@ -31,7 +31,7 @@ Se o diretório DUMP não puder ser escrito durante a execução normal, o log r
 
 ## Verificação manual
 
-1. Com Vulkan ativo, ligar um efeito experimental e confirmar a criação de `melhorias_em_execucao.marker`.
+1. Com Vulkan ou OpenGL ES 3.0 compatível ativo, ligar um efeito experimental e confirmar a criação de `melhorias_em_execucao.marker`.
 2. Fechar o PPSSPP normalmente e confirmar que o marcador desaparece.
 3. Ligar um efeito novamente, deixar o marcador presente e simular uma interrupção não limpa do processo. Não é necessário forçar um crash gráfico real: pode-se preservar o marcador manualmente para a execução seguinte.
 4. Abrir o PPSSPP. A aba Melhorias deve explicar que o modo seguro está ativo, os efeitos devem estar desabilitados e o relatório deve indicar a recuperação.
