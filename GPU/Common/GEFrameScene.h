@@ -113,7 +113,8 @@ public:
 	}
 
 	void CaptureViewport(float xScale, float xCenter, float yScale, float yCenter) {
-		if (!captureLights_ || !std::isfinite(xScale) || !std::isfinite(xCenter) ||
+		if (!captureLights_ || !viewProjectionCaptured_ ||
+			!std::isfinite(xScale) || !std::isfinite(xCenter) ||
 			!std::isfinite(yScale) || !std::isfinite(yCenter) ||
 			std::fabs(xScale) < 0.0001f || std::fabs(yScale) < 0.0001f)
 			return;
@@ -134,7 +135,7 @@ public:
 	}
 
 	void CaptureRenderTarget(int width, int height, int offsetX, int offsetY) {
-		if (!captureLights_ || width <= 0 || height <= 0)
+		if (!captureLights_ || !viewProjectionCaptured_ || width <= 0 || height <= 0)
 			return;
 		if (!renderTargetCaptured_) {
 			renderTargetWidth_ = width;
