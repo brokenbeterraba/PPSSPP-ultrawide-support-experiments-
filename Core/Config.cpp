@@ -998,7 +998,7 @@ static constexpr ConfigSetting graphicsSettings[] = {
 	ConfigSetting("SkipBufferEffects", SETTING(g_Config, bSkipBufferEffects), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Skip Buffer Effects").OnChanged(&OnSkipBufferEffectsChanged),
 	ConfigSetting("FrameEffectsContactShadows", SETTING(g_Config, bFrameEffectsContactShadows), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
-		.Label(I18NCat::GRAPHICS, "Screen-space contact shading (experimental)"),
+		.Label(I18NCat::GRAPHICS, "Directional shadow maps (experimental)"),
 	ConfigSetting("FrameEffectsTemporalAA", SETTING(g_Config, bFrameEffectsTemporalAA), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Temporal AA-like stabilization (experimental)"),
 	ConfigSetting("FrameEffectsMotionBlur", SETTING(g_Config, bFrameEffectsMotionBlur), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
@@ -1006,7 +1006,7 @@ static constexpr ConfigSetting graphicsSettings[] = {
 	ConfigSetting("FrameEffectsShadowStrength", SETTING(g_Config, fFrameEffectsShadowStrength), 0.35f, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Intensidade das sombras").Range(0.0f, 1.0f, 0.05f),
 	ConfigSetting("FrameEffectsShadowDistance", SETTING(g_Config, fFrameEffectsShadowDistance), 20.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
-		.Label(I18NCat::GRAPHICS, "Alcance das sombras").Range(5.0f, 80.0f, 1.0f).Units("px"),
+		.Label(I18NCat::GRAPHICS, "Suavização das sombras").Range(5.0f, 80.0f, 1.0f).Units("px"),
 	ConfigSetting("DepthRasterMode", SETTING(g_Config, iDepthRasterMode), &DefaultDepthRaster, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Lens flare occlusion").Choices(depthRasterModeNames),
 	ConfigSetting("SoftwareRenderer", SETTING(g_Config, bSoftwareRendering), false, CfgFlag::PER_GAME)
