@@ -34,9 +34,24 @@ private:
 	bool EnsureTargets(int width, int height, int targetCount);
 	void ReleaseTargets();
 
+	bool EnsureShadowPipelines();
+	bool EnsureShadowTargets(int width, int height);
+	bool RenderShadowMap(const GEFrameScene &scene, int width, int height);
+	void ReleaseShadowTargets();
+
 	Draw::DrawContext *draw_ = nullptr;
 	Draw::Pipeline *pipeline_ = nullptr;
 	Draw::SamplerState *sampler_ = nullptr;
+	Draw::Pipeline *shadowDepthPipeline_ = nullptr;
+	Draw::Pipeline *shadowReceiverPipeline_ = nullptr;
+	Draw::SamplerState *shadowMapSampler_ = nullptr;
+	Draw::Framebuffer *shadowMap_ = nullptr;
+	Draw::Framebuffer *shadowMask_ = nullptr;
+	int shadowMapSize_ = 0;
+	int shadowMaskWidth_ = 0;
+	int shadowMaskHeight_ = 0;
+	bool shadowPipelineAttempted_ = false;
+	bool shadowTargetAllocationFailed_ = false;
 	// Temporal history ping-pong targets plus a separate intermediate for the
 	// shadow pass when both shadowing and temporal effects are enabled.
 	Draw::Framebuffer *targets_[3]{};
