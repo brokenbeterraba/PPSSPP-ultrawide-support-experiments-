@@ -369,10 +369,13 @@ public:
 		preferredLight_ = -1;
 		for (int candidate = 0; candidate < MAX_LIGHTS; ++candidate) {
 			const GEFrameSceneLight &current = lights_[candidate];
-			if (!current.enabled || !current.screenVectorValid)
-				continue;
-			if (preferredLight_ < 0 || (current.directional && !lights_[preferredLight_].directional))
+			// The implemented shadow-map camera supports directional lights. A light
+			// pointing straight toward/away from the camera is still valid even when
+			// its old screen-space XY projection was zero.
+			if (current.enabled && current.directional && current.direction3DValid) {
 				preferredLight_ = candidate;
+				break;
+			}
 		}
 	}
 
