@@ -264,8 +264,11 @@ jobs:
             "$ANDROID_HOME/ndk/29.0.14206865"
 
       - name: Publish APK as a direct GitHub Release asset
+        id: publish_release
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
           tag_name: android-build-${{ github.run_number }}
           name: Android APK build #${{ github.run_number }}
           target_commitish: ${{ github.sha }}
@@ -274,3 +277,14 @@ jobs:
           files: ppsspp/*.apk
           fail_on_unmatched_files: true
           generate_release_notes: false
+
+      # GitHub Actions artifacts are ZIP-wrapped by the platform. Use this only
+      # when release publishing is blocked by repository-token permissions.
+      - name: Fallback APK artifact when Release publishing is unavailable
+        if: steps.publish_release.outcome != 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-NormalOptimized-build
+          path: ppsspp/*.apk
+          if-no-files-found: error
+          retention-days: 14
