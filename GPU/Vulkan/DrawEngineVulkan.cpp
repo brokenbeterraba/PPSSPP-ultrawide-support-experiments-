@@ -281,7 +281,7 @@ void DrawEngineVulkan::Flush() {
 	// exact raster semantics can be reproduced in the shadow pass.
 	const bool captureShadowGeometry = frameScene_.CapturesLights() && useHWTransform && !cpuClip.active &&
 		!hasSkinning && IsShadowProjection3D() && !gstate.isModeClear() && trianglePrimitive &&
-		clipInfoFlags_ == ClipInfoFlags::Empty && !gstate.isAlphaTestEnabled() && !gstate.isAlphaBlendEnabled() &&
+		CanReplayShadowGeometry() && !gstate.isAlphaTestEnabled() && !gstate.isAlphaBlendEnabled() &&
 		!gstate.isColorTestEnabled() && !gstate.isStencilTestEnabled() && !gstate.isAntiAliasEnabled();
 	// The shadow replay consumes a canonical triangle list, so force index expansion only
 	// for these opt-in frames; the default render path remains unchanged.
