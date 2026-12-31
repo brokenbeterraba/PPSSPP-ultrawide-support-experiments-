@@ -860,6 +860,7 @@ void FrameEffects::ReleaseShadowTargets() {
 	shadowMaskHeight_ = 0;
 	shadowTargetFailedWidth_ = 0;
 	shadowTargetFailedHeight_ = 0;
+	shadowTargetFailedMapSize_ = 0;
 }
 
 bool FrameEffects::EnsureShadowTargets(int width, int height, int requestedMapSize) {
@@ -867,34 +868,45 @@ bool FrameEffects::EnsureShadowTargets(int width, int height, int requestedMapSi
 		return false;
 	const uint32_t maxTextureSize = draw_->GetDeviceCaps().maxTextureSize;
 	const int safeRequest = std::clamp(requestedMapSize, 64, 2048);
-	const int mapSize = (int)std::min<uint32_t>((uint32_t)safeRequest, maxTextureSize);
+	int mapSize = (int)std::min<uint32_t>((uint32_t)safeRequest, maxTextureSize);
 	if (mapSize < 64 || width > (int)maxTextureSize || height > (int)maxTextureSize) {
 		ReleaseShadowTargets();
 		shadowTargetFailedWidth_ = width;
 		shadowTargetFailedHeight_ = height;
+		shadowTargetFailedMapSize_ = safeRequest;
 		WARN_LOG(Log::G3D, "FrameEffects: device texture limit prevents shadow targets at %dx%d (max %u)",
 			width, height, maxTextureSize);
 		return false;
 	}
+
+	// The map resolution is a request, not a reason to disable shadows. Reduce it
+	// in powers of two until the map plus receiver mask fits the mobile memory budget.
+	const uint64_t maskPixels = (uint64_t)width * (uint64_t)height;
+	uint64_t bytes = 0;
+	while (mapSize >= 64) {
+		const uint64_t mapPixels = (uint64_t)mapSize * (uint64_t)mapSize;
+		bytes = (mapPixels + maskPixels) * 8ull;
+		if (bytes <= 40ull * 1024ull * 1024ull)
+			break;
+		mapSize /= 2;
+	}
+	if (mapSize < 64) {
+		ReleaseShadowTargets();
+		shadowTargetFailedWidth_ = width;
+		shadowTargetFailedHeight_ = height;
+		shadowTargetFailedMapSize_ = safeRequest;
+		WARN_LOG(Log::G3D, "FrameEffects: even the 64px shadow map exceeds the receiver memory budget at %dx%d", width, height);
+		return false;
+	}
+	if (mapSize != safeRequest) {
+		INFO_LOG(Log::G3D, "FrameEffects: shadow map request %dpx reduced to %dpx by device limits/memory budget", safeRequest, mapSize);
+	}
 	if (shadowMap_ && shadowMask_ && shadowMapSize_ == mapSize &&
 		shadowMaskWidth_ == width && shadowMaskHeight_ == height)
 		return true;
-	if (shadowTargetFailedWidth_ == width && shadowTargetFailedHeight_ == height)
+	if (shadowTargetFailedWidth_ == width && shadowTargetFailedHeight_ == height &&
+		shadowTargetFailedMapSize_ == safeRequest)
 		return false;
-
-	// Both targets carry a color and depth attachment on the shared thin3d API.
-	// Keep their combined conservative estimate below 40 MiB on mobile hardware.
-	const uint64_t mapPixels = (uint64_t)mapSize * (uint64_t)mapSize;
-	const uint64_t maskPixels = (uint64_t)width * (uint64_t)height;
-	const uint64_t bytes = (mapPixels + maskPixels) * 8ull;
-	if (bytes > 40ull * 1024ull * 1024ull) {
-		ReleaseShadowTargets();
-		WARN_LOG(Log::G3D, "FrameEffects: refusing shadow targets (%dx%d map, %dx%d mask; estimated %llu bytes)",
-			mapSize, mapSize, width, height, (unsigned long long)bytes);
-		shadowTargetFailedWidth_ = width;
-		shadowTargetFailedHeight_ = height;
-		return false;
-	}
 
 	ReleaseShadowTargets();
 	Draw::FramebufferDesc mapDesc{ mapSize, mapSize, 1, 1, 0, true, "frame-effects-shadow-map" };
@@ -908,6 +920,7 @@ bool FrameEffects::EnsureShadowTargets(int width, int height, int requestedMapSi
 			newMask->Release();
 		shadowTargetFailedWidth_ = width;
 		shadowTargetFailedHeight_ = height;
+		shadowTargetFailedMapSize_ = safeRequest;
 		ERROR_LOG(Log::G3D, "FrameEffects: failed to allocate sampleable shadow-map or receiver-mask framebuffer");
 		return false;
 	}
@@ -918,14 +931,25 @@ bool FrameEffects::EnsureShadowTargets(int width, int height, int requestedMapSi
 	shadowMaskHeight_ = height;
 	shadowTargetFailedWidth_ = 0;
 	shadowTargetFailedHeight_ = 0;
+	shadowTargetFailedMapSize_ = 0;
 	return true;
 }
 
 bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int height, float filterRadius,
 	float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale, int requestedMapSize, float shadowVerticalScale) {
+	// Do not depend on the PSP game having enabled a directional light. Many
+	// titles bake lighting into textures, so the enhancement owns a virtual sun.
+	GEFrameSceneLight virtualLight{};
+	virtualLight.enabled = true;
+	virtualLight.directional = true;
+	virtualLight.direction3DValid = true;
+	virtualLight.geDirection[0] = 0.35f;
+	virtualLight.geDirection[1] = 0.82f;
+	virtualLight.geDirection[2] = 0.45f;
 	const GEFrameSceneLight *light = scene.PreferredLight();
-	if (!light || !light->enabled || !light->directional || !light->direction3DValid ||
-		!scene.HasShadowGeometry() || !scene.HasStableViewProjection() ||
+	if (!light || !light->enabled || !light->directional || !light->direction3DValid)
+		light = &virtualLight;
+	if (!scene.HasShadowGeometry() || !scene.HasStableViewProjection() ||
 		!scene.HasStableViewport() || !scene.HasStableRenderTarget() || !scene.HasStableDepthConvention())
 		return false;
 	if (!EnsureShadowPipelines() || !EnsureShadowTargets(width, height, requestedMapSize))
@@ -1168,14 +1192,13 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		return source;
 	}
 	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
-	const GEFrameSceneLight *shadowLight = scene ? scene->PreferredLight() : nullptr;
 	const int width = source->Width();
 	const int height = source->Height();
 	bool useShadows = contactShadows && caps.textureDepthSupported &&
 		caps.fragmentShaderFullPrecisionFloat && scene && scene->HasShadowGeometry() &&
 		scene->HasStableDepthConvention() && scene->HasStableViewProjection() && scene->HasStableViewport() &&
 		scene->HasStableRenderTarget() &&
-		shadowLight && shadowLight->enabled && shadowLight->directional && shadowLight->direction3DValid;
+		scene && scene->HasShadowGeometry();
 	const bool useTemporal = temporalAA || motionBlur;
 	if (useShadows && useTemporal) {
 		if (shadowFallbackWidth_ == width && shadowFallbackHeight_ == height) {
