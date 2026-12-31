@@ -95,6 +95,7 @@ void DrawEngineCommon::BeginFrame() {
 	const bool supportedBackend = g_Config.iGPUBackend == (int)GPUBackend::VULKAN ||
 		g_Config.iGPUBackend == (int)GPUBackend::OPENGL;
 	const bool captureScene = supportedBackend && g_Config.bFrameEffectsContactShadows &&
+		!g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0 &&
 		!FrameEffects::SafeModeActive();
 	frameScene_.BeginFrame(captureScene, captureScene);
 }
