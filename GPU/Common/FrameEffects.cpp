@@ -818,6 +818,7 @@ bool FrameEffects::EnsureShadowTargets(int width, int height) {
 	const uint32_t maxTextureSize = draw_->GetDeviceCaps().maxTextureSize;
 	const int mapSize = (int)std::min<uint32_t>(512, maxTextureSize);
 	if (mapSize < 128 || width > (int)maxTextureSize || height > (int)maxTextureSize) {
+		ReleaseShadowTargets();
 		shadowTargetFailedWidth_ = width;
 		shadowTargetFailedHeight_ = height;
 		WARN_LOG(Log::G3D, "FrameEffects: device texture limit prevents shadow targets at %dx%d (max %u)",
@@ -836,6 +837,7 @@ bool FrameEffects::EnsureShadowTargets(int width, int height) {
 	const uint64_t maskPixels = (uint64_t)width * (uint64_t)height;
 	const uint64_t bytes = (mapPixels + maskPixels) * 8ull;
 	if (bytes > 8ull * 1024ull * 1024ull) {
+		ReleaseShadowTargets();
 		WARN_LOG(Log::G3D, "FrameEffects: refusing shadow targets (%dx%d map, %dx%d mask; estimated %llu bytes)",
 			mapSize, mapSize, width, height, (unsigned long long)bytes);
 		shadowTargetFailedWidth_ = width;
