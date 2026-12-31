@@ -86,6 +86,9 @@ require("GPU/Common/GEFrameScene.h", [
     "CaptureShadowGeometry", "kMaxShadowGeometryBytes",
     "ShadowVertices()", "ShadowIndices()", "ShadowDraws()",
     "shadowGeometryOverflow_",
+    "ShadowGeometryDraws()", "ShadowGeometryVertices()",
+    "ShadowGeometryIndices()", "ShadowGeometryBytes()",
+    "ShadowGeometryOverflowed()",
 ])
 
 # The shadow-map replay begins with a deliberately conservative hardware-transform geometry capture.
@@ -127,7 +130,10 @@ require("GPU/GLES/DrawEngineGLES.cpp", [
 
 require("GPU/Common/FrameEffects.cpp", [
     "FrameEffects scene census:", "hardwareTransformDraws=%u",
-    "shadowReplayCandidates=%u", "shadowRejectSkinned=%u",
+    "shadowReplayCandidates=%u", "shadowGeometryDraws=%u",
+    "shadowGeometryVertices=%u", "shadowGeometryIndices=%u",
+    "shadowGeometryBytes=%u", "geometryOverflow=%d", "capturedGeometry=%d",
+    "viewportStable=%d", "shadowRejectSkinned=%u",
     "shadowRejectClipped=%u", "shadowRejectState=%u", "shadowRejectPrimitive=%u",
     "softwareTransformBatches=%u", "throughModeBatches=%u",
     "viewProjStable=%d", "viewProjInvertible=%d", "directionalLight3D=%d", "shadowPreflightReady=%d", "elements=%u", "frameNumber < lastSceneStatsLogFrame_",
