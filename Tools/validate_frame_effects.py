@@ -30,6 +30,9 @@ require("Common/GPU/Vulkan/VulkanFramebuffer.cpp", [
     "bool VKRFramebuffer::CreateImage(",
     "default:\n\t\tCrash();\n\t\treturn false;\n\t}",
     "if (res != VK_SUCCESS)",
+    "if (sampleCount == VK_SAMPLE_COUNT_1_BIT || color)",
+    "ici.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;",
+    "ivci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT",
     "failed to create framebuffer render-target view",
     "failed to create framebuffer array texture view",
 ])
@@ -106,6 +109,8 @@ require("GPU/Common/DrawEngineCommon.cpp", [
     "g_Config.iGPUBackend == (int)GPUBackend::OPENGL",
     "g_Config.bFrameEffectsContactShadows &&",
     "!g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0",
+    "bool DrawEngineCommon::IsShadowProjection3D() const",
+    "IsProjection2DForShadowCapture(gstate.projMatrix)",
     "frameScene_.CaptureViewport(",
     "GetRenderViewMatrix(renderView)",
     "GetRenderProjMatrix(renderProjection)",
@@ -113,6 +118,7 @@ require("GPU/Common/DrawEngineCommon.cpp", [
 require("GPU/Vulkan/DrawEngineVulkan.cpp", [
     "const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;",
     "const bool captureShadowGeometry = frameScene_.CapturesLights()",
+    "IsShadowProjection3D() && !gstate.isModeClear()",
     "const bool forceIndexed = draw_->GetDeviceCaps().verySlowShaderCompiler || captureShadowGeometry",
     "DecodeIndsAndGetData(&prim, &vertexCount, &maxIndex, &useElements, forceIndexed)",
     "frameScene_.CaptureShadowGeometry(decoded_, (u32)numDecodedVerts_",
@@ -124,6 +130,7 @@ require("GPU/Vulkan/DrawEngineVulkan.cpp", [
 ])
 require("GPU/GLES/DrawEngineGLES.cpp", [
     "const bool captureShadowGeometry = frameScene_.CapturesLights()",
+    "IsShadowProjection3D() && !gstate.isModeClear()",
     "const bool forceIndexed = captureShadowGeometry",
     "DecodeIndsAndGetData(&prim, &vertexCount, &maxIndex, &useElements, forceIndexed)",
     "frameScene_.CaptureShadowGeometry(decoded_, (u32)numDecodedVerts_",
