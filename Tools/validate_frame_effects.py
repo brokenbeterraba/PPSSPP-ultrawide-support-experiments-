@@ -286,7 +286,7 @@ require("UI/Settings/GraphicsPage.cpp", ["page->Header(\"Mapas de sombra\")"])
 config_source = (ROOT / "Core/Config.cpp").read_text(encoding="utf-8", errors="replace")
 gpu_state_source = (ROOT / "GPU/GPUState.cpp").read_text(encoding="utf-8", errors="replace")
 checks += 1
-if "fRenderDistance" in ui or "RenderDistance" in config_source or "fRenderDistance" in gpu_state_source:
+if "fRenderDistance" in ui or "RenderDistance" in config_source or "fRenderDistance" in gpu_state_source or "fRenderDistance" in (ROOT / "UI/NativeApp.cpp").read_text(encoding="utf-8", errors="replace"):
     errors.append("Graphics projection: unwired render-distance setting must not be referenced by UI, config, or GPU state")
 
 # A diagnostic TXT must be generated in the emulator's dump folder, and pipeline failures must be logged.
