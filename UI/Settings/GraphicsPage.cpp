@@ -269,6 +269,10 @@ void BuildGraphicsSettings(SettingsPage *page) {
 		}
 	}
 
+	page->Setting(&g_Config.iInternalResolution).EnabledFunc([] {
+		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects;
+	});
+
 	if (deviceType != DEVICE_TYPE_VR) {
 		page->Setting(&g_Config.bSoftwareRendering).EnabledFunc([] {
 			return !PSP_IsInited();
@@ -308,6 +312,8 @@ void BuildGraphicsSettings(SettingsPage *page) {
 		});
 	}
 #endif
+
+	page->Setting(&g_Config.bReplaceTextures);
 
 	DisplayLayoutConfig &config = g_Config.GetDisplayLayoutConfig(g_display.GetDeviceOrientation());
 
@@ -432,6 +438,19 @@ void BuildGraphicsSettings(SettingsPage *page) {
 	page->Setting(&g_Config.iAnisotropyLevel).Disabled(&g_Config.bSoftwareRendering);
 	page->Setting(&g_Config.iTexFiltering).Disabled(&g_Config.bSoftwareRendering);
 	page->Setting(&g_Config.bSmart2DTexFiltering).Disabled(&g_Config.bSoftwareRendering);
+
+	// Standard PPSSPP 3D camera controls. These are not free-camera tools;
+	// the existing GE projection hacks remain opt-in and are applied by the core.
+	if (deviceType != DEVICE_TYPE_VR) {
+		page->Header("3D camera hacks");
+		page->Setting(&g_Config.b3DCameraHacks);
+		page->Setting(&g_Config.fFieldOfViewPercentage).LiveUpdate().Enabled(&g_Config.b3DCameraHacks).Hint({I18NCat::GRAPHICS, "FieldOfViewScaleHint", "Widens or narrows the 3D view. Objects near the edges may pop in, since games skip drawing what they think is off screen."});
+		page->Setting(&g_Config.fProjectionAspectRatio).LiveUpdate().Enabled(&g_Config.b3DCameraHacks);
+		page->Setting(&g_Config.fCameraDistance).LiveUpdate().Enabled(&g_Config.b3DCameraHacks);
+		page->Setting(&g_Config.fCameraHeight).LiveUpdate().Enabled(&g_Config.b3DCameraHacks);
+		page->Setting(&g_Config.fCameraSide).LiveUpdate().Enabled(&g_Config.b3DCameraHacks);
+		page->Setting(&g_Config.fCameraPitch).LiveUpdate().Enabled(&g_Config.b3DCameraHacks);
+	}
 
 #if PPSSPP_PLATFORM(ANDROID) || PPSSPP_PLATFORM(IOS)
 	bool showCardboardSettings = deviceType != DEVICE_TYPE_VR;
