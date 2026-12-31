@@ -45,6 +45,7 @@ require("GPU/Common/FrameEffects.cpp", [
     "CreateShaderModule(ShaderStage::Fragment", "CreateGraphicsPipeline",
     "effectMode < 0.5", "effectMode > 0.5", "historyWeight",
     "shadowLight && shadowLight->screenVectorValid",
+    "caps.fragmentShaderFullPrecisionFloat && scene",
     "float shadow = directionalShadow * surfaceMask;",
 
     "EnsureTargets(width, height, requiredTargets)", "MultiSampleLevel() != 0",
@@ -129,6 +130,7 @@ require("UI/Settings/GraphicsPage.cpp", [
     "language.shaderLanguage == GLSL_VULKAN",
     "language.shaderLanguage == GLSL_3xx && language.gles && language.glslES30",
     "Disponível no Vulkan ou em OpenGL ES 3.0+ compatível.",
+    "currentDraw->GetDeviceCaps().fragmentShaderFullPrecisionFloat",
     "g_Config.bFrameEffectsContactShadows && FrameEffectsBackendAvailable(host)",
     "!FrameEffects::SafeModeActive() && FrameEffectsBackendAvailable(host)",
     "!FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows",
