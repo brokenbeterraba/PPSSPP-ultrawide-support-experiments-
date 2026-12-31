@@ -388,6 +388,391 @@ static bool BuildFrameEffectsPipeline(Draw::DrawContext *draw, Draw::Pipeline **
 	return *pipeline != nullptr;
 }
 
+
+struct alignas(16) ShadowDepthUniforms {
+	float lightViewProj[16];
+};
+static_assert(sizeof(ShadowDepthUniforms) == 64);
+
+struct alignas(16) ShadowReceiverUniforms {
+	float cameraViewProj[16];
+	float cameraView[16];
+	float lightViewProj[16];
+	float shadowParams[4];
+	float cameraParams[4];
+};
+static_assert(sizeof(ShadowReceiverUniforms) == 224);
+
+static const InputDef g_shadowInputs[] = {
+	{ "vec3", "a_position", Draw::SEM_POSITION },
+};
+static const VaryingDef g_shadowDepthVaryings[] = {
+	{ "float", "v_unused", Draw::SEM_TEXCOORD0, 0, "highp" },
+};
+static const VaryingDef g_shadowReceiverVaryings[] = {
+	{ "vec4", "v_lightClip", Draw::SEM_TEXCOORD0, 0, "highp" },
+};
+static const UniformDef g_shadowDepthUniforms[] = {
+	{ "mat4", "lightViewProj", 0 },
+};
+static const UniformBufferDesc g_shadowDepthUniformDesc = {
+	sizeof(ShadowDepthUniforms),
+	{
+		{ "lightViewProj", 0, -1, UniformType::MATRIX4X4, 0 },
+	},
+};
+static const UniformDef g_shadowReceiverUniforms[] = {
+	{ "mat4", "cameraViewProj", 0 },
+	{ "mat4", "cameraView", 1 },
+	{ "mat4", "lightViewProj", 2 },
+	{ "vec4", "shadowParams", 0 },
+	{ "vec4", "cameraParams", 1 },
+};
+static const UniformBufferDesc g_shadowReceiverUniformDesc = {
+	sizeof(ShadowReceiverUniforms),
+	{
+		{ "cameraViewProj", 0, -1, UniformType::MATRIX4X4, 0 },
+		{ "cameraView", 1, -1, UniformType::MATRIX4X4, 64 },
+		{ "lightViewProj", 2, -1, UniformType::MATRIX4X4, 128 },
+		{ "shadowParams", -1, 0, UniformType::FLOAT4, 192 },
+		{ "cameraParams", -1, 1, UniformType::FLOAT4, 208 },
+	},
+};
+static const SamplerDef g_shadowReceiverSamplers[] = {
+	{ 0, "shadowMap", SamplerFlags::ARRAY_ON_VULKAN },
+};
+
+static bool BuildShadowDepthPipeline(Draw::DrawContext *draw, Draw::Pipeline **pipeline) {
+	using namespace Draw;
+	const ShaderLanguageDesc &language = draw->GetShaderLanguageDesc();
+	char vertexCode[2048];
+	ShaderWriter vertexWriter(vertexCode, language, ShaderStage::Vertex);
+	vertexWriter.BeginVSMain(g_shadowInputs, g_shadowDepthUniforms, g_shadowDepthVaryings);
+	vertexWriter.C("  v_unused = 0.0;\n");
+	vertexWriter.C("  gl_Position = lightViewProj * vec4(a_position, 1.0);\n");
+	vertexWriter.EndVSMain(g_shadowDepthVaryings);
+
+	char fragmentCode[1024];
+	ShaderWriter fragmentWriter(fragmentCode, language, ShaderStage::Fragment);
+	fragmentWriter.BeginFSMain(g_shadowDepthUniforms, g_shadowDepthVaryings);
+	fragmentWriter.C("  vec4 shadowDepthColor = vec4(1.0);\n");
+	fragmentWriter.EndFSMain("shadowDepthColor");
+
+	ShaderModule *vs = draw->CreateShaderModule(ShaderStage::Vertex, language.shaderLanguage,
+		(const uint8_t *)vertexCode, strlen(vertexCode), "shadow_map_depth_vs");
+	if (!vs)
+		return false;
+	ShaderModule *fs = draw->CreateShaderModule(ShaderStage::Fragment, language.shaderLanguage,
+		(const uint8_t *)fragmentCode, strlen(fragmentCode), "shadow_map_depth_fs");
+	if (!fs) {
+		vs->Release();
+		return false;
+	}
+
+	const InputLayoutDesc inputDesc = {
+		sizeof(GEFrameShadowVertex),
+		{
+			{ SEM_POSITION, DataFormat::R32G32B32_FLOAT, 0 },
+		},
+	};
+	InputLayout *inputLayout = draw->CreateInputLayout(inputDesc);
+	DepthStencilStateDesc depthDesc{};
+	depthDesc.depthTestEnabled = true;
+	depthDesc.depthWriteEnabled = true;
+	depthDesc.depthCompare = Comparison::LESS;
+	DepthStencilState *depth = draw->CreateDepthStencilState(depthDesc);
+	BlendStateDesc blendDesc{};
+	blendDesc.colorMask = 0;  // Depth-only pass.
+	BlendState *blend = draw->CreateBlendState(blendDesc);
+	RasterState *raster = draw->CreateRasterState({ CullMode::NONE, Facing::CCW });
+	if (!inputLayout || !depth || !blend || !raster) {
+		if (inputLayout) inputLayout->Release();
+		if (depth) depth->Release();
+		if (blend) blend->Release();
+		if (raster) raster->Release();
+		vs->Release();
+		fs->Release();
+		ERROR_LOG(Log::G3D, "FrameEffects: failed to create shadow depth pipeline state");
+		return false;
+	}
+
+	const PipelineDesc pipelineDesc{
+		Primitive::TRIANGLE_LIST, { vs, fs }, inputLayout, depth, blend, raster,
+		&g_shadowDepthUniformDesc, Slice<SamplerDef>(),
+	};
+	*pipeline = draw->CreateGraphicsPipeline(pipelineDesc, "shadow_map_depth");
+	inputLayout->Release();
+	depth->Release();
+	blend->Release();
+	raster->Release();
+	vs->Release();
+	fs->Release();
+	if (!*pipeline)
+		ERROR_LOG(Log::G3D, "FrameEffects: shadow depth pipeline creation failed");
+	return *pipeline != nullptr;
+}
+
+static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline **pipeline) {
+	using namespace Draw;
+	const ShaderLanguageDesc &language = draw->GetShaderLanguageDesc();
+	char vertexCode[4096];
+	ShaderWriter vertexWriter(vertexCode, language, ShaderStage::Vertex);
+	vertexWriter.BeginVSMain(g_shadowInputs, g_shadowReceiverUniforms, g_shadowReceiverVaryings);
+	vertexWriter.C("  vec4 worldPosition = vec4(a_position, 1.0);\n");
+	vertexWriter.C("  vec4 cameraClip = cameraViewProj * worldPosition;\n");
+	vertexWriter.C("  vec4 cameraViewPosition = cameraView * worldPosition;\n");
+	vertexWriter.C("  float cameraDistance = -cameraViewPosition.z;\n");
+	vertexWriter.C("  float cameraDepth = clamp((cameraDistance - cameraParams.x) / cameraParams.y, 0.0, 1.0);\n");
+	vertexWriter.C("  float cameraNdcDepth = cameraParams.z > 0.5 ? cameraDepth * 2.0 - 1.0 : cameraDepth;\n");
+	vertexWriter.C("  v_lightClip = lightViewProj * worldPosition;\n");
+	vertexWriter.C("  if (cameraClip.w <= 0.0001) {\n    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n  } else {\n");
+	vertexWriter.C("    gl_Position = vec4(cameraClip.xy, cameraNdcDepth * cameraClip.w, cameraClip.w);\n  }\n");
+	vertexWriter.EndVSMain(g_shadowReceiverVaryings);
+
+	char fragmentCode[4096];
+	ShaderWriter fragmentWriter(fragmentCode, language, ShaderStage::Fragment);
+	fragmentWriter.HighPrecisionFloat();
+	fragmentWriter.DeclareSamplers(g_shadowReceiverSamplers);
+	fragmentWriter.BeginFSMain(g_shadowReceiverUniforms, g_shadowReceiverVaryings);
+	fragmentWriter.C("  float shadowAmount = 0.0;\n");
+	fragmentWriter.C("  if (v_lightClip.w > 0.0001) {\n");
+	fragmentWriter.C("    vec3 lightNdc = v_lightClip.xyz / v_lightClip.w;\n");
+	fragmentWriter.C("    vec2 shadowUV = lightNdc.xy * 0.5 + vec2(0.5);\n");
+	fragmentWriter.C("    float receiverDepth = lightNdc.z * shadowParams.x + shadowParams.y;\n");
+	fragmentWriter.C("    if (shadowUV.x >= 0.0 && shadowUV.x <= 1.0 && shadowUV.y >= 0.0 && shadowUV.y <= 1.0 && receiverDepth >= 0.0 && receiverDepth <= 1.0) {\n");
+	fragmentWriter.C("      float occlusion = 0.0;\n");
+	fragmentWriter.C("      for (int y = -1; y <= 1; ++y) {\n");
+	fragmentWriter.C("        for (int x = -1; x <= 1; ++x) {\n");
+	fragmentWriter.C("          vec2 sampleUV = shadowUV + vec2(float(x), float(y)) * shadowParams.ww;\n");
+	fragmentWriter.C("          float mapDepth = ");
+	fragmentWriter.SampleTexture2D("shadowMap", "sampleUV");
+	fragmentWriter.C(".r;\n");
+	fragmentWriter.C("          occlusion += receiverDepth - shadowParams.z > mapDepth ? 1.0 : 0.0;\n");
+	fragmentWriter.C("        }\n      }\n");
+	fragmentWriter.C("      shadowAmount = occlusion * (1.0 / 9.0);\n    }\n  }\n");
+	fragmentWriter.C("  vec4 shadowMaskColor = vec4(shadowAmount, shadowAmount, shadowAmount, 1.0);\n");
+	fragmentWriter.EndFSMain("shadowMaskColor");
+
+	ShaderModule *vs = draw->CreateShaderModule(ShaderStage::Vertex, language.shaderLanguage,
+		(const uint8_t *)vertexCode, strlen(vertexCode), "shadow_map_receiver_vs");
+	if (!vs)
+		return false;
+	ShaderModule *fs = draw->CreateShaderModule(ShaderStage::Fragment, language.shaderLanguage,
+		(const uint8_t *)fragmentCode, strlen(fragmentCode), "shadow_map_receiver_fs");
+	if (!fs) {
+		vs->Release();
+		return false;
+	}
+
+	const InputLayoutDesc inputDesc = {
+		sizeof(GEFrameShadowVertex),
+		{
+			{ SEM_POSITION, DataFormat::R32G32B32_FLOAT, 0 },
+		},
+	};
+	InputLayout *inputLayout = draw->CreateInputLayout(inputDesc);
+	DepthStencilStateDesc depthDesc{};
+	depthDesc.depthTestEnabled = true;
+	depthDesc.depthWriteEnabled = true;
+	depthDesc.depthCompare = Comparison::LESS;
+	DepthStencilState *depth = draw->CreateDepthStencilState(depthDesc);
+	BlendStateDesc blendDesc{};
+	blendDesc.colorMask = 0xF;
+	BlendState *blend = draw->CreateBlendState(blendDesc);
+	RasterState *raster = draw->CreateRasterState({ CullMode::NONE, Facing::CCW });
+	if (!inputLayout || !depth || !blend || !raster) {
+		if (inputLayout) inputLayout->Release();
+		if (depth) depth->Release();
+		if (blend) blend->Release();
+		if (raster) raster->Release();
+		vs->Release();
+		fs->Release();
+		ERROR_LOG(Log::G3D, "FrameEffects: failed to create shadow receiver pipeline state");
+		return false;
+	}
+
+	const PipelineDesc pipelineDesc{
+		Primitive::TRIANGLE_LIST, { vs, fs }, inputLayout, depth, blend, raster,
+		&g_shadowReceiverUniformDesc, g_shadowReceiverSamplers,
+	};
+	*pipeline = draw->CreateGraphicsPipeline(pipelineDesc, "shadow_map_receiver");
+	inputLayout->Release();
+	depth->Release();
+	blend->Release();
+	raster->Release();
+	vs->Release();
+	fs->Release();
+	if (!*pipeline)
+		ERROR_LOG(Log::G3D, "FrameEffects: shadow receiver pipeline creation failed");
+	return *pipeline != nullptr;
+}
+
+static void MultiplyMatrix4(const float a[16], const float b[16], float out[16]) {
+	float result[16]{};
+	for (int column = 0; column < 4; ++column) {
+		for (int row = 0; row < 4; ++row) {
+			for (int k = 0; k < 4; ++k)
+				result[column * 4 + row] += a[k * 4 + row] * b[column * 4 + k];
+		}
+	}
+	memcpy(out, result, sizeof(result));
+}
+
+static void BuildViewMatrix43(const float view43[12], float view[16]) {
+	view[0] = view43[0]; view[1] = view43[1]; view[2] = view43[2]; view[3] = 0.0f;
+	view[4] = view43[3]; view[5] = view43[4]; view[6] = view43[5]; view[7] = 0.0f;
+	view[8] = view43[6]; view[9] = view43[7]; view[10] = view43[8]; view[11] = 0.0f;
+	view[12] = view43[9]; view[13] = view43[10]; view[14] = view43[11]; view[15] = 1.0f;
+}
+
+static bool Normalize3(float v[3]) {
+	float lengthSq = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+	if (!std::isfinite(lengthSq) || lengthSq < 0.000001f)
+		return false;
+	float invLength = 1.0f / std::sqrt(lengthSq);
+	v[0] *= invLength;
+	v[1] *= invLength;
+	v[2] *= invLength;
+	return true;
+}
+
+static float Dot3(const float a[3], const float b[3]) {
+	return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+static void Cross3(const float a[3], const float b[3], float out[3]) {
+	out[0] = a[1] * b[2] - a[2] * b[1];
+	out[1] = a[2] * b[0] - a[0] * b[2];
+	out[2] = a[0] * b[1] - a[1] * b[0];
+}
+
+static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLight &light, bool depthMinusOneToOne,
+	float cameraViewProj[16], float cameraView[16], float lightViewProj[16], float *cameraNear, float *cameraRange) {
+	const std::vector<GEFrameShadowVertex> &vertices = scene.ShadowVertices();
+	if (vertices.empty() || !scene.HasStableViewProjection() || !scene.HasStableViewport() || !scene.HasStableDepthConvention())
+		return false;
+
+	float boundsMin[3] = { FLT_MAX, FLT_MAX, FLT_MAX };
+	float boundsMax[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+	for (const GEFrameShadowVertex &vertex : vertices) {
+		for (int axis = 0; axis < 3; ++axis) {
+			boundsMin[axis] = std::min(boundsMin[axis], vertex.position[axis]);
+			boundsMax[axis] = std::max(boundsMax[axis], vertex.position[axis]);
+		}
+	}
+	const float center[3] = {
+		(boundsMin[0] + boundsMax[0]) * 0.5f,
+		(boundsMin[1] + boundsMax[1]) * 0.5f,
+		(boundsMin[2] + boundsMax[2]) * 0.5f,
+	};
+	const float extentX = boundsMax[0] - boundsMin[0];
+	const float extentY = boundsMax[1] - boundsMin[1];
+	const float extentZ = boundsMax[2] - boundsMin[2];
+	const float radius = std::max(0.5f, 0.5f * std::sqrt(extentX * extentX + extentY * extentY + extentZ * extentZ));
+
+	float lightDirection[3] = {
+		light.geDirection[0], light.geDirection[1], light.geDirection[2],
+	};
+	if (!light.directional || !light.direction3DValid || !Normalize3(lightDirection))
+		return false;
+
+	// Build a stable light camera looking from the light toward the captured scene.
+	const float forward[3] = { -lightDirection[0], -lightDirection[1], -lightDirection[2] };
+	float upReference[3] = { 0.0f, 1.0f, 0.0f };
+	if (std::fabs(Dot3(forward, upReference)) > 0.95f) {
+		upReference[0] = 0.0f;
+		upReference[1] = 0.0f;
+		upReference[2] = 1.0f;
+	}
+	float right[3];
+	Cross3(forward, upReference, right);
+	if (!Normalize3(right))
+		return false;
+	float lightUp[3];
+	Cross3(right, forward, lightUp);
+	if (!Normalize3(lightUp))
+		return false;
+
+	const float eyeDistance = radius * 2.0f + 1.0f;
+	const float eye[3] = {
+		center[0] + lightDirection[0] * eyeDistance,
+		center[1] + lightDirection[1] * eyeDistance,
+		center[2] + lightDirection[2] * eyeDistance,
+	};
+	float lightView[16] = {
+		right[0], lightUp[0], lightDirection[0], 0.0f,
+		right[1], lightUp[1], lightDirection[1], 0.0f,
+		right[2], lightUp[2], lightDirection[2], 0.0f,
+		-Dot3(right, eye), -Dot3(lightUp, eye), -Dot3(lightDirection, eye), 1.0f,
+	};
+
+	float lightMin[3] = { FLT_MAX, FLT_MAX, FLT_MAX };
+	float lightMax[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+	for (const GEFrameShadowVertex &vertex : vertices) {
+		const float *p = vertex.position;
+		const float x = lightView[0] * p[0] + lightView[4] * p[1] + lightView[8] * p[2] + lightView[12];
+		const float y = lightView[1] * p[0] + lightView[5] * p[1] + lightView[9] * p[2] + lightView[13];
+		const float z = lightView[2] * p[0] + lightView[6] * p[1] + lightView[10] * p[2] + lightView[14];
+		lightMin[0] = std::min(lightMin[0], x); lightMax[0] = std::max(lightMax[0], x);
+		lightMin[1] = std::min(lightMin[1], y); lightMax[1] = std::max(lightMax[1], y);
+		lightMin[2] = std::min(lightMin[2], z); lightMax[2] = std::max(lightMax[2], z);
+	}
+	const float lightPadding = std::max(0.05f, radius * 0.04f);
+	float left = lightMin[0] - lightPadding;
+	float rightBound = lightMax[0] + lightPadding;
+	float bottom = lightMin[1] - lightPadding;
+	float top = lightMax[1] + lightPadding;
+	float nearPlane = std::max(0.01f, -lightMax[2] - lightPadding);
+	float farPlane = std::max(nearPlane + 0.1f, -lightMin[2] + lightPadding);
+	if (rightBound - left < 0.01f || top - bottom < 0.01f || farPlane <= nearPlane)
+		return false;
+
+	float lightProjection[16]{};
+	lightProjection[0] = 2.0f / (rightBound - left);
+	lightProjection[5] = 2.0f / (top - bottom);
+	lightProjection[12] = -(rightBound + left) / (rightBound - left);
+	lightProjection[13] = -(top + bottom) / (top - bottom);
+	if (depthMinusOneToOne) {
+		lightProjection[10] = (farPlane + nearPlane) / (nearPlane - farPlane);
+		lightProjection[14] = (2.0f * farPlane * nearPlane) / (nearPlane - farPlane);
+	} else {
+		lightProjection[10] = farPlane / (nearPlane - farPlane);
+		lightProjection[14] = (farPlane * nearPlane) / (nearPlane - farPlane);
+	}
+	lightProjection[15] = 1.0f;
+	MultiplyMatrix4(lightProjection, lightView, lightViewProj);
+
+	BuildViewMatrix43(scene.ViewMatrix(), cameraView);
+	MultiplyMatrix4(scene.ProjectionMatrix(), cameraView, cameraViewProj);
+
+	// Match the PSP GE viewport transform. The captured projection matrix is still in
+	// clip space; the GE's viewport scale/center maps it to native 480x272 coordinates.
+	for (int column = 0; column < 4; ++column) {
+		float w = cameraViewProj[column * 4 + 3];
+		cameraViewProj[column * 4 + 0] = (2.0f * scene.ViewportXScale() / 480.0f) * cameraViewProj[column * 4 + 0] +
+			(2.0f * scene.ViewportXCenter() / 480.0f - 1.0f) * w;
+		cameraViewProj[column * 4 + 1] = (-2.0f * scene.ViewportYScale() / 272.0f) * cameraViewProj[column * 4 + 1] +
+			(1.0f - 2.0f * scene.ViewportYCenter() / 272.0f) * w;
+	}
+
+	float minCameraDepth = FLT_MAX;
+	float maxCameraDepth = 0.0f;
+	for (const GEFrameShadowVertex &vertex : vertices) {
+		const float *p = vertex.position;
+		const float cameraZ = cameraView[2] * p[0] + cameraView[6] * p[1] + cameraView[10] * p[2] + cameraView[14];
+		const float distance = -cameraZ;
+		if (std::isfinite(distance) && distance > 0.01f) {
+			minCameraDepth = std::min(minCameraDepth, distance);
+			maxCameraDepth = std::max(maxCameraDepth, distance);
+		}
+	}
+	if (!std::isfinite(minCameraDepth) || maxCameraDepth <= minCameraDepth + 0.01f)
+		return false;
+	*cameraNear = std::max(0.01f, minCameraDepth - std::max(0.01f, radius * 0.01f));
+	*cameraRange = std::max(0.1f, maxCameraDepth - *cameraNear + std::max(0.01f, radius * 0.01f));
+	return true;
+}
+
 template <typename T>
 static void ReleaseObject(T *&object) {
 	if (object) {
