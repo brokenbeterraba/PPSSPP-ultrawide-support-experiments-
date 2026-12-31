@@ -777,10 +777,13 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 			maxCameraDepth = std::max(maxCameraDepth, distance);
 		}
 	}
-	if (!std::isfinite(minCameraDepth) || maxCameraDepth <= minCameraDepth + 0.01f)
+	if (!std::isfinite(minCameraDepth) || !std::isfinite(maxCameraDepth) || maxCameraDepth <= 0.01f)
 		return false;
-	*cameraNear = std::max(0.01f, minCameraDepth - std::max(0.01f, radius * 0.01f));
-	*cameraRange = std::max(0.1f, maxCameraDepth - *cameraNear + std::max(0.01f, radius * 0.01f));
+	// Flat floors and shallow scenes are valid receivers. Give them a safe depth
+	// interval instead of silently disabling all shadows for a tiny depth span.
+	const float cameraPadding = std::max(0.05f, radius * 0.025f);
+	*cameraNear = std::max(0.01f, minCameraDepth - cameraPadding);
+	*cameraRange = std::max(0.1f, maxCameraDepth - *cameraNear + cameraPadding);
 	return true;
 }
 
@@ -1050,7 +1053,7 @@ void FrameEffects::Prepare(bool contactShadows, bool temporalAA, bool motionBlur
 	if (!draw_)
 		return;
 	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
-	if (temporalAA || motionBlur || (contactShadows && caps.textureDepthSupported))
+	if (temporalAA || motionBlur || contactShadows)
 		EnsurePipeline();
 	if (contactShadows && caps.fragmentShaderFullPrecisionFloat)
 		EnsureShadowPipelines();
