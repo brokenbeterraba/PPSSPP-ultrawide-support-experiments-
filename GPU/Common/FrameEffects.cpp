@@ -413,7 +413,10 @@ static bool BuildShadowDepthPipeline(Draw::DrawContext *draw, Draw::Pipeline **p
 	char fragmentCode[1024];
 	ShaderWriter fragmentWriter(fragmentCode, language, ShaderStage::Fragment);
 	fragmentWriter.BeginFSMain(Slice<UniformDef>(), g_shadowDepthVaryings);
-	fragmentWriter.C("  vec4 shadowDepthColor = vec4(1.0);\n");
+	// Store normalized hardware depth in the color attachment. This avoids depending
+	// on sampleable depth textures, which are missing or unreliable on some mobile drivers.
+	fragmentWriter.C("  float encodedDepth = gl_FragCoord.z;\n");
+	fragmentWriter.C("  vec4 shadowDepthColor = vec4(encodedDepth, encodedDepth, encodedDepth, 1.0);\n");
 	fragmentWriter.EndFSMain("shadowDepthColor");
 
 	ShaderModule *vs = draw->CreateShaderModule(ShaderStage::Vertex, language.shaderLanguage,
@@ -623,7 +626,7 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 	float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale, float shadowVerticalScale) {
 	const std::vector<GEFrameShadowVertex> &vertices = scene.ShadowVertices();
 	if (vertices.empty() || !scene.HasStableViewProjection() || !scene.HasStableViewport() ||
-		!scene.HasStableRenderTarget() || !scene.HasStableDepthConvention())
+		!scene.HasStableRenderTarget())
 		return false;
 
 	// Build the exact camera transform first. The shadow volume is bounded by the
@@ -948,7 +951,7 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	virtualLight.geDirection[2] = 0.45f;
 	const GEFrameSceneLight *light = &virtualLight;
 	if (!scene.HasShadowGeometry() || !scene.HasStableViewProjection() ||
-		!scene.HasStableViewport() || !scene.HasStableRenderTarget() || !scene.HasStableDepthConvention())
+		!scene.HasStableViewport() || !scene.HasStableRenderTarget())
 		return false;
 	if (!EnsureShadowPipelines() || !EnsureShadowTargets(width, height, requestedMapSize))
 		return false;
@@ -981,10 +984,10 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 
 	// Pass 1: render the captured opaque geometry from the directional light.
 	Draw::RenderPassInfo depthPass{};
-	depthPass.color = Draw::RPAction::DONT_CARE;
+	depthPass.color = Draw::RPAction::CLEAR;
 	depthPass.depth = Draw::RPAction::CLEAR;
 	depthPass.stencil = Draw::RPAction::DONT_CARE;
-	depthPass.clearColor = 0;
+	depthPass.clearColor = 0xFFFFFFFFu;
 	depthPass.clearDepth = 1.0f;
 	depthPass.clearStencil = 0;
 	depthPass.tag = "FrameEffectsShadowDepth";
@@ -1014,7 +1017,8 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 
 	// Pass 2: replay the same geometry in the game's camera depth order. The
 	// receiver shader compares each visible fragment against the light-space map.
-	draw_->BindFramebufferAsTexture(shadowMap_, 0, Draw::Aspect::DEPTH_BIT, -1);
+	// Sample the encoded depth from the color attachment for broad mobile-driver support.
+	draw_->BindFramebufferAsTexture(shadowMap_, 0, Draw::Aspect::COLOR_BIT, -1);
 	Draw::SamplerState *shadowSamplers[1] = { shadowMapSampler_ };
 	draw_->BindSamplerStates(0, 1, shadowSamplers);
 	Draw::RenderPassInfo maskPass{};
@@ -1048,7 +1052,7 @@ void FrameEffects::Prepare(bool contactShadows, bool temporalAA, bool motionBlur
 	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
 	if (temporalAA || motionBlur || (contactShadows && caps.textureDepthSupported))
 		EnsurePipeline();
-	if (contactShadows && caps.textureDepthSupported && caps.fragmentShaderFullPrecisionFloat)
+	if (contactShadows && caps.fragmentShaderFullPrecisionFloat)
 		EnsureShadowPipelines();
 }
 
@@ -1192,10 +1196,9 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
 	const int width = source->Width();
 	const int height = source->Height();
-	bool useShadows = contactShadows && caps.textureDepthSupported &&
-		caps.fragmentShaderFullPrecisionFloat && scene && scene->HasShadowGeometry() &&
-		scene->HasStableDepthConvention() && scene->HasStableViewProjection() && scene->HasStableViewport() &&
-		scene->HasStableRenderTarget();
+	bool useShadows = contactShadows && caps.fragmentShaderFullPrecisionFloat &&
+		scene && scene->HasShadowGeometry() && scene->HasStableViewProjection() &&
+		scene->HasStableViewport() && scene->HasStableRenderTarget();
 	const bool useTemporal = temporalAA || motionBlur;
 	if (useShadows && useTemporal) {
 		if (shadowFallbackWidth_ == width && shadowFallbackHeight_ == height) {
