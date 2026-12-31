@@ -21,6 +21,7 @@
 #include "ppsspp_config.h"
 
 #include "Common/BitSet.h"
+#include "Common/StringUtils.h"
 #include "Common/Data/Text/I18n.h"
 #include "Common/GPU/thin3d.h"
 #include "Common/System/Display.h"
@@ -58,6 +59,16 @@ static std::string TextureTranslateName(std::string_view value) {
 	if (info) {
 		auto ts = GetI18NCategory(I18NCat::TEXTURESHADERS);
 		return std::string(ts->T(value, info->name.c_str()));
+	} else {
+		return std::string(value);
+	}
+}
+
+static std::string PostShaderTranslateName(std::string_view value) {
+	const ShaderInfo *info = GetPostShaderInfo(value);
+	if (info) {
+		auto ps = GetI18NCategory(I18NCat::POSTSHADERS);
+		return std::string(ps->T(value, info->name));
 	} else {
 		return std::string(value);
 	}
@@ -134,6 +145,55 @@ static void BuildSpeedHacksPage(SettingsPage *page) {
 		if (g_Config.iDepthRasterMode != 3)
 			depthRasterMode->HideChoice(3);
 	});
+}
+
+static void BuildStereoPage(SettingsPage *page) {
+	using namespace UI;
+	SettingsPageHost *host = page->Host();
+
+	auto enableStereo = []() -> bool {
+		return g_Config.bStereoRendering;
+	};
+
+	page->Header();
+	page->Setting(&g_Config.bStereoRendering);
+	page->Setting(&g_Config.fStereoSeparation).LiveUpdate().EnabledFunc(enableStereo);
+	page->Setting(&g_Config.bSwapStereoEyes).EnabledFunc(enableStereo);
+
+	page->Custom({ I18NCat::GRAPHICS, "Stereo display shader" }, [host](UI::ViewGroup *parent) -> UI::View * {
+		ChoiceWithValueDisplay *stereoShaderChoice = parent->Add(new ChoiceWithValueDisplay(&g_Config.sStereoToMonoShader, T(I18NCat::GRAPHICS, "Stereo display shader"), &PostShaderTranslateName));
+		stereoShaderChoice->OnClick.Add([host](EventParams &e) {
+			auto gr = GetI18NCategory(I18NCat::GRAPHICS);
+			auto procScreen = new PostProcScreen(gr->T("Stereo display shader"), 0, true);
+			procScreen->OnChoice.Add([host](EventParams &) {
+				host->RecreatePageViews();
+			});
+			if (e.v)
+				procScreen->SetPopupOrigin(e.v);
+			host->PageScreenManager()->push(procScreen);
+		});
+		return stereoShaderChoice;
+	}).EnabledFunc(enableStereo);
+
+	const ShaderInfo *shaderInfo = GetPostShaderInfo(g_Config.sStereoToMonoShader);
+	if (shaderInfo) {
+		for (size_t i = 0; i < ARRAY_SIZE(shaderInfo->settings); ++i) {
+			auto &setting = shaderInfo->settings[i];
+			if (setting.name.empty())
+				continue;
+			page->Custom({ I18NCat::POSTSHADERS, setting.name.c_str() }, [host, shaderInfo, i](UI::ViewGroup *parent) -> UI::View * {
+				auto &setting = shaderInfo->settings[i];
+				std::string key = StringFromFormat("%sSettingCurrentValue%d", shaderInfo->section.c_str(), i + 1);
+				bool keyExisted = g_Config.mPostShaderSetting.find(key) != g_Config.mPostShaderSetting.end();
+				auto &value = g_Config.mPostShaderSetting[key];
+				if (!keyExisted)
+					value = setting.value;
+				return parent->Add(new PopupSliderChoiceFloat(&value, setting.minValue, setting.maxValue, setting.value, T(I18NCat::POSTSHADERS, setting.name), setting.step, host->PageScreenManager()));
+			}).EnabledFunc([=] {
+				return !g_Config.bSkipBufferEffects && enableStereo();
+			});
+		}
+	}
 }
 
 static void BuildCardboardVRPage(SettingsPage *page) {
@@ -448,6 +508,11 @@ void BuildGraphicsSettings(SettingsPage *page) {
 		page->Setting(&g_Config.fCameraHeight).LiveUpdate().Enabled(&g_Config.b3DCameraHacks);
 		page->Setting(&g_Config.fCameraSide).LiveUpdate().Enabled(&g_Config.b3DCameraHacks);
 		page->Setting(&g_Config.fCameraPitch).LiveUpdate().Enabled(&g_Config.b3DCameraHacks);
+
+		if (draw->GetDeviceCaps().multiViewSupported) {
+			page->Header();
+			page->Link({I18NCat::GRAPHICS, "Stereo rendering"}, I18NCat::GRAPHICS, &BuildStereoPage).Image(ImageID("I_STEREO"));
+		}
 	}
 
 #if PPSSPP_PLATFORM(ANDROID) || PPSSPP_PLATFORM(IOS)
