@@ -553,7 +553,8 @@ OpenGLContext::OpenGLContext(bool canChangeSwapInterval) : renderManager_(frameT
 		// GL_TEXTURE_LOD_BIAS is desktop GL only, so the shader has to apply the bias.
 		caps_.samplerLodBias = false;
 		caps_.texture3DSupported = gl_extensions.GLES3 || gl_extensions.OES_texture_3D;
-		caps_.textureDepthSupported = gl_extensions.GLES3 || gl_extensions.OES_depth_texture;
+		caps_.textureDepthSupported = gl_extensions.GLES3 ||
+			(gl_extensions.OES_packed_depth_stencil && gl_extensions.OES_depth_texture);
 	} else {
 		if (gl_extensions.VersionGEThan(3, 3, 0)) {
 			caps_.fragmentShaderInt32Supported = true;
