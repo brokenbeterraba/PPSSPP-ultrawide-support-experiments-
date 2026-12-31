@@ -988,6 +988,55 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	if (vertices.empty() || indices.empty() || draws.empty())
 		return false;
 
+	// Filter at triangle granularity, not batch granularity. A PSP draw can contain
+	// thousands of off-screen triangles and only one visible vertex; replaying the
+	// whole batch expands the light-space bounds and creates large false shadows.
+	// Use the exact same filtered triangle list for the light-depth and receiver
+	// passes so a caster can never exist in only one of the two passes.
+	struct ShadowReplayBatch {
+		const GEFrameShadowVertex *vertices;
+		int vertexCount;
+		std::vector<u16> indices;
+	};
+	std::vector<ShadowReplayBatch> replayBatches;
+	replayBatches.reserve(draws.size());
+	size_t acceptedTriangles = 0;
+	size_t rejectedTriangles = 0;
+	for (const GEFrameShadowDraw &batch : draws) {
+		if (batch.vertexCount < 3 || batch.indexCount < 3 ||
+			batch.firstVertex + batch.vertexCount > vertices.size() ||
+			batch.firstIndex + batch.indexCount > indices.size())
+			continue;
+		ShadowReplayBatch replay{ &vertices[batch.firstVertex], (int)batch.vertexCount, {} };
+		replay.indices.reserve(batch.indexCount);
+		for (size_t index = 0; index + 2 < batch.indexCount; index += 3) {
+			const u16 i0 = indices[batch.firstIndex + index + 0];
+			const u16 i1 = indices[batch.firstIndex + index + 1];
+			const u16 i2 = indices[batch.firstIndex + index + 2];
+			if (i0 >= batch.vertexCount || i1 >= batch.vertexCount || i2 >= batch.vertexCount ||
+				!IsShadowVertexCameraVisible(receiverUniforms.cameraViewProj, replay.vertices[i0]) ||
+				!IsShadowVertexCameraVisible(receiverUniforms.cameraViewProj, replay.vertices[i1]) ||
+				!IsShadowVertexCameraVisible(receiverUniforms.cameraViewProj, replay.vertices[i2])) {
+				++rejectedTriangles;
+				continue;
+			}
+			replay.indices.push_back(i0);
+			replay.indices.push_back(i1);
+			replay.indices.push_back(i2);
+			++acceptedTriangles;
+		}
+		if (!replay.indices.empty())
+			replayBatches.push_back(std::move(replay));
+	}
+	if (acceptedTriangles == 0) {
+		WARN_LOG(Log::G3D, "FrameEffects shadows: no camera-visible triangles (draws=%u vertices=%u indices=%u rejectedTriangles=%llu)",
+			(unsigned)draws.size(), (unsigned)vertices.size(), (unsigned)indices.size(), (unsigned long long)rejectedTriangles);
+		return false;
+	}
+	INFO_LOG(Log::G3D, "FrameEffects shadows: replay batches=%u visibleTriangles=%llu rejectedTriangles=%llu map=%dx%d receiver=%dx%d",
+		(unsigned)replayBatches.size(), (unsigned long long)acceptedTriangles,
+		(unsigned long long)rejectedTriangles, shadowMapSize_, width, height);
+
 	// Pass 1: render the captured opaque geometry from the directional light.
 	Draw::RenderPassInfo depthPass{};
 	depthPass.color = Draw::RPAction::CLEAR;
@@ -1002,22 +1051,9 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	draw_->SetScissorRect(0, 0, shadowMapSize_, shadowMapSize_);
 	draw_->BindPipeline(shadowDepthPipeline_);
 	draw_->UpdateDynamicUniformBuffer(&depthUniforms, sizeof(depthUniforms));
-	for (const GEFrameShadowDraw &draw : draws) {
-		if (draw.vertexCount < 3 || draw.indexCount < 3 ||
-			draw.firstVertex + draw.vertexCount > vertices.size() ||
-			draw.firstIndex + draw.indexCount > indices.size())
-			continue;
-		bool cameraVisible = false;
-		for (size_t vertexIndex = 0; vertexIndex < draw.vertexCount; ++vertexIndex) {
-			if (IsShadowVertexCameraVisible(receiverUniforms.cameraViewProj, vertices[draw.firstVertex + vertexIndex])) {
-				cameraVisible = true;
-				break;
-			}
-		}
-		if (!cameraVisible)
-			continue;
-		draw_->DrawIndexedUP(&vertices[draw.firstVertex], (int)draw.vertexCount,
-			&indices[draw.firstIndex], (int)draw.indexCount);
+	for (const ShadowReplayBatch &batch : replayBatches) {
+		draw_->DrawIndexedUP(batch.vertices, batch.vertexCount,
+			batch.indices.data(), (int)batch.indices.size());
 	}
 	draw_->Invalidate(InvalidationFlags::CACHED_RENDER_STATE);
 
@@ -1040,13 +1076,9 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	draw_->SetScissorRect(0, 0, width, height);
 	draw_->BindPipeline(shadowReceiverPipeline_);
 	draw_->UpdateDynamicUniformBuffer(&receiverUniforms, sizeof(receiverUniforms));
-	for (const GEFrameShadowDraw &draw : draws) {
-		if (draw.vertexCount < 3 || draw.indexCount < 3 ||
-			draw.firstVertex + draw.vertexCount > vertices.size() ||
-			draw.firstIndex + draw.indexCount > indices.size())
-			continue;
-		draw_->DrawIndexedUP(&vertices[draw.firstVertex], (int)draw.vertexCount,
-			&indices[draw.firstIndex], (int)draw.indexCount);
+	for (const ShadowReplayBatch &batch : replayBatches) {
+		draw_->DrawIndexedUP(batch.vertices, batch.vertexCount,
+			batch.indices.data(), (int)batch.indices.size());
 	}
 	draw_->Invalidate(InvalidationFlags::CACHED_RENDER_STATE);
 	return true;
