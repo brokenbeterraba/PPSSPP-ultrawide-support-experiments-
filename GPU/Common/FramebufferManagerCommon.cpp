@@ -42,9 +42,13 @@
 #include "GPU/GPUState.h"
 
 static bool FrameEffectsBackendSupported(const Draw::DrawContext *draw) {
-	// The experimental frame-effects path is validated only on Vulkan.
-	return !FrameEffects::SafeModeActive() && draw &&
-		draw->GetShaderLanguageDesc().shaderLanguage == GLSL_VULKAN;
+	if (FrameEffects::SafeModeActive() || !draw)
+		return false;
+	const ShaderLanguageDesc &language = draw->GetShaderLanguageDesc();
+	// FrameEffects uses portable GLSL 3.0 on GLES and Vulkan-specific array
+	// views only on Vulkan. Older GLES profiles are intentionally excluded.
+	return language.shaderLanguage == GLSL_VULKAN ||
+		(language.shaderLanguage == GLSL_3xx && language.gles && language.glslES30);
 }
 
 static bool FrameEffectsRequested() {
