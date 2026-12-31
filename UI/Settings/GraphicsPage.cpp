@@ -263,7 +263,7 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 
 	page->Header("Mapas de sombra");
 	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
-		return FrameEffectsContactShadowsAvailable(host);
+		return !FrameEffects::SafeModeActive() && FrameEffectsContactShadowsAvailable(host);
 	}).Hint("Mapa de profundidade direcional real com comparação PCF. A primeira versão cobre triângulos opacos com transformação por hardware; draws com skinning, transparência ou clipping especial ainda são ignorados.");
 	page->Setting(&g_Config.fFrameEffectsShadowStrength).LiveUpdate().EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
