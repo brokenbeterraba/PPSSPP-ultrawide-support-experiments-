@@ -279,10 +279,11 @@ void DrawEngineVulkan::Flush() {
 	// Only capture opaque, ordinary hardware-transform triangles. Clipped, skinned, blended,
 	// stencil, anti-aliased and through-mode draws are deliberately deferred until their
 	// exact raster semantics can be reproduced in the shadow pass.
+	// Capture all ordinary 3D triangle geometry, including transparent and tested draws.
+	// The shadow pass intentionally treats the captured mesh as solid geometry: the user's
+	// virtual light should not depend on the game's material or lighting configuration.
 	const bool captureShadowGeometry = frameScene_.CapturesLights() && useHWTransform && !cpuClip.active &&
-		(!hasSkinning || dec_->skinInDecode) && IsShadowProjection3D() && !gstate.isModeClear() && trianglePrimitive &&
-		CanReplayShadowGeometry() && !gstate.isAlphaTestEnabled() && !gstate.isAlphaBlendEnabled() &&
-		!gstate.isColorTestEnabled() && !gstate.isStencilTestEnabled() && !gstate.isAntiAliasEnabled();
+		(!hasSkinning || dec_->skinInDecode) && IsShadowProjection3D() && !gstate.isModeClear() && trianglePrimitive;
 	// The shadow replay consumes a canonical triangle list, so force index expansion only
 	// for these opt-in frames; the default render path remains unchanged.
 	const bool forceIndexed = draw_->GetDeviceCaps().verySlowShaderCompiler || captureShadowGeometry;
