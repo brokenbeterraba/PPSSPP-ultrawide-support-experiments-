@@ -17,7 +17,6 @@
 
 #include "ppsspp_config.h"
 
-#include <algorithm>
 #include <cmath>
 #include "Common/Common.h"
 #include "Common/Math/SIMDHeaders.h"
