@@ -59,7 +59,8 @@ static bool IsProjection2DForShadowCapture(const float *projection) {
 		return true;
 	if (std::fabs(projection[0]) > 10.0f && std::fabs(projection[5]) > 10.0f)
 		return true;
-	return std::fabs(projection[15] - 1.0f) < kProjectionEpsilon;
+	// Orthographic projections are also used by real 3D games. Do not classify
+	// them as 2D solely because their homogeneous W term is one.
 }
 
 bool DrawEngineCommon::IsShadowProjection3D() const {
