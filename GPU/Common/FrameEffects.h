@@ -27,7 +27,7 @@ public:
 	void Reset();
 	void Prepare(bool contactShadows, bool temporalAA, bool motionBlur);
 
-	Draw::Framebuffer *Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber, float shadowStrength, float shadowDistancePixels, float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale);
+	Draw::Framebuffer *Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber, float shadowStrength, float shadowDistancePixels, float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale, int shadowMapResolution, float shadowVerticalScale);
 
 private:
 	bool EnsurePipeline();
@@ -35,8 +35,8 @@ private:
 	void ReleaseTargets();
 
 	bool EnsureShadowPipelines();
-	bool EnsureShadowTargets(int width, int height);
-	bool RenderShadowMap(const GEFrameScene &scene, int width, int height, float filterRadius, float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale);
+	bool EnsureShadowTargets(int width, int height, int requestedMapSize);
+	bool RenderShadowMap(const GEFrameScene &scene, int width, int height, float filterRadius, float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale, int requestedMapSize, float shadowVerticalScale);
 	void ReleaseShadowTargets();
 
 	Draw::DrawContext *draw_ = nullptr;
