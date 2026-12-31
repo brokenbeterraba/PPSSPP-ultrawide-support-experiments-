@@ -294,8 +294,9 @@ void DrawEngineGLES::Flush() {
 	// The shadow pass intentionally treats the captured mesh as solid geometry: the user's
 	// virtual light should not depend on the game's material or lighting configuration.
 	const bool captureShadowGeometry = frameScene_.CapturesLights() && useHWTransform &&
-		(!hasSkinning || dec_->skinInDecode) && IsShadowProjection3D() && !gstate.isModeClear() && trianglePrimitive;
-	const bool forceIndexed = captureShadowGeometry;
+		!hasSkinning && !cpuClip.active && CanReplayShadowGeometry() &&
+		IsShadowProjection3D() && !gstate.isModeClear() && trianglePrimitive;
+	const bool forceIndexed	const bool forceIndexed = captureShadowGeometry;
 
 	Shader *vshader = shaderManager_->ApplyVertexShader(useHWTransform, dec_->VertexType(), cpuClip.ShaderFlags(clipInfoFlags_), &vsid);
 	if (!vshader) {

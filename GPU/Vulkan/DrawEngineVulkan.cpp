@@ -284,8 +284,8 @@ void DrawEngineVulkan::Flush() {
 	// The shadow pass intentionally treats the captured mesh as solid geometry: the user's
 	// virtual light should not depend on the game's material or lighting configuration.
 	const bool captureShadowGeometry = frameScene_.CapturesLights() && useHWTransform &&
-		(!hasSkinning || dec_->skinInDecode) && IsShadowProjection3D() && !gstate.isModeClear() && trianglePrimitive;
-	// The shadow replay consumes a canonical triangle list, so force index expansion only
+		!hasSkinning && !cpuClip.active && CanReplayShadowGeometry() &&
+		IsShadowProjection3D() && !gstate.isModeClear() && trianglePrimitive;	// The shadow replay consumes a canonical triangle list, so force index expansion only
 	// for these opt-in frames; the default render path remains unchanged.
 	const bool forceIndexed = draw_->GetDeviceCaps().verySlowShaderCompiler || captureShadowGeometry;
 
