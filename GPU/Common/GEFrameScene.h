@@ -317,7 +317,7 @@ public:
 		constexpr size_t kMaxShadowGeometryBytes = 4 * 1024 * 1024;
 		constexpr size_t kMaxShadowDraws = 1024;
 		if (!captureLights_ || shadowGeometryOverflow_ || !decoded || !indices || !worldMatrix ||
-			vertexCount < 3 || vertexCount > 65535 || stride < positionOffset + sizeof(float) * 3 ||
+			vertexCount < 3 || vertexCount > 65535 || positionOffset > stride || stride - positionOffset < sizeof(float) * 3 ||
 			indexCount < 3 || indexCount % 3 != 0 || shadowDraws_.size() >= kMaxShadowDraws)
 			return false;
 		const size_t bytes = (size_t)vertexCount * sizeof(GEFrameShadowVertex) + (size_t)indexCount * sizeof(u16) + sizeof(GEFrameShadowDraw);
@@ -334,7 +334,8 @@ public:
 				return false;
 		}
 		for (u32 i = 0; i < vertexCount; ++i) {
-			const float *position = reinterpret_cast<const float *>(decoded + (size_t)i * stride + positionOffset);
+			float position[3];
+			memcpy(position, decoded + (size_t)i * stride + positionOffset, sizeof(position));
 			const float x = worldMatrix[0] * position[0] + worldMatrix[3] * position[1] + worldMatrix[6] * position[2] + worldMatrix[9];
 			const float y = worldMatrix[1] * position[0] + worldMatrix[4] * position[1] + worldMatrix[7] * position[2] + worldMatrix[10];
 			const float z = worldMatrix[2] * position[0] + worldMatrix[5] * position[1] + worldMatrix[8] * position[2] + worldMatrix[11];
@@ -349,7 +350,8 @@ public:
 		shadowVertices_.reserve(shadowVertices_.size() + vertexCount);
 		shadowIndices_.reserve(shadowIndices_.size() + indexCount);
 		for (u32 i = 0; i < vertexCount; ++i) {
-			const float *position = reinterpret_cast<const float *>(decoded + (size_t)i * stride + positionOffset);
+			float position[3];
+			memcpy(position, decoded + (size_t)i * stride + positionOffset, sizeof(position));
 			GEFrameShadowVertex vertex{};
 			vertex.position[0] = worldMatrix[0] * position[0] + worldMatrix[3] * position[1] + worldMatrix[6] * position[2] + worldMatrix[9];
 			vertex.position[1] = worldMatrix[1] * position[0] + worldMatrix[4] * position[1] + worldMatrix[7] * position[2] + worldMatrix[10];
