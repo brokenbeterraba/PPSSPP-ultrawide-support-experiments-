@@ -129,6 +129,10 @@ require("UI/Settings/GraphicsPage.cpp", [
     "!FrameEffects::SafeModeActive() && FrameEffectsVulkanBackendAvailable(host)",
     "!FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows",
 ])
+require("Common/GPU/thin3d.h", [
+    "const ShaderLanguageDesc &GetShaderLanguageDesc() const",
+])
+
 require("GPU/Common/FramebufferManagerCommon.cpp", [
     "static bool FrameEffectsBackendSupported(const Draw::DrawContext *draw)",
     "draw->GetShaderLanguageDesc().shaderLanguage == GLSL_VULKAN",
