@@ -817,8 +817,13 @@ bool FrameEffects::EnsureShadowTargets(int width, int height) {
 		return false;
 	const uint32_t maxTextureSize = draw_->GetDeviceCaps().maxTextureSize;
 	const int mapSize = (int)std::min<uint32_t>(512, maxTextureSize);
-	if (mapSize < 128 || width > (int)maxTextureSize || height > (int)maxTextureSize)
+	if (mapSize < 128 || width > (int)maxTextureSize || height > (int)maxTextureSize) {
+		shadowTargetFailedWidth_ = width;
+		shadowTargetFailedHeight_ = height;
+		WARN_LOG(Log::G3D, "FrameEffects: device texture limit prevents shadow targets at %dx%d (max %u)",
+			width, height, maxTextureSize);
 		return false;
+	}
 	if (shadowMap_ && shadowMask_ && shadowMapSize_ == mapSize &&
 		shadowMaskWidth_ == width && shadowMaskHeight_ == height)
 		return true;
@@ -1121,8 +1126,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		useShadows = false;
 	// Preserve a same-resolution allocation-failure latch so a low-memory device
 	// doesn't attempt the same framebuffer allocation on every emulated frame.
-	if (!useShadows && (!attemptedShadowPass ||
-		shadowTargetFailedWidth_ != width || shadowTargetFailedHeight_ != height))
+	if (!contactShadows)
 		ReleaseShadowTargets();
 	if (!useShadows && !useTemporal) {
 		ReleaseTargets();
