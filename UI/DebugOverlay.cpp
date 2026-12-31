@@ -643,3 +643,91 @@ void DrawFPS(UIContext *ctx, const Bounds &bounds) {
 	ctx->Flush();
 	ctx->RebindTexture();
 }
+
+static const char *FrameEffectsShadowStatusName(FrameEffectsShadowStatus status) {
+	switch (status) {
+	case FrameEffectsShadowStatus::DISABLED: return "DISABLED";
+	case FrameEffectsShadowStatus::WAITING_FOR_SCENE: return "WAITING FOR 3D SCENE";
+	case FrameEffectsShadowStatus::SAFE_MODE: return "SAFE MODE (PREVIOUS GPU FAILURE)";
+	case FrameEffectsShadowStatus::UNSUPPORTED_BACKEND: return "UNSUPPORTED GPU BACKEND";
+	case FrameEffectsShadowStatus::UNSUPPORTED_SOURCE: return "UNSUPPORTED SOURCE (VIDEO/MSAA/LAYERS)";
+	case FrameEffectsShadowStatus::UNSUPPORTED_PRECISION: return "NO HIGH-PRECISION FRAGMENT FLOAT";
+	case FrameEffectsShadowStatus::MISSING_SCENE: return "NO SCENE SNAPSHOT";
+	case FrameEffectsShadowStatus::MISSING_CAMERA: return "CAMERA MATRIX NOT STABLE";
+	case FrameEffectsShadowStatus::MISSING_VIEWPORT: return "VIEWPORT NOT STABLE";
+	case FrameEffectsShadowStatus::MISSING_RENDER_TARGET: return "RENDER TARGET NOT STABLE";
+	case FrameEffectsShadowStatus::INVALID_DEPTH_CONVENTION: return "DEPTH RANGE NOT STABLE";
+	case FrameEffectsShadowStatus::NO_GEOMETRY: return "NO REPLAYABLE GEOMETRY CAPTURED";
+	case FrameEffectsShadowStatus::MATRIX_FAILURE: return "CAMERA/LIGHT MATRIX OR CLIPPING FAILED";
+	case FrameEffectsShadowStatus::PIPELINE_FAILURE: return "SHADOW PIPELINE CREATION FAILED";
+	case FrameEffectsShadowStatus::TARGET_FAILURE: return "SHADOW MAP/MASK ALLOCATION FAILED";
+	case FrameEffectsShadowStatus::COMPOSITE_PIPELINE_FAILURE: return "COMPOSITE PIPELINE FAILED";
+	case FrameEffectsShadowStatus::COMPOSITE_TARGET_FAILURE: return "COMPOSITE TARGET ALLOCATION FAILED";
+	case FrameEffectsShadowStatus::SHADOW_MAP_READY: return "DEPTH + RECEIVER PASSES SUBMITTED";
+	case FrameEffectsShadowStatus::COMPOSITED: return "SHADOW MAP COMPOSITED";
+	default: return "UNKNOWN";
+	}
+}
+
+void DrawFrameEffectsDiagnostics(UIContext *ctx, const Bounds &bounds) {
+	if (!ctx || !gpu || !g_Config.bFrameEffectsContactShadows)
+		return;
+	FramebufferManagerCommon *fbm = gpu->GetFramebufferManagerCommon();
+	if (!fbm)
+		return;
+
+	FrameEffectsShadowDiagnostics d = fbm->GetFrameEffectsShadowDiagnostics();
+	const bool safeMode = FrameEffects::SafeModeActive();
+	const bool backendSupported = fbm->AreFrameEffectsSupported();
+	if (safeMode)
+		d.status = FrameEffectsShadowStatus::SAFE_MODE;
+	else if (!backendSupported)
+		d.status = FrameEffectsShadowStatus::UNSUPPORTED_BACKEND;
+	else if (!d.enabled && d.status == FrameEffectsShadowStatus::DISABLED)
+		d.status = FrameEffectsShadowStatus::WAITING_FOR_SCENE;
+
+	const char *backend = GetGPUBackend() == GPUBackend::VULKAN ? "VULKAN" : "OPENGL";
+	char text[3072];
+	snprintf(text, sizeof(text),
+		"REAL SHADOW DIAGNOSTICS  |  %s\n"
+		"Status: %s\n"
+		"Depth: %s  far=%.3f  |  crash-safe: %s\n"
+		"Scene RT: %dx%d  offset=(%d,%d)  viewport=(%.2f,%.2f / %.2f,%.2f)\n"
+		"Capture: %u batches  %u vertices  %u indices  %u bytes%s\n"
+		"Replay: %u candidates  rejected skin=%u clip=%u state=%u primitive=%u\n"
+		"Camera world: X %.2f  Y %.2f  Z %.2f\n"
+		"Light direction: X %.2f  Y %.2f  Z %.2f\n"
+		"Light bounds: X[%.2f,%.2f] Y[%.2f,%.2f] Z[%.2f,%.2f]\n"
+		"Clip triangles: accepted=%u rejected=%u\n"
+		"Targets: map=%dpx  receiver=%dx%d\n"
+		"Passes: depth=%s  receiver=%s  composite=%s",
+		backend, FrameEffectsShadowStatusName(d.status),
+		d.depthReversed ? "REVERSED" : "NORMAL", d.depthFar, safeMode ? "SAFE" : "ARMED",
+		d.renderTargetWidth, d.renderTargetHeight, d.renderTargetOffsetX, d.renderTargetOffsetY,
+		d.viewportXScale, d.viewportXCenter, d.viewportYScale, d.viewportYCenter,
+		d.capturedDraws, d.capturedVertices, d.capturedIndices, d.captureBytes, d.geometryOverflow ? " OVERFLOW" : "",
+		d.replayCandidates, d.rejectedSkinned, d.rejectedClipped, d.rejectedState, d.rejectedPrimitive,
+		d.cameraPosition[0], d.cameraPosition[1], d.cameraPosition[2],
+		d.lightDirection[0], d.lightDirection[1], d.lightDirection[2],
+		d.lightBoundsMin[0], d.lightBoundsMax[0], d.lightBoundsMin[1], d.lightBoundsMax[1], d.lightBoundsMin[2], d.lightBoundsMax[2],
+		d.clippedTrianglesAccepted, d.clippedTrianglesRejected,
+		d.mapResolution, d.receiverWidth, d.receiverHeight,
+		d.depthPassSubmitted ? "OK" : "--", d.receiverPassSubmitted ? "OK" : "--", d.compositeSubmitted ? "OK" : "--");
+
+	const float panelX = bounds.x + 8.0f;
+	const float panelY = bounds.y + 8.0f;
+	const float panelWidth = std::max(170.0f, std::min(bounds.w - 16.0f, 620.0f));
+	const float panelHeight = std::max(150.0f, std::min(bounds.h - 16.0f, 228.0f));
+	ctx->Flush();
+	ctx->FillRect(UI::Drawable(0xD0000000), Bounds(panelX, panelY, panelWidth, panelHeight));
+	ctx->Flush();
+	FontID ubuntu24("UBUNTU24");
+	ctx->BindFontTexture();
+	ctx->Draw()->SetFontScale(0.46f, 0.46f);
+	ctx->Draw()->DrawTextRect(ubuntu24, text, panelX + 8.0f, panelY + 7.0f,
+		panelWidth - 16.0f, panelHeight - 14.0f, 0xFFFFFFFF, FLAG_DYNAMIC_ASCII);
+	ctx->Draw()->SetFontScale(1.0f, 1.0f);
+	ctx->Flush();
+	ctx->RebindTexture();
+}
+

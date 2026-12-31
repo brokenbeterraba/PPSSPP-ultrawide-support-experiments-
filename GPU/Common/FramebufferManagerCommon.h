@@ -334,6 +334,8 @@ public:
 	DrawEngineCommon *GetDrawEngine() const {
 		return drawEngine_;
 	}
+	bool AreFrameEffectsSupported() const;
+	FrameEffectsShadowDiagnostics GetFrameEffectsShadowDiagnostics() const { return frameEffects_.GetShadowDiagnostics(); }
 
 	void Init(int msaaLevel);
 	virtual void BeginFrame(const DisplayLayoutConfig &config);

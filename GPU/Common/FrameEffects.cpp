@@ -582,7 +582,7 @@ static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline 
 	return *pipeline != nullptr;
 }
 
-static void MultiplyMatrix4(static void MultiplyMatrix4(const float a[16], const float b[16], float out[16]) {
+static void MultiplyMatrix4(const float a[16], const float b[16], float out[16]) {
 	float result[16]{};
 	for (int column = 0; column < 4; ++column) {
 		for (int row = 0; row < 4; ++row) {
@@ -769,7 +769,7 @@ static bool ClipShadowGeometryToCamera(const GEFrameScene &scene, const float ca
 static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLight &light,
 	float cameraViewProj[16], float cameraView[16], float lightViewProj[16], float *cameraNear, float *cameraRange,
 	float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale, float shadowVerticalScale,
-	bool depthMinusOneToOne, std::vector<GEFrameShadowVertex> &clippedVertices) {
+	bool depthMinusOneToOne, std::vector<GEFrameShadowVertex> &clippedVertices, FrameEffectsShadowDiagnostics *diagnostics) {
 	if (!scene.HasShadowGeometry() || !scene.HasStableViewProjection() || !scene.HasStableViewport() ||
 		!scene.HasStableRenderTarget())
 		return false;
@@ -792,8 +792,16 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 
 	size_t acceptedTriangles = 0;
 	size_t rejectedTriangles = 0;
+	if (diagnostics) {
+		diagnostics->clippedTrianglesAccepted = (u32)acceptedTriangles;
+		diagnostics->clippedTrianglesRejected = (u32)rejectedTriangles;
+	}
 	if (!ClipShadowGeometryToCamera(scene, cameraViewProj, depthMinusOneToOne, clippedVertices,
 		&acceptedTriangles, &rejectedTriangles)) {
+		if (diagnostics) {
+			diagnostics->clippedTrianglesAccepted = (u32)acceptedTriangles;
+			diagnostics->clippedTrianglesRejected = (u32)rejectedTriangles;
+		}
 		WARN_LOG(Log::G3D, "FrameEffects shadows: camera clipping produced no usable triangles (accepted=%llu rejected=%llu)",
 			(unsigned long long)acceptedTriangles, (unsigned long long)rejectedTriangles);
 		return false;
@@ -832,6 +840,16 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 	lightDirection[2] = pitchZ;
 	if (!Normalize3(lightDirection))
 		return false;
+	if (diagnostics) {
+		for (int axis = 0; axis < 3; ++axis)
+			diagnostics->lightDirection[axis] = lightDirection[axis];
+		const float tx = cameraView[12];
+		const float ty = cameraView[13];
+		const float tz = cameraView[14];
+		diagnostics->cameraPosition[0] = -(cameraView[0] * tx + cameraView[1] * ty + cameraView[2] * tz);
+		diagnostics->cameraPosition[1] = -(cameraView[4] * tx + cameraView[5] * ty + cameraView[6] * tz);
+		diagnostics->cameraPosition[2] = -(cameraView[8] * tx + cameraView[9] * ty + cameraView[10] * tz);
+	}
 
 	const float forward[3] = { -lightDirection[0], -lightDirection[1], -lightDirection[2] };
 	float upReference[3] = { 0.0f, 1.0f, 0.0f };
@@ -883,6 +901,12 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 	}
 	if (!std::isfinite(minCameraDepth) || !std::isfinite(maxCameraDepth) || maxCameraDepth <= 0.01f)
 		return false;
+	if (diagnostics) {
+		for (int axis = 0; axis < 3; ++axis) {
+			diagnostics->lightBoundsMin[axis] = lightMin[axis];
+			diagnostics->lightBoundsMax[axis] = lightMax[axis];
+		}
+	}
 
 	const float lightPadding = std::max(0.05f, radius * 0.04f);
 	const float rangeScale = std::clamp(shadowRangeScale, 0.1f, 10.0f);
@@ -917,6 +941,10 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 	const float cameraPadding = std::max(0.05f, radius * 0.025f);
 	*cameraNear = std::max(0.01f, minCameraDepth - cameraPadding);
 	*cameraRange = std::max(0.1f, maxCameraDepth - *cameraNear + cameraPadding);
+	if (diagnostics) {
+		diagnostics->cameraNear = *cameraNear;
+		diagnostics->cameraRange = *cameraRange;
+	}
 	return true;
 }
 
@@ -1098,19 +1126,31 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	ShadowReceiverUniforms receiverUniforms{};
 	float cameraNear = 0.0f;
 	float cameraRange = 0.0f;
-	std::vector<GEFrameShadowVertex> clippedGeometry;
+	shadowReplayVertices_.clear();
+	std::vector<GEFrameShadowVertex> &clippedGeometry = shadowReplayVertices_;
 	const ShaderLanguageDesc &language = draw_->GetShaderLanguageDesc();
 	if (!BuildShadowMatrices(scene, virtualLight,
 		receiverUniforms.cameraViewProj, receiverUniforms.cameraView,
 		receiverUniforms.lightViewProj, &cameraNear, &cameraRange,
 		shadowAzimuthDegrees, shadowElevationDegrees, shadowRangeScale, shadowVerticalScale,
-		language.depthMinusOneToOne, clippedGeometry))
+		language.depthMinusOneToOne, clippedGeometry, &shadowDiagnostics_)) {
+		shadowDiagnostics_.status = FrameEffectsShadowStatus::MATRIX_FAILURE;
 		return false;
+	}
 
 	// Delay shader creation and target allocation until a valid clipped scene
 	// exists, keeping optional GPU work out of game startup and empty frames.
-	if (!EnsureShadowPipelines() || !EnsureShadowTargets(width, height, requestedMapSize))
+	if (!EnsureShadowPipelines()) {
+		shadowDiagnostics_.status = FrameEffectsShadowStatus::PIPELINE_FAILURE;
 		return false;
+	}
+	if (!EnsureShadowTargets(width, height, requestedMapSize)) {
+		shadowDiagnostics_.status = FrameEffectsShadowStatus::TARGET_FAILURE;
+		return false;
+	}
+	shadowDiagnostics_.mapResolution = shadowMapSize_;
+	shadowDiagnostics_.receiverWidth = width;
+	shadowDiagnostics_.receiverHeight = height;
 	memcpy(depthUniforms.lightViewProj, receiverUniforms.lightViewProj, sizeof(depthUniforms.lightViewProj));
 	receiverUniforms.shadowParams[0] = 1.0f;
 	receiverUniforms.shadowParams[1] = 0.0f;
@@ -1137,6 +1177,7 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	draw_->BindPipeline(shadowDepthPipeline_);
 	draw_->UpdateDynamicUniformBuffer(&depthUniforms, sizeof(depthUniforms));
 	draw_->DrawUP(clippedGeometry.data(), (int)clippedGeometry.size());
+	shadowDiagnostics_.depthPassSubmitted = true;
 	draw_->Invalidate(InvalidationFlags::CACHED_RENDER_STATE);
 
 	draw_->BindFramebufferAsTexture(shadowMap_, 0, Draw::Aspect::COLOR_BIT, -1);
@@ -1156,6 +1197,8 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	draw_->BindPipeline(scene.DepthReversed() ? shadowReceiverReversePipeline_ : shadowReceiverPipeline_);
 	draw_->UpdateDynamicUniformBuffer(&receiverUniforms, sizeof(receiverUniforms));
 	draw_->DrawUP(clippedGeometry.data(), (int)clippedGeometry.size());
+	shadowDiagnostics_.receiverPassSubmitted = true;
+	shadowDiagnostics_.status = FrameEffectsShadowStatus::SHADOW_MAP_READY;
 	draw_->Invalidate(InvalidationFlags::CACHED_RENDER_STATE);
 	return true;
 }
@@ -1257,6 +1300,8 @@ void FrameEffects::DeviceLost() {
 	ReleaseObject(shadowReceiverPipeline_);
 	ReleaseObject(shadowReceiverReversePipeline_);
 	ReleaseObject(shadowMapSampler_);
+	shadowReplayVertices_.clear();
+	shadowReplayVertices_.shrink_to_fit();
 	pipelineAttempted_ = false;
 	samplerAttempted_ = false;
 	shadowPipelineAttempted_ = false;
@@ -1283,8 +1328,36 @@ void FrameEffects::Reset() {
 
 Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber, float shadowStrength, float shadowDistancePixels, float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale, int shadowMapResolution, float shadowVerticalScale) {
 	const float shadowFilterRadius = 1.0f + (std::clamp(shadowDistancePixels, 5.0f, 80.0f) - 5.0f) / 18.75f;
-	if (!source || !draw_)
+	shadowDiagnostics_ = {};
+	shadowDiagnostics_.enabled = contactShadows;
+	shadowDiagnostics_.status = contactShadows ? FrameEffectsShadowStatus::WAITING_FOR_SCENE : FrameEffectsShadowStatus::DISABLED;
+	if (contactShadows && scene) {
+		shadowDiagnostics_.depthReversed = scene->DepthReversed();
+		shadowDiagnostics_.depthFar = scene->DepthFar();
+		shadowDiagnostics_.geometryOverflow = scene->ShadowGeometryOverflowed();
+		shadowDiagnostics_.capturedDraws = scene->ShadowGeometryDraws();
+		shadowDiagnostics_.capturedVertices = scene->ShadowGeometryVertices();
+		shadowDiagnostics_.capturedIndices = scene->ShadowGeometryIndices();
+		shadowDiagnostics_.captureBytes = scene->ShadowGeometryBytes();
+		shadowDiagnostics_.replayCandidates = scene->ShadowReplayCandidates();
+		shadowDiagnostics_.rejectedSkinned = scene->ShadowReplayRejectedSkinned();
+		shadowDiagnostics_.rejectedClipped = scene->ShadowReplayRejectedClipped();
+		shadowDiagnostics_.rejectedState = scene->ShadowReplayRejectedState();
+		shadowDiagnostics_.rejectedPrimitive = scene->ShadowReplayRejectedPrimitive();
+		shadowDiagnostics_.renderTargetWidth = scene->RenderTargetWidth();
+		shadowDiagnostics_.renderTargetHeight = scene->RenderTargetHeight();
+		shadowDiagnostics_.renderTargetOffsetX = scene->RenderTargetOffsetX();
+		shadowDiagnostics_.renderTargetOffsetY = scene->RenderTargetOffsetY();
+		shadowDiagnostics_.viewportXScale = scene->ViewportXScale();
+		shadowDiagnostics_.viewportXCenter = scene->ViewportXCenter();
+		shadowDiagnostics_.viewportYScale = scene->ViewportYScale();
+		shadowDiagnostics_.viewportYCenter = scene->ViewportYCenter();
+	}
+	if (!source || !draw_) {
+		if (contactShadows)
+			shadowDiagnostics_.status = FrameEffectsShadowStatus::UNSUPPORTED_SOURCE;
 		return source;
+	}
 
 	// Log before checking depth support/target allocation. A game with a usable draw
 	// stream but an unsupported depth path still needs to appear in the census.
@@ -1304,6 +1377,8 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		lastSceneStatsLogFrame_ = frameNumber;
 	}
 	if (videoPlaying || source->MultiSampleLevel() != 0 || source->Layers() != 1) {
+		if (contactShadows)
+			shadowDiagnostics_.status = FrameEffectsShadowStatus::UNSUPPORTED_SOURCE;
 		ReleaseTargets();
 		ReleaseShadowTargets();
 		shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
@@ -1312,6 +1387,25 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
 	const int width = source->Width();
 	const int height = source->Height();
+	if (contactShadows) {
+		if (SafeModeActive()) {
+			shadowDiagnostics_.status = FrameEffectsShadowStatus::SAFE_MODE;
+		} else if (!caps.fragmentShaderFullPrecisionFloat) {
+			shadowDiagnostics_.status = FrameEffectsShadowStatus::UNSUPPORTED_PRECISION;
+		} else if (!scene) {
+			shadowDiagnostics_.status = FrameEffectsShadowStatus::MISSING_SCENE;
+		} else if (!scene->HasStableViewProjection()) {
+			shadowDiagnostics_.status = FrameEffectsShadowStatus::MISSING_CAMERA;
+		} else if (!scene->HasStableViewport()) {
+			shadowDiagnostics_.status = FrameEffectsShadowStatus::MISSING_VIEWPORT;
+		} else if (!scene->HasStableRenderTarget()) {
+			shadowDiagnostics_.status = FrameEffectsShadowStatus::MISSING_RENDER_TARGET;
+		} else if (!scene->HasStableDepthConvention()) {
+			shadowDiagnostics_.status = FrameEffectsShadowStatus::INVALID_DEPTH_CONVENTION;
+		} else if (!scene->HasShadowGeometry()) {
+			shadowDiagnostics_.status = FrameEffectsShadowStatus::NO_GEOMETRY;
+		}
+	}
 	bool useShadows = contactShadows && caps.fragmentShaderFullPrecisionFloat &&
 		scene && scene->HasShadowGeometry() && scene->HasStableViewProjection() &&
 		scene->HasStableViewport() && scene->HasStableRenderTarget() && scene->HasStableDepthConvention();
@@ -1342,12 +1436,16 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	int requiredTargets = useTemporal ? (useShadows ? 3 : 2) : 1;
 	const float effectiveShadowStrength = std::clamp(shadowStrength, 0.0f, 1.0f);
 	if (!EnsurePipeline()) {
+		if (useShadows)
+			shadowDiagnostics_.status = FrameEffectsShadowStatus::COMPOSITE_PIPELINE_FAILURE;
 		Reset();
 		if (useShadows)
 			ReleaseShadowTargets();
 		return source;
 	}
 	if (!EnsureTargets(width, height, requiredTargets)) {
+		if (useShadows)
+			shadowDiagnostics_.status = FrameEffectsShadowStatus::COMPOSITE_TARGET_FAILURE;
 		// On memory-constrained devices, preserve temporal processing when the combined
 		// shadow + temporal target set is too expensive. Shadows are the optional part.
 		if (useShadows && useTemporal) {
@@ -1421,6 +1519,8 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	if (useShadows) {
 		Draw::Framebuffer *shadowTarget = useTemporal ? targets_[2] : targets_[0];
 		drawPass(source, shadowTarget, shadowMask_, nullptr, effectiveShadowStrength, 0.0f, 0.0f, false, 0.0f);
+		shadowDiagnostics_.compositeSubmitted = true;
+		shadowDiagnostics_.status = FrameEffectsShadowStatus::COMPOSITED;
 		processed = shadowTarget;
 	}
 

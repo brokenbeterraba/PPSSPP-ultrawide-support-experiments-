@@ -64,6 +64,10 @@ FramebufferManagerCommon::FramebufferManagerCommon(Draw::DrawContext *draw)
 	presentation_ = new PresentationCommon(draw);
 }
 
+bool FramebufferManagerCommon::AreFrameEffectsSupported() const {
+	return FrameEffectsBackendSupported(draw_);
+}
+
 FramebufferManagerCommon::~FramebufferManagerCommon() {
 	DeviceLost();
 

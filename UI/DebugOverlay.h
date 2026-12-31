@@ -9,3 +9,4 @@ void DrawControlMapperOverlay(UIContext *ctx, const Bounds &bounds, const Contro
 void DrawDebugOverlay(UIContext *ctx, const Bounds &bounds, DebugOverlay overlay);
 void DrawCrashDump(UIContext *ctx, const Path &gamePath);
 void DrawFPS(UIContext *ctx, const Bounds &bounds);
+void DrawFrameEffectsDiagnostics(UIContext *ctx, const Bounds &bounds);
