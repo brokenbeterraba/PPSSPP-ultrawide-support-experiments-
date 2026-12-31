@@ -74,7 +74,7 @@ bool DrawEngineCommon::CanReplayShadowGeometry() const {
 		ClipInfoFlags::DepthClamp | ClipInfoFlags::DepthClampFragment |
 		ClipInfoFlags::MinMaxZClip | ClipInfoFlags::MinMaxZDiscard |
 		ClipInfoFlags::CpuCull | ClipInfoFlags::CpuLit | ClipInfoFlags::MinMaxZCheck;
-	return (clipInfoFlags_ & unsafeFlags) == ClipInfoFlags::Empty;
+	return !(clipInfoFlags_ & unsafeFlags);
 }
 
 DrawEngineCommon::DrawEngineCommon() : decoderMap_(32) {
