@@ -606,7 +606,8 @@ static void Cross3(const float a[3], const float b[3], float out[3]) {
 }
 
 static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLight &light,
-	float cameraViewProj[16], float cameraView[16], float lightViewProj[16], float *cameraNear, float *cameraRange) {
+	float cameraViewProj[16], float cameraView[16], float lightViewProj[16], float *cameraNear, float *cameraRange,
+	float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale) {
 	const std::vector<GEFrameShadowVertex> &vertices = scene.ShadowVertices();
 	if (vertices.empty() || !scene.HasStableViewProjection() || !scene.HasStableViewport() ||
 		!scene.HasStableRenderTarget() || !scene.HasStableDepthConvention())
@@ -634,6 +635,20 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 		light.geDirection[0], light.geDirection[1], light.geDirection[2],
 	};
 	if (!light.directional || !light.direction3DValid || !Normalize3(lightDirection))
+		return false;
+
+	// User controls rotate the game's directional light without replacing its native direction.
+	const float azimuth = shadowAzimuthDegrees * 0.017453292519943295f;
+	const float elevation = shadowElevationDegrees * 0.017453292519943295f;
+	const float yawX = lightDirection[0] * std::cos(azimuth) - lightDirection[2] * std::sin(azimuth);
+	const float yawZ = lightDirection[0] * std::sin(azimuth) + lightDirection[2] * std::cos(azimuth);
+	lightDirection[0] = yawX;
+	lightDirection[2] = yawZ;
+	const float pitchY = lightDirection[1] * std::cos(elevation) - lightDirection[2] * std::sin(elevation);
+	const float pitchZ = lightDirection[1] * std::sin(elevation) + lightDirection[2] * std::cos(elevation);
+	lightDirection[1] = pitchY;
+	lightDirection[2] = pitchZ;
+	if (!Normalize3(lightDirection))
 		return false;
 
 	// Build a stable light camera looking from the light toward the captured scene.
@@ -678,10 +693,15 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 		lightMin[2] = std::min(lightMin[2], z); lightMax[2] = std::max(lightMax[2], z);
 	}
 	const float lightPadding = std::max(0.05f, radius * 0.04f);
-	float left = lightMin[0] - lightPadding;
-	float rightBound = lightMax[0] + lightPadding;
-	float bottom = lightMin[1] - lightPadding;
-	float top = lightMax[1] + lightPadding;
+	const float rangeScale = std::clamp(shadowRangeScale, 0.5f, 3.0f);
+	const float centerX = (lightMin[0] + lightMax[0]) * 0.5f;
+	const float centerY = (lightMin[1] + lightMax[1]) * 0.5f;
+	const float halfWidth = std::max(0.05f, (lightMax[0] - lightMin[0]) * 0.5f + lightPadding) * rangeScale;
+	const float halfHeight = std::max(0.05f, (lightMax[1] - lightMin[1]) * 0.5f + lightPadding) * rangeScale;
+	float left = centerX - halfWidth;
+	float rightBound = centerX + halfWidth;
+	float bottom = centerY - halfHeight;
+	float top = centerY + halfHeight;
 	float nearPlane = std::max(0.01f, -lightMax[2] - lightPadding);
 	float farPlane = std::max(nearPlane + 0.1f, -lightMin[2] + lightPadding);
 	if (rightBound - left < 0.01f || top - bottom < 0.01f || farPlane <= nearPlane)
@@ -872,7 +892,8 @@ bool FrameEffects::EnsureShadowTargets(int width, int height) {
 	return true;
 }
 
-bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int height, float filterRadius) {
+bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int height, float filterRadius,
+	float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale) {
 	const GEFrameSceneLight *light = scene.PreferredLight();
 	if (!light || !light->enabled || !light->directional || !light->direction3DValid ||
 		!scene.HasShadowGeometry() || !scene.HasStableViewProjection() ||
@@ -887,7 +908,8 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	float cameraRange = 0.0f;
 	if (!BuildShadowMatrices(scene, *light,
 		receiverUniforms.cameraViewProj, receiverUniforms.cameraView,
-		receiverUniforms.lightViewProj, &cameraNear, &cameraRange))
+		receiverUniforms.lightViewProj, &cameraNear, &cameraRange,
+		shadowAzimuthDegrees, shadowElevationDegrees, shadowRangeScale))
 		return false;
 
 	memcpy(depthUniforms.lightViewProj, receiverUniforms.lightViewProj, sizeof(depthUniforms.lightViewProj));
@@ -1079,7 +1101,7 @@ void FrameEffects::Reset() {
 	lastProcessedFrame_ = -1;
 }
 
-Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber, float shadowStrength, float shadowDistancePixels) {
+Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber, float shadowStrength, float shadowDistancePixels, float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale) {
 	const float shadowFilterRadius = 1.0f + (std::clamp(shadowDistancePixels, 5.0f, 80.0f) - 5.0f) / 18.75f;
 	if (!source || !draw_)
 		return source;
@@ -1128,7 +1150,8 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	} else {
 		shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
 	}
-	if (useShadows && !RenderShadowMap(*scene, width, height, shadowFilterRadius))
+	if (useShadows && !RenderShadowMap(*scene, width, height, shadowFilterRadius,
+		shadowAzimuthDegrees, shadowElevationDegrees, shadowRangeScale))
 		useShadows = false;
 	// Preserve a same-resolution allocation-failure latch so a low-memory device
 	// doesn't attempt the same framebuffer allocation on every emulated frame.
