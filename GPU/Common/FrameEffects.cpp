@@ -605,6 +605,19 @@ static void Cross3(const float a[3], const float b[3], float out[3]) {
 	out[2] = a[0] * b[1] - a[1] * b[0];
 }
 
+static bool IsShadowVertexCameraVisible(const float cameraViewProj[16], const GEFrameShadowVertex &vertex, float margin = 1.15f) {
+	const float *p = vertex.position;
+	const float clipX = cameraViewProj[0] * p[0] + cameraViewProj[4] * p[1] + cameraViewProj[8] * p[2] + cameraViewProj[12];
+	const float clipY = cameraViewProj[1] * p[0] + cameraViewProj[5] * p[1] + cameraViewProj[9] * p[2] + cameraViewProj[13];
+	const float clipW = cameraViewProj[3] * p[0] + cameraViewProj[7] * p[1] + cameraViewProj[11] * p[2] + cameraViewProj[15];
+	if (!std::isfinite(clipX) || !std::isfinite(clipY) || !std::isfinite(clipW) || clipW <= 0.0001f)
+		return false;
+	const float ndcX = clipX / clipW;
+	const float ndcY = clipY / clipW;
+	return std::isfinite(ndcX) && std::isfinite(ndcY) &&
+		ndcX >= -margin && ndcX <= margin && ndcY >= -margin && ndcY <= margin;
+}
+
 static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLight &light,
 	float cameraViewProj[16], float cameraView[16], float lightViewProj[16], float *cameraNear, float *cameraRange,
 	float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale, float shadowVerticalScale) {
@@ -613,14 +626,35 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 		!scene.HasStableRenderTarget() || !scene.HasStableDepthConvention())
 		return false;
 
+	// Build the exact camera transform first. The shadow volume is bounded by the
+	// camera-visible scene, not by every PSP draw submitted (some games submit
+	// off-screen and rear-facing geometry for their own culling strategies).
+	BuildViewMatrix43(scene.ViewMatrix(), cameraView);
+	MultiplyMatrix4(scene.ProjectionMatrix(), cameraView, cameraViewProj);
+	const float rtScaleX = 2.0f / (float)scene.RenderTargetWidth();
+	const float rtScaleY = 2.0f / (float)scene.RenderTargetHeight();
+	const float rtOffsetX = (scene.ViewportXCenter() + (float)scene.RenderTargetOffsetX()) * rtScaleX - 1.0f;
+	const float rtOffsetY = (scene.ViewportYCenter() + (float)scene.RenderTargetOffsetY()) * rtScaleY - 1.0f;
+	for (int column = 0; column < 4; ++column) {
+		const float w = cameraViewProj[column * 4 + 3];
+		cameraViewProj[column * 4 + 0] = scene.ViewportXScale() * rtScaleX * cameraViewProj[column * 4 + 0] + rtOffsetX * w;
+		cameraViewProj[column * 4 + 1] = scene.ViewportYScale() * rtScaleY * cameraViewProj[column * 4 + 1] + rtOffsetY * w;
+	}
+
 	float boundsMin[3] = { FLT_MAX, FLT_MAX, FLT_MAX };
 	float boundsMax[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+	size_t visibleVertexCount = 0;
 	for (const GEFrameShadowVertex &vertex : vertices) {
+		if (!IsShadowVertexCameraVisible(cameraViewProj, vertex))
+			continue;
+		++visibleVertexCount;
 		for (int axis = 0; axis < 3; ++axis) {
 			boundsMin[axis] = std::min(boundsMin[axis], vertex.position[axis]);
 			boundsMax[axis] = std::max(boundsMax[axis], vertex.position[axis]);
 		}
 	}
+	if (visibleVertexCount < 3)
+		return false;
 	const float center[3] = {
 		(boundsMin[0] + boundsMax[0]) * 0.5f,
 		(boundsMin[1] + boundsMax[1]) * 0.5f,
@@ -684,6 +718,8 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 	float lightMin[3] = { FLT_MAX, FLT_MAX, FLT_MAX };
 	float lightMax[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
 	for (const GEFrameShadowVertex &vertex : vertices) {
+		if (!IsShadowVertexCameraVisible(cameraViewProj, vertex))
+			continue;
 		const float *p = vertex.position;
 		const float x = lightView[0] * p[0] + lightView[4] * p[1] + lightView[8] * p[2] + lightView[12];
 		const float y = lightView[1] * p[0] + lightView[5] * p[1] + lightView[9] * p[2] + lightView[13];
@@ -725,25 +761,11 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 	lightProjection[15] = 1.0f;
 	MultiplyMatrix4(lightProjection, lightView, lightViewProj);
 
-	BuildViewMatrix43(scene.ViewMatrix(), cameraView);
-	MultiplyMatrix4(scene.ProjectionMatrix(), cameraView, cameraViewProj);
-
-	// Match the exact hardware vertex shader transform:
-	// (clip * GE viewport scale / w + GE center + RT offset) * (2 / RT size) - 1.
-	// Do not hardcode 480x272: the active framebuffer may be internally upscaled.
-	const float rtScaleX = 2.0f / (float)scene.RenderTargetWidth();
-	const float rtScaleY = 2.0f / (float)scene.RenderTargetHeight();
-	const float rtOffsetX = (scene.ViewportXCenter() + (float)scene.RenderTargetOffsetX()) * rtScaleX - 1.0f;
-	const float rtOffsetY = (scene.ViewportYCenter() + (float)scene.RenderTargetOffsetY()) * rtScaleY - 1.0f;
-	for (int column = 0; column < 4; ++column) {
-		const float w = cameraViewProj[column * 4 + 3];
-		cameraViewProj[column * 4 + 0] = scene.ViewportXScale() * rtScaleX * cameraViewProj[column * 4 + 0] + rtOffsetX * w;
-		cameraViewProj[column * 4 + 1] = scene.ViewportYScale() * rtScaleY * cameraViewProj[column * 4 + 1] + rtOffsetY * w;
-	}
-
 	float minCameraDepth = FLT_MAX;
 	float maxCameraDepth = 0.0f;
 	for (const GEFrameShadowVertex &vertex : vertices) {
+		if (!IsShadowVertexCameraVisible(cameraViewProj, vertex))
+			continue;
 		const float *p = vertex.position;
 		const float cameraZ = cameraView[2] * p[0] + cameraView[6] * p[1] + cameraView[10] * p[2] + cameraView[14];
 		const float distance = -cameraZ;
@@ -953,6 +975,15 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 		if (draw.vertexCount < 3 || draw.indexCount < 3 ||
 			draw.firstVertex + draw.vertexCount > vertices.size() ||
 			draw.firstIndex + draw.indexCount > indices.size())
+			continue;
+		bool cameraVisible = false;
+		for (size_t vertexIndex = 0; vertexIndex < draw.vertexCount; ++vertexIndex) {
+			if (IsShadowVertexCameraVisible(receiverUniforms.cameraViewProj, vertices[draw.firstVertex + vertexIndex])) {
+				cameraVisible = true;
+				break;
+			}
+		}
+		if (!cameraVisible)
 			continue;
 		draw_->DrawIndexedUP(&vertices[draw.firstVertex], (int)draw.vertexCount,
 			&indices[draw.firstIndex], (int)draw.indexCount);
