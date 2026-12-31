@@ -194,18 +194,10 @@ struct alignas(16) FrameEffectsUniforms {
 	float temporalStrength;
 	float motionBlurStrength;
 	float historyValid;
-	float lightVectorX;
-	float lightVectorY;
-	float lightIsPosition;
-	float shadowStepPixels;
-	float shadowDepthBias;
-	float lightValid;
 	float effectMode;
-	float depthReversed;
-	float depthFar;
-	float depthScale;
+	float padding;
 };
-static_assert(sizeof(FrameEffectsUniforms) == 64, "FrameEffects uniform offsets must match the 64-byte buffer");
+static_assert(sizeof(FrameEffectsUniforms) == 32, "FrameEffects uniform offsets must match the 32-byte buffer");
 
 static const InputDef g_frameEffectsInputs[] = {
 	{ "vec2", "a_position", Draw::SEM_POSITION },
@@ -220,15 +212,7 @@ static const UniformDef g_frameEffectsUniformDefs[] = {
 	{ "float", "temporalStrength", 2 },
 	{ "float", "motionBlurStrength", 3 },
 	{ "float", "historyValid", 4 },
-	{ "vec2", "lightVector", 5 },
-	{ "float", "lightIsPosition", 6 },
-	{ "float", "shadowStepPixels", 7 },
-	{ "float", "shadowDepthBias", 8 },
-	{ "float", "lightValid", 9 },
-	{ "float", "effectMode", 10 },
-	{ "float", "depthReversed", 11 },
-	{ "float", "depthFar", 12 },
-	{ "float", "depthScale", 13 },
+	{ "float", "effectMode", 5 },
 };
 static const UniformBufferDesc g_frameEffectsUniformDesc = {
 	sizeof(FrameEffectsUniforms),
@@ -238,15 +222,7 @@ static const UniformBufferDesc g_frameEffectsUniformDesc = {
 		{ "temporalStrength", -1, 2, UniformType::FLOAT1, 12 },
 		{ "motionBlurStrength", -1, 3, UniformType::FLOAT1, 16 },
 		{ "historyValid", -1, 4, UniformType::FLOAT1, 20 },
-		{ "lightVector", -1, 5, UniformType::FLOAT2, 24 },
-		{ "lightIsPosition", -1, 6, UniformType::FLOAT1, 32 },
-		{ "shadowStepPixels", -1, 7, UniformType::FLOAT1, 36 },
-		{ "shadowDepthBias", -1, 8, UniformType::FLOAT1, 40 },
-		{ "lightValid", -1, 9, UniformType::FLOAT1, 44 },
-		{ "effectMode", -1, 10, UniformType::FLOAT1, 48 },
-		{ "depthReversed", -1, 11, UniformType::FLOAT1, 52 },
-		{ "depthFar", -1, 12, UniformType::FLOAT1, 56 },
-		{ "depthScale", -1, 13, UniformType::FLOAT1, 60 },
+		{ "effectMode", -1, 5, UniformType::FLOAT1, 24 },
 	}
 };
 static constexpr uint64_t kFrameEffectsMaxTargetBytes = 16ull * 1024ull * 1024ull;
@@ -1191,44 +1167,15 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		lastOutputIndex_ = 0;
 	}
 
-	float lightVectorX = 0.0f;
-	float lightVectorY = 0.0f;
-	float lightIsPosition = 0.0f;
-	float lightValid = 0.0f;
-	const float depthReversed = useShadows && scene->DepthReversed() ? 1.0f : 0.0f;
-	const float depthFar = useShadows ? scene->DepthFar() : 1.0f;
-	const float depthScale = useShadows ? scene->DepthScale() : 1.0f;
-	if (useShadows && shadowLight) {
-		const GEFrameSceneLight *light = shadowLight;
-		if (light->enabled && light->screenVectorValid) {
-			lightVectorX = light->screenVector[0];
-			lightVectorY = light->screenVector[1];
-			lightIsPosition = light->screenVectorIsPosition ? 1.0f : 0.0f;
-			if (lightIsPosition < 0.5f) {
-				const float lengthSq = lightVectorX * lightVectorX + lightVectorY * lightVectorY;
-				if (lengthSq > 0.000001f) {
-					const float invLength = 1.0f / std::sqrt(lengthSq);
-					lightVectorX *= invLength;
-					lightVectorY *= invLength;
-					lightValid = 1.0f;
-				}
-			} else if (lightVectorX >= -1.0f && lightVectorX <= 2.0f && lightVectorY >= -1.0f && lightVectorY <= 2.0f) {
-				lightValid = 1.0f;
-			}
-		}
-	}
-
 	// Both passes share one pipeline, but use separate targets. Temporal clipping
-	// therefore sees the already shaded color, not the unshaded source neighbors.
+	// therefore sees the already shaded source neighbors from the shadow-composited frame.
 	auto drawPass = [&](Draw::Framebuffer *input, Draw::Framebuffer *output, Draw::Framebuffer *shadowMaskInput,
 		Draw::Framebuffer *historyInput, float passShadowStrength, float temporalStrength,
-		float motionBlurStrength, float passShadowStepPixels, bool historyValid, float effectMode) {
+		float motionBlurStrength, bool historyValid, float effectMode) {
 		const FrameEffectsUniforms uniforms{
 			1.0f / (float)width, 1.0f / (float)height,
 			passShadowStrength, temporalStrength, motionBlurStrength,
-			historyValid ? 1.0f : 0.0f,
-			lightVectorX, lightVectorY, lightIsPosition,
-			passShadowStepPixels, 0.0010f, lightValid, effectMode, depthReversed, depthFar, depthScale,
+			historyValid ? 1.0f : 0.0f, effectMode, 0.0f,
 		};
 		Draw::RenderPassInfo pass{};
 		pass.color = Draw::RPAction::DONT_CARE;
@@ -1263,7 +1210,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	Draw::Framebuffer *processed = source;
 	if (useShadows) {
 		Draw::Framebuffer *shadowTarget = useTemporal ? targets_[2] : targets_[0];
-		drawPass(source, shadowTarget, shadowMask_, nullptr, effectiveShadowStrength, 0.0f, 0.0f, 0.0f, false, 0.0f);
+		drawPass(source, shadowTarget, shadowMask_, nullptr, effectiveShadowStrength, 0.0f, 0.0f, false, 0.0f);
 		processed = shadowTarget;
 	}
 
