@@ -979,9 +979,11 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 void FrameEffects::Prepare(bool contactShadows, bool temporalAA, bool motionBlur) {
 	if (!draw_)
 		return;
-	const bool depthSamplingAvailable = draw_->GetDeviceCaps().textureDepthSupported;
-	if (temporalAA || motionBlur || (contactShadows && depthSamplingAvailable))
+	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
+	if (temporalAA || motionBlur || (contactShadows && caps.textureDepthSupported))
 		EnsurePipeline();
+	if (contactShadows && caps.textureDepthSupported && caps.fragmentShaderFullPrecisionFloat)
+		EnsureShadowPipelines();
 }
 
 bool FrameEffects::EnsureTargets(int width, int height, int targetCount) {
@@ -1118,21 +1120,17 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	}
 	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
 	const GEFrameSceneLight *shadowLight = scene ? scene->PreferredLight() : nullptr;
-	bool useShadows = contactShadows && source->HasDepthStencil() && caps.textureDepthSupported &&
-		caps.fragmentShaderFullPrecisionFloat && scene && scene->HasStableDepthConvention() &&
-		shadowLight && shadowLight->screenVectorValid;
-	const bool useTemporal = temporalAA || motionBlur;
-	if (!useShadows && !useTemporal) {
-		ReleaseTargets();
-		shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
-		return source;
-	}
 	const int width = source->Width();
 	const int height = source->Height();
+	bool useShadows = contactShadows && caps.textureDepthSupported &&
+		caps.fragmentShaderFullPrecisionFloat && scene && scene->HasShadowGeometry() &&
+		scene->HasStableDepthConvention() && scene->HasStableViewProjection() && scene->HasStableViewport() &&
+		shadowLight && shadowLight->enabled && shadowLight->directional && shadowLight->direction3DValid;
+	const bool useTemporal = temporalAA || motionBlur;
 	if (useShadows && useTemporal) {
 		if (shadowFallbackWidth_ == width && shadowFallbackHeight_ == height) {
 			// This resolution already failed the combined allocation once. Do not retry
-			// three targets on every frame while the temporal-only fallback is active.
+			// the shadow-composite intermediate on every frame while temporal-only is active.
 			useShadows = false;
 		} else {
 			shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
@@ -1140,10 +1138,17 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	} else {
 		shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
 	}
+	if (useShadows && !RenderShadowMap(*scene, width, height))
+		useShadows = false;
+	if (!useShadows)
+		ReleaseShadowTargets();
+	if (!useShadows && !useTemporal) {
+		ReleaseTargets();
+		shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
+		return source;
+	}
 	int requiredTargets = useTemporal ? (useShadows ? 3 : 2) : 1;
 	const float effectiveShadowStrength = std::clamp(shadowStrength, 0.0f, 1.0f);
-	// Five depth samples are taken along each ray; this setting controls their maximum screen-space reach.
-	const float shadowStepPixels = std::clamp(shadowDistancePixels, 5.0f, 80.0f) / 5.0f;
 	if (!EnsurePipeline()) {
 		Reset();
 		return source;
@@ -1154,8 +1159,9 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		if (useShadows && useTemporal) {
 			shadowFallbackWidth_ = width;
 			shadowFallbackHeight_ = height;
-			WARN_LOG(Log::G3D, "FrameEffects: combined shadow/temporal targets unavailable; retrying temporal effects without contact shadows");
+			WARN_LOG(Log::G3D, "FrameEffects: shadow/temporal targets unavailable; retrying temporal effects without shadows");
 			useShadows = false;
+			ReleaseShadowTargets();
 			requiredTargets = 2;
 			if (!EnsureTargets(width, height, requiredTargets)) {
 				Reset();
@@ -1205,7 +1211,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 
 	// Both passes share one pipeline, but use separate targets. Temporal clipping
 	// therefore sees the already shaded color, not the unshaded source neighbors.
-	auto drawPass = [&](Draw::Framebuffer *input, Draw::Framebuffer *output, Draw::Framebuffer *depthInput,
+	auto drawPass = [&](Draw::Framebuffer *input, Draw::Framebuffer *output, Draw::Framebuffer *shadowMaskInput,
 		Draw::Framebuffer *historyInput, float passShadowStrength, float temporalStrength,
 		float motionBlurStrength, float passShadowStepPixels, bool historyValid, float effectMode) {
 		const FrameEffectsUniforms uniforms{
@@ -1226,8 +1232,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		draw_->BindFramebufferAsRenderTarget(output, pass, pass.tag);
 		// ARRAY_ON_VULKAN samplers require the all-layers 2D-array view, even for a one-layer target.
 		draw_->BindFramebufferAsTexture(input, 0, Draw::Aspect::COLOR_BIT, -1);
-		draw_->BindFramebufferAsTexture(depthInput ? depthInput : input, 1,
-			depthInput ? Draw::Aspect::DEPTH_BIT : Draw::Aspect::COLOR_BIT, -1);
+		draw_->BindFramebufferAsTexture(shadowMaskInput ? shadowMaskInput : input, 1, Draw::Aspect::COLOR_BIT, -1);
 		draw_->BindFramebufferAsTexture(historyInput ? historyInput : input, 2, Draw::Aspect::COLOR_BIT, -1);
 		Draw::SamplerState *samplers[3] = { sampler_, sampler_, sampler_ };
 		draw_->BindSamplerStates(0, 3, samplers);
@@ -1249,7 +1254,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	Draw::Framebuffer *processed = source;
 	if (useShadows) {
 		Draw::Framebuffer *shadowTarget = useTemporal ? targets_[2] : targets_[0];
-		drawPass(source, shadowTarget, source, nullptr, effectiveShadowStrength, 0.0f, 0.0f, shadowStepPixels, false, 0.0f);
+		drawPass(source, shadowTarget, shadowMask_, nullptr, effectiveShadowStrength, 0.0f, 0.0f, 0.0f, false, 0.0f);
 		processed = shadowTarget;
 	}
 
