@@ -566,7 +566,8 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
 	const GEFrameSceneLight *shadowLight = scene ? scene->PreferredLight() : nullptr;
 	bool useShadows = contactShadows && source->HasDepthStencil() && caps.textureDepthSupported &&
-		scene && scene->HasStableDepthConvention() && shadowLight && shadowLight->screenVectorValid;
+		caps.fragmentShaderFullPrecisionFloat && scene && scene->HasStableDepthConvention() &&
+		shadowLight && shadowLight->screenVectorValid;
 	const bool useTemporal = temporalAA || motionBlur;
 	if (!useShadows && !useTemporal) {
 		ReleaseTargets();
