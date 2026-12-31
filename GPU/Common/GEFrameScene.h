@@ -318,8 +318,13 @@ public:
 		constexpr size_t kMaxShadowDraws = 1024;
 		if (!captureLights_ || shadowGeometryOverflow_ || !decoded || !indices || !worldMatrix ||
 			vertexCount < 3 || vertexCount > 65535 || positionOffset > stride || stride - positionOffset < sizeof(float) * 3 ||
-			indexCount < 3 || indexCount % 3 != 0 || shadowDraws_.size() >= kMaxShadowDraws)
+			indexCount < 3 || indexCount % 3 != 0)
 			return false;
+		if (shadowDraws_.size() >= kMaxShadowDraws) {
+			// Never render a silently truncated shadow map after exhausting the draw table.
+			shadowGeometryOverflow_ = true;
+			return false;
+		}
 		const size_t bytes = (size_t)vertexCount * sizeof(GEFrameShadowVertex) + (size_t)indexCount * sizeof(u16) + sizeof(GEFrameShadowDraw);
 		if (bytes > kMaxShadowGeometryBytes - shadowGeometryBytes_) {
 			shadowGeometryOverflow_ = true;
