@@ -2073,7 +2073,8 @@ void FramebufferManagerCommon::PrepareCopyDisplayToOutput(const DisplayLayoutCon
 			frameEffectsSupported && g_Config.bFrameEffectsTemporalAA,
 			frameEffectsSupported && g_Config.bFrameEffectsMotionBlur, videoPlaying, frameScene, gpuStats.totals.numFlips,
 			g_Config.fFrameEffectsShadowStrength, g_Config.fFrameEffectsShadowDistance,
-			g_Config.fFrameEffectsShadowAzimuth, g_Config.fFrameEffectsShadowElevation, g_Config.fFrameEffectsShadowRange);
+			g_Config.fFrameEffectsShadowAzimuth, g_Config.fFrameEffectsShadowElevation, g_Config.fFrameEffectsShadowRange,
+			g_Config.iFrameEffectsShadowResolution, g_Config.fFrameEffectsShadowVerticalScale);
 		presentation_->SourceFramebuffer(displayFramebuffer ? displayFramebuffer : vfb->fbo, actualWidth, actualHeight);
 		// The custom GPU effects run before, and remain compatible with, the user's
 		// configured legacy post-shader chain.
