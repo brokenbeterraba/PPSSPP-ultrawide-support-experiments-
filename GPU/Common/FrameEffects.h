@@ -18,6 +18,7 @@ enum class FrameEffectsShadowStatus {
 	MISSING_CAMERA,
 	MISSING_VIEWPORT,
 	MISSING_RENDER_TARGET,
+	MISSING_RASTER_STATE,
 	INVALID_DEPTH_CONVENTION,
 	NO_GEOMETRY,
 	MATRIX_FAILURE,
@@ -59,6 +60,13 @@ struct FrameEffectsShadowDiagnostics {
 	float viewportXCenter = 0.0f;
 	float viewportYScale = 0.0f;
 	float viewportYCenter = 0.0f;
+	float viewportZScale = 0.0f;
+	float viewportZCenter = 0.0f;
+	float rasterOffsetX = 0.0f;
+	float rasterOffsetY = 0.0f;
+	bool nonBufferedFlip = false;
+	bool preRotation = false;
+	int displayRotation = 0;
 	float depthFar = 1.0f;
 	float cameraNear = 0.0f;
 	float cameraRange = 0.0f;

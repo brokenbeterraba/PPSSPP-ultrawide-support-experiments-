@@ -62,6 +62,13 @@ public:
 		depthReversed_ = false;
 		depthFar_ = 1.0f;
 		depthScale_ = 1.0f;
+		viewportZScale_ = 0.0f;
+		viewportZCenter_ = 0.0f;
+		rasterStateCaptured_ = false;
+		rasterOffsetX_ = rasterOffsetY_ = 0.0f;
+		nonBufferedFlip_ = false;
+		preRotation_ = false;
+		displayRotation_ = 0;
 		viewportCaptured_ = false;
 		viewportStable_ = true;
 		viewportXScale_ = viewportYScale_ = 0.0f;
@@ -88,27 +95,49 @@ public:
 	}
 
 	void CaptureDepthConvention(float viewportZScale, float viewportZCenter) {
-		const float absScale = viewportZScale < 0.0f ? -viewportZScale : viewportZScale;
+		const float absScale = std::fabs(viewportZScale);
 		if (!captureLights_ || !std::isfinite(viewportZScale) || !std::isfinite(viewportZCenter) || absScale < 1.0f) {
 			depthConventionValid_ = false;
 			return;
 		}
 		const bool reversed = viewportZScale < 0.0f;
 		const float scale = 32767.5f / absScale;
-		const float rawFar = (viewportZCenter + viewportZScale) / 65535.0f;
-		if (!std::isfinite(scale) || !std::isfinite(rawFar) || rawFar < 0.0f || rawFar > 1.0f) {
+		const float nearDepth = (viewportZCenter - viewportZScale) / 65536.0f;
+		const float farDepth = (viewportZCenter + viewportZScale) / 65536.0f;
+		if (!std::isfinite(scale) || !std::isfinite(nearDepth) || !std::isfinite(farDepth) ||
+			nearDepth < 0.0f || nearDepth > 1.0f || farDepth < 0.0f || farDepth > 1.0f) {
 			depthConventionValid_ = false;
 			return;
 		}
-		const float farDepth = reversed ? 1.0f - rawFar : rawFar;
 		if (!depthConventionCaptured_) {
 			depthReversed_ = reversed;
 			depthScale_ = scale;
 			depthFar_ = farDepth;
+			viewportZScale_ = viewportZScale;
+			viewportZCenter_ = viewportZCenter;
 			depthConventionCaptured_ = true;
 		} else if (depthReversed_ != reversed || std::fabs(depthScale_ - scale) > 0.001f ||
-			std::fabs(depthFar_ - farDepth) > 0.001f) {
+			std::fabs(depthFar_ - farDepth) > 0.001f ||
+			std::fabs(viewportZScale_ - viewportZScale) > 0.01f ||
+			std::fabs(viewportZCenter_ - viewportZCenter) > 0.01f) {
 			depthConventionValid_ = false;
+		}
+	}
+
+	void CaptureRasterState(float rasterOffsetX, float rasterOffsetY, bool nonBufferedFlip,
+		bool preRotation, int displayRotation) {
+		if (!captureLights_ || !viewProjectionCaptured_ ||
+			!std::isfinite(rasterOffsetX) || !std::isfinite(rasterOffsetY))
+			return;
+		if (preRotation && (displayRotation < 0 || displayRotation > 3))
+			return;
+		if (!rasterStateCaptured_) {
+			rasterOffsetX_ = rasterOffsetX;
+			rasterOffsetY_ = rasterOffsetY;
+			nonBufferedFlip_ = nonBufferedFlip;
+			preRotation_ = preRotation;
+			displayRotation_ = displayRotation;
+			rasterStateCaptured_ = true;
 		}
 	}
 
@@ -160,6 +189,14 @@ public:
 	float ViewportXCenter() const { return viewportXCenter_; }
 	float ViewportYScale() const { return viewportYScale_; }
 	float ViewportYCenter() const { return viewportYCenter_; }
+	float ViewportZScale() const { return viewportZScale_; }
+	float ViewportZCenter() const { return viewportZCenter_; }
+	float RasterOffsetX() const { return rasterOffsetX_; }
+	float RasterOffsetY() const { return rasterOffsetY_; }
+	bool NonBufferedFlip() const { return nonBufferedFlip_; }
+	bool PreRotation() const { return preRotation_; }
+	int DisplayRotationValue() const { return displayRotation_; }
+	bool HasStableRasterState() const { return rasterStateCaptured_; }
 
 	void CaptureViewProjection(const float *view, const float *projection) {
 		if (!captureLights_ || !view || !projection)
@@ -257,7 +294,7 @@ public:
 	// require a directional light from the emulated PSP game.
 	bool ShadowReplayPreflightReady() const {
 		return HasShadowGeometry() && HasStableViewProjection() &&
-			HasStableViewport() && HasStableRenderTarget() && HasStableDepthConvention();
+			HasStableViewport() && HasStableRenderTarget() && HasStableDepthConvention() && HasStableRasterState();
 	}
 
 	// Lightweight census of draw batches; geometry capture below is stricter than
@@ -420,6 +457,14 @@ private:
 	float viewportXCenter_ = 0.0f;
 	float viewportYScale_ = 0.0f;
 	float viewportYCenter_ = 0.0f;
+	float viewportZScale_ = 0.0f;
+	float viewportZCenter_ = 0.0f;
+	bool rasterStateCaptured_ = false;
+	float rasterOffsetX_ = 0.0f;
+	float rasterOffsetY_ = 0.0f;
+	bool nonBufferedFlip_ = false;
+	bool preRotation_ = false;
+	int displayRotation_ = 0;
 	bool renderTargetCaptured_ = false;
 	bool renderTargetStable_ = true;
 	int renderTargetWidth_ = 0;

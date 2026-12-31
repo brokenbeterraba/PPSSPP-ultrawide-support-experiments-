@@ -656,6 +656,7 @@ static const char *FrameEffectsShadowStatusName(FrameEffectsShadowStatus status)
 	case FrameEffectsShadowStatus::MISSING_CAMERA: return "CAMERA MATRIX NOT STABLE";
 	case FrameEffectsShadowStatus::MISSING_VIEWPORT: return "VIEWPORT NOT STABLE";
 	case FrameEffectsShadowStatus::MISSING_RENDER_TARGET: return "RENDER TARGET NOT STABLE";
+	case FrameEffectsShadowStatus::MISSING_RASTER_STATE: return "RASTER/OFFSET/ROTATION NOT CAPTURED";
 	case FrameEffectsShadowStatus::INVALID_DEPTH_CONVENTION: return "DEPTH RANGE NOT STABLE";
 	case FrameEffectsShadowStatus::NO_GEOMETRY: return "NO REPLAYABLE GEOMETRY CAPTURED";
 	case FrameEffectsShadowStatus::MATRIX_FAILURE: return "CAMERA/LIGHT MATRIX OR CLIPPING FAILED";
@@ -693,6 +694,7 @@ void DrawFrameEffectsDiagnostics(UIContext *ctx, const Bounds &bounds) {
 		"Status: %s\n"
 		"Depth: %s  far=%.3f  |  crash-safe: %s\n"
 		"Scene RT: %dx%d  offset=(%d,%d)  viewport=(%.2f,%.2f / %.2f,%.2f)\n"
+		"Raster: (%.2f,%.2f)  Z viewport: scale=%.1f center=%.1f  rotate=%d  flips=%d/%d\n"
 		"Capture: %u batches  %u vertices  %u indices  %u bytes%s\n"
 		"Replay: %u candidates  rejected skin=%u clip=%u state=%u primitive=%u\n"
 		"Camera world: X %.2f  Y %.2f  Z %.2f\n"
@@ -705,6 +707,8 @@ void DrawFrameEffectsDiagnostics(UIContext *ctx, const Bounds &bounds) {
 		d.depthReversed ? "REVERSED" : "NORMAL", d.depthFar, safeMode ? "SAFE" : "ARMED",
 		d.renderTargetWidth, d.renderTargetHeight, d.renderTargetOffsetX, d.renderTargetOffsetY,
 		d.viewportXScale, d.viewportXCenter, d.viewportYScale, d.viewportYCenter,
+		d.rasterOffsetX, d.rasterOffsetY, d.viewportZScale, d.viewportZCenter,
+		d.displayRotation, d.nonBufferedFlip ? 1 : 0, d.preRotation ? 1 : 0,
 		d.capturedDraws, d.capturedVertices, d.capturedIndices, d.captureBytes, d.geometryOverflow ? " OVERFLOW" : "",
 		d.replayCandidates, d.rejectedSkinned, d.rejectedClipped, d.rejectedState, d.rejectedPrimitive,
 		d.cameraPosition[0], d.cameraPosition[1], d.cameraPosition[2],

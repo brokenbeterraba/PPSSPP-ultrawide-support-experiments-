@@ -28,6 +28,7 @@
 #include "Common/Math/CrossSIMD.h"
 #include "Common/Math/lin/matrix4x4.h"
 #include "Common/TimeUtil.h"
+#include "Common/System/Display.h"
 #include "Core/System.h"
 #include "Core/Config.h"
 #include "GPU/GPUCommon.h"
@@ -1607,6 +1608,9 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 		frameScene_.CaptureRenderTarget((int)gstate_c.curRTWidth, (int)gstate_c.curRTHeight,
 			gstate_c.curRTOffsetX, gstate_c.curRTOffsetY);
 		frameScene_.CaptureDepthConvention(gstate.getViewportZScale(), gstate.getViewportZCenter());
+		frameScene_.CaptureRasterState(gstate.getOffsetX(), gstate.getOffsetY(),
+			gstate_c.Use(GPU_USE_NONBUFFERED_FLIP), gstate_c.Use(GPU_USE_PRE_ROTATION),
+			static_cast<int>(g_display.rotation));
 		for (int lightIndex = 0; lightIndex < GEFrameScene::MAX_LIGHTS; ++lightIndex) {
 			GEFrameSceneLight light{};
 			light.enabled = gstate.isLightingEnabled() && gstate.isLightChanEnabled(lightIndex);

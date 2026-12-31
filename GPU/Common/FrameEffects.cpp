@@ -408,6 +408,8 @@ static bool BuildShadowDepthPipeline(Draw::DrawContext *draw, Draw::Pipeline **p
 	vertexWriter.BeginVSMain(g_shadowInputs, g_shadowDepthUniforms, g_shadowDepthVaryings);
 	vertexWriter.C("  v_unused = 0.0;\n");
 	vertexWriter.C("  gl_Position = lightViewProj * vec4(a_position, 1.0);\n");
+	if (language.viewportYSign[0] != '\0')
+		vertexWriter.C("  gl_Position.y *= -1.0;\n");
 	if (language.depthMinusOneToOne && ShaderLanguageIsOpenGL(language.shaderLanguage)) {
 		// The shadow matrix uses 0..1 depth. GLES clips in -1..1; convert only
 		// the raster position, while gl_FragCoord.z remains normalized 0..1.
@@ -490,15 +492,12 @@ static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline 
 	vertexWriter.C("  vec4 worldPosition = vec4(a_position, 1.0);\n");
 	vertexWriter.C("  vec4 cameraClip = cameraViewProj * worldPosition;\n");
 	vertexWriter.C("  v_lightClip = lightViewProj * worldPosition;\n");
+	vertexWriter.C("  float cameraDepth = cameraClip.z * cameraParams.x + cameraClip.w * cameraParams.y;\n");
 	vertexWriter.C("  if (cameraClip.w <= 0.0001) {\n    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n  } else {\n");
-	if (depthReversed) {
-		if (language.depthMinusOneToOne && ShaderLanguageIsOpenGL(language.shaderLanguage)) {
-			vertexWriter.C("    gl_Position = vec4(cameraClip.xy, -cameraClip.z, cameraClip.w);\n");
-		} else {
-			vertexWriter.C("    gl_Position = vec4(cameraClip.xy, cameraClip.w - cameraClip.z, cameraClip.w);\n");
-		}
+	if (language.depthMinusOneToOne && ShaderLanguageIsOpenGL(language.shaderLanguage)) {
+		vertexWriter.C("    gl_Position = vec4(cameraClip.xy, cameraDepth * 2.0 - cameraClip.w, cameraClip.w);\n");
 	} else {
-		vertexWriter.C("    gl_Position = cameraClip;\n");
+		vertexWriter.C("    gl_Position = vec4(cameraClip.xy, cameraDepth, cameraClip.w);\n");
 	}
 	vertexWriter.C("  }\n");
 	vertexWriter.EndVSMain(g_shadowReceiverVaryings);
@@ -512,6 +511,8 @@ static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline 
 	fragmentWriter.C("  if (v_lightClip.w > 0.0001) {\n");
 	fragmentWriter.C("    vec3 lightNdc = v_lightClip.xyz / v_lightClip.w;\n");
 	fragmentWriter.C("    vec2 shadowUV = lightNdc.xy * 0.5 + vec2(0.5);\n");
+	if (language.viewportYSign[0] != '\0')
+		fragmentWriter.C("    shadowUV.y = 1.0 - shadowUV.y;\n");
 	fragmentWriter.C("    float receiverDepth = lightNdc.z * shadowParams.x + shadowParams.y;\n");
 	fragmentWriter.C("    if (shadowUV.x >= 0.0 && shadowUV.x <= 1.0 && shadowUV.y >= 0.0 && shadowUV.y <= 1.0 && receiverDepth >= 0.0 && receiverDepth <= 1.0) {\n");
 	fragmentWriter.C("      float occlusion = 0.0;\n");
@@ -626,14 +627,14 @@ struct ShadowClipVertex {
 	float clip[4];
 };
 
-static float ShadowClipPlaneDistance(const ShadowClipVertex &vertex, int plane, float margin, bool depthMinusOneToOne) {
+static float ShadowClipPlaneDistance(const ShadowClipVertex &vertex, int plane, float margin) {
 	switch (plane) {
 	case 0: return vertex.clip[3] - 0.0001f;
 	case 1: return vertex.clip[0] + margin * vertex.clip[3];
 	case 2: return margin * vertex.clip[3] - vertex.clip[0];
 	case 3: return vertex.clip[1] + margin * vertex.clip[3];
 	case 4: return margin * vertex.clip[3] - vertex.clip[1];
-	case 5: return depthMinusOneToOne ? vertex.clip[2] + vertex.clip[3] : vertex.clip[2];
+	case 5: return vertex.clip[2] + vertex.clip[3];
 	default: return vertex.clip[3] - vertex.clip[2];
 	}
 }
@@ -650,7 +651,7 @@ static ShadowClipVertex InterpolateShadowClipVertex(const ShadowClipVertex &a, c
 // Clip each triangle against all seven homogeneous camera planes. Edge
 // intersections preserve triangles crossing the viewport and near/far planes.
 static bool ClipShadowGeometryToCamera(const GEFrameScene &scene, const float cameraViewProj[16],
-	bool depthMinusOneToOne, std::vector<GEFrameShadowVertex> &clippedVertices,
+	std::vector<GEFrameShadowVertex> &clippedVertices,
 	size_t *acceptedTriangles, size_t *rejectedTriangles) {
 	constexpr float kCameraMargin = 1.15f;
 	constexpr size_t kMaxReplayBytes = 16 * 1024 * 1024;
@@ -709,11 +710,11 @@ static bool ClipShadowGeometryToCamera(const GEFrameScene &scene, const float ca
 			for (int plane = 0; plane < 7 && polygonCount >= 3; ++plane) {
 				int outputCount = 0;
 				ShadowClipVertex previous = input[polygonCount - 1];
-				float previousDistance = ShadowClipPlaneDistance(previous, plane, kCameraMargin, depthMinusOneToOne);
+				float previousDistance = ShadowClipPlaneDistance(previous, plane, kCameraMargin);
 				bool previousInside = previousDistance >= 0.0f;
 				for (int currentIndex = 0; currentIndex < polygonCount; ++currentIndex) {
 					const ShadowClipVertex &current = input[currentIndex];
-					const float currentDistance = ShadowClipPlaneDistance(current, plane, kCameraMargin, depthMinusOneToOne);
+					const float currentDistance = ShadowClipPlaneDistance(current, plane, kCameraMargin);
 					const bool currentInside = currentDistance >= 0.0f;
 					if (currentInside != previousInside) {
 						const float denominator = previousDistance - currentDistance;
@@ -769,21 +770,52 @@ static bool ClipShadowGeometryToCamera(const GEFrameScene &scene, const float ca
 static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLight &light,
 	float cameraViewProj[16], float cameraView[16], float lightViewProj[16], float *cameraNear, float *cameraRange,
 	float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale, float shadowVerticalScale,
-	bool depthMinusOneToOne, std::vector<GEFrameShadowVertex> &clippedVertices, FrameEffectsShadowDiagnostics *diagnostics) {
+	bool backendFlipY, std::vector<GEFrameShadowVertex> &clippedVertices, FrameEffectsShadowDiagnostics *diagnostics) {
 	if (!scene.HasShadowGeometry() || !scene.HasStableViewProjection() || !scene.HasStableViewport() ||
-		!scene.HasStableRenderTarget())
+		!scene.HasStableRenderTarget() || !scene.HasStableDepthConvention() || !scene.HasStableRasterState())
 		return false;
 
 	BuildViewMatrix43(scene.ViewMatrix(), cameraView);
 	MultiplyMatrix4(scene.ProjectionMatrix(), cameraView, cameraViewProj);
 	const float rtScaleX = 2.0f / (float)scene.RenderTargetWidth();
 	const float rtScaleY = 2.0f / (float)scene.RenderTargetHeight();
-	const float rtOffsetX = (scene.ViewportXCenter() + (float)scene.RenderTargetOffsetX()) * rtScaleX - 1.0f;
-	const float rtOffsetY = (scene.ViewportYCenter() + (float)scene.RenderTargetOffsetY()) * rtScaleY - 1.0f;
+	const float rtOffsetX = (scene.ViewportXCenter() + (float)scene.RenderTargetOffsetX() -
+		scene.ViewportXScale() * scene.RasterOffsetX()) * rtScaleX - 1.0f;
+	const float rtOffsetY = (scene.ViewportYCenter() + (float)scene.RenderTargetOffsetY() -
+		scene.ViewportYScale() * scene.RasterOffsetY()) * rtScaleY - 1.0f;
 	for (int column = 0; column < 4; ++column) {
 		const float w = cameraViewProj[column * 4 + 3];
 		cameraViewProj[column * 4 + 0] = scene.ViewportXScale() * rtScaleX * cameraViewProj[column * 4 + 0] + rtOffsetX * w;
 		cameraViewProj[column * 4 + 1] = scene.ViewportYScale() * rtScaleY * cameraViewProj[column * 4 + 1] + rtOffsetY * w;
+	}
+
+	if (scene.PreRotation()) {
+		for (int column = 0; column < 4; ++column) {
+			const float x = cameraViewProj[column * 4 + 0];
+			const float y = cameraViewProj[column * 4 + 1];
+			switch (scene.DisplayRotationValue()) {
+			case 1:
+				cameraViewProj[column * 4 + 0] = -y;
+				cameraViewProj[column * 4 + 1] = x;
+				break;
+			case 2:
+				cameraViewProj[column * 4 + 0] = -x;
+				cameraViewProj[column * 4 + 1] = -y;
+				break;
+			case 3:
+				cameraViewProj[column * 4 + 0] = y;
+				cameraViewProj[column * 4 + 1] = -x;
+				break;
+			default:
+				break;
+			}
+		}
+	}
+
+	const bool flipCameraY = backendFlipY != scene.NonBufferedFlip();
+	if (flipCameraY) {
+		for (int column = 0; column < 4; ++column)
+			cameraViewProj[column * 4 + 1] = -cameraViewProj[column * 4 + 1];
 	}
 	for (int i = 0; i < 16; ++i) {
 		if (!std::isfinite(cameraViewProj[i]))
@@ -792,11 +824,7 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 
 	size_t acceptedTriangles = 0;
 	size_t rejectedTriangles = 0;
-	if (diagnostics) {
-		diagnostics->clippedTrianglesAccepted = (u32)acceptedTriangles;
-		diagnostics->clippedTrianglesRejected = (u32)rejectedTriangles;
-	}
-	if (!ClipShadowGeometryToCamera(scene, cameraViewProj, depthMinusOneToOne, clippedVertices,
+if (!ClipShadowGeometryToCamera(scene, cameraViewProj, clippedVertices,
 		&acceptedTriangles, &rejectedTriangles)) {
 		if (diagnostics) {
 			diagnostics->clippedTrianglesAccepted = (u32)acceptedTriangles;
@@ -805,6 +833,10 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 		WARN_LOG(Log::G3D, "FrameEffects shadows: camera clipping produced no usable triangles (accepted=%llu rejected=%llu)",
 			(unsigned long long)acceptedTriangles, (unsigned long long)rejectedTriangles);
 		return false;
+	}
+	if (diagnostics) {
+		diagnostics->clippedTrianglesAccepted = (u32)acceptedTriangles;
+		diagnostics->clippedTrianglesRejected = (u32)rejectedTriangles;
 	}
 
 	float boundsMin[3] = { FLT_MAX, FLT_MAX, FLT_MAX };
@@ -846,9 +878,9 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 		const float tx = cameraView[12];
 		const float ty = cameraView[13];
 		const float tz = cameraView[14];
-		diagnostics->cameraPosition[0] = -(cameraView[0] * tx + cameraView[1] * ty + cameraView[2] * tz);
-		diagnostics->cameraPosition[1] = -(cameraView[4] * tx + cameraView[5] * ty + cameraView[6] * tz);
-		diagnostics->cameraPosition[2] = -(cameraView[8] * tx + cameraView[9] * ty + cameraView[10] * tz);
+		diagnostics->cameraPosition[0] = -(cameraView[0] * tx + cameraView[4] * ty + cameraView[8] * tz);
+		diagnostics->cameraPosition[1] = -(cameraView[1] * tx + cameraView[5] * ty + cameraView[9] * tz);
+		diagnostics->cameraPosition[2] = -(cameraView[2] * tx + cameraView[6] * ty + cameraView[10] * tz);
 	}
 
 	const float forward[3] = { -lightDirection[0], -lightDirection[1], -lightDirection[2] };
@@ -874,9 +906,9 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 		center[2] + lightDirection[2] * eyeDistance,
 	};
 	float lightView[16] = {
-		right[0], right[1], right[2], 0.0f,
-		lightUp[0], lightUp[1], lightUp[2], 0.0f,
-		lightDirection[0], lightDirection[1], lightDirection[2], 0.0f,
+		right[0], lightUp[0], lightDirection[0], 0.0f,
+		right[1], lightUp[1], lightDirection[1], 0.0f,
+		right[2], lightUp[2], lightDirection[2], 0.0f,
 		-Dot3(right, eye), -Dot3(lightUp, eye), -Dot3(lightDirection, eye), 1.0f,
 	};
 
@@ -1119,7 +1151,7 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	virtualLight.geDirection[1] = 0.82f;
 	virtualLight.geDirection[2] = 0.45f;
 	if (!scene.HasShadowGeometry() || !scene.HasStableViewProjection() ||
-		!scene.HasStableViewport() || !scene.HasStableRenderTarget() || !scene.HasStableDepthConvention())
+		!scene.HasStableViewport() || !scene.HasStableRenderTarget() || !scene.HasStableDepthConvention() || !scene.HasStableRasterState())
 		return false;
 
 	ShadowDepthUniforms depthUniforms{};
@@ -1133,7 +1165,7 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 		receiverUniforms.cameraViewProj, receiverUniforms.cameraView,
 		receiverUniforms.lightViewProj, &cameraNear, &cameraRange,
 		shadowAzimuthDegrees, shadowElevationDegrees, shadowRangeScale, shadowVerticalScale,
-		language.depthMinusOneToOne, clippedGeometry, &shadowDiagnostics_)) {
+		language.viewportYSign[0] != '\0', clippedGeometry, &shadowDiagnostics_)) {
 		shadowDiagnostics_.status = FrameEffectsShadowStatus::MATRIX_FAILURE;
 		return false;
 	}
@@ -1156,8 +1188,8 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	receiverUniforms.shadowParams[1] = 0.0f;
 	receiverUniforms.shadowParams[2] = 0.0015f;
 	receiverUniforms.shadowParams[3] = std::clamp(filterRadius, 1.0f, 5.0f) / (float)shadowMapSize_;
-	receiverUniforms.cameraParams[0] = cameraNear;
-	receiverUniforms.cameraParams[1] = cameraRange;
+	receiverUniforms.cameraParams[0] = scene.ViewportZScale() * (1.0f / 65536.0f);
+	receiverUniforms.cameraParams[1] = scene.ViewportZCenter() * (1.0f / 65536.0f);
 
 	INFO_LOG(Log::G3D, "FrameEffects shadows: replayTriangles=%u replayVertices=%u map=%dx%d receiver=%dx%d",
 		(unsigned)(clippedGeometry.size() / 3), (unsigned)clippedGeometry.size(),
@@ -1188,7 +1220,7 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	maskPass.depth = Draw::RPAction::CLEAR;
 	maskPass.stencil = Draw::RPAction::DONT_CARE;
 	maskPass.clearColor = 0;
-	maskPass.clearDepth = scene.DepthReversed() ? 0.0f : 1.0f;
+	maskPass.clearDepth = scene.DepthFar();
 	maskPass.clearStencil = 0;
 	maskPass.tag = "FrameEffectsShadowReceivers";
 	draw_->BindFramebufferAsRenderTarget(shadowMask_, maskPass, maskPass.tag);
@@ -1352,6 +1384,13 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		shadowDiagnostics_.viewportXCenter = scene->ViewportXCenter();
 		shadowDiagnostics_.viewportYScale = scene->ViewportYScale();
 		shadowDiagnostics_.viewportYCenter = scene->ViewportYCenter();
+		shadowDiagnostics_.viewportZScale = scene->ViewportZScale();
+		shadowDiagnostics_.viewportZCenter = scene->ViewportZCenter();
+		shadowDiagnostics_.rasterOffsetX = scene->RasterOffsetX();
+		shadowDiagnostics_.rasterOffsetY = scene->RasterOffsetY();
+		shadowDiagnostics_.nonBufferedFlip = scene->NonBufferedFlip();
+		shadowDiagnostics_.preRotation = scene->PreRotation();
+		shadowDiagnostics_.displayRotation = scene->DisplayRotationValue();
 	}
 	if (!source || !draw_) {
 		if (contactShadows)
@@ -1402,13 +1441,15 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 			shadowDiagnostics_.status = FrameEffectsShadowStatus::MISSING_RENDER_TARGET;
 		} else if (!scene->HasStableDepthConvention()) {
 			shadowDiagnostics_.status = FrameEffectsShadowStatus::INVALID_DEPTH_CONVENTION;
+		} else if (!scene->HasStableRasterState()) {
+			shadowDiagnostics_.status = FrameEffectsShadowStatus::MISSING_RASTER_STATE;
 		} else if (!scene->HasShadowGeometry()) {
 			shadowDiagnostics_.status = FrameEffectsShadowStatus::NO_GEOMETRY;
 		}
 	}
 	bool useShadows = contactShadows && caps.fragmentShaderFullPrecisionFloat &&
 		scene && scene->HasShadowGeometry() && scene->HasStableViewProjection() &&
-		scene->HasStableViewport() && scene->HasStableRenderTarget() && scene->HasStableDepthConvention();
+		scene->HasStableViewport() && scene->HasStableRenderTarget() && scene->HasStableDepthConvention() && scene->HasStableRasterState();
 	const bool useTemporal = temporalAA || motionBlur;
 	if (useShadows && useTemporal) {
 		if (shadowFallbackWidth_ == width && shadowFallbackHeight_ == height) {
