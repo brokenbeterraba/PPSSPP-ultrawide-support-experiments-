@@ -289,10 +289,11 @@ void DrawEngineGLES::Flush() {
 	CpuClip cpuClip = BeginCpuClip(useHWTransform);
 	const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;
 	const bool trianglePrimitive = prim == GE_PRIM_TRIANGLES || prim == GE_PRIM_TRIANGLE_STRIP || prim == GE_PRIM_TRIANGLE_FAN;
+	// Capture all ordinary 3D triangle geometry, including transparent and tested draws.
+	// The shadow pass intentionally treats the captured mesh as solid geometry: the user's
+	// virtual light should not depend on the game's material or lighting configuration.
 	const bool captureShadowGeometry = frameScene_.CapturesLights() && useHWTransform && !cpuClip.active &&
-		(!hasSkinning || dec_->skinInDecode) && IsShadowProjection3D() && !gstate.isModeClear() && trianglePrimitive &&
-		CanReplayShadowGeometry() && !gstate.isAlphaTestEnabled() && !gstate.isAlphaBlendEnabled() &&
-		!gstate.isColorTestEnabled() && !gstate.isStencilTestEnabled() && !gstate.isAntiAliasEnabled();
+		(!hasSkinning || dec_->skinInDecode) && IsShadowProjection3D() && !gstate.isModeClear() && trianglePrimitive;
 	const bool forceIndexed = captureShadowGeometry;
 
 	Shader *vshader = shaderManager_->ApplyVertexShader(useHWTransform, dec_->VertexType(), cpuClip.ShaderFlags(clipInfoFlags_), &vsid);
