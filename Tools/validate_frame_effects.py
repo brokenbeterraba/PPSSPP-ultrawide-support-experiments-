@@ -127,6 +127,8 @@ require("UI/Settings/GraphicsPage.cpp", [
 # Experimental effects are gated to Vulkan or compatible OpenGL ES 3.0 in both UI and render paths.
 require("UI/Settings/GraphicsPage.cpp", [
     "FrameEffectsBackendAvailable(SettingsPageHost *host)",
+    "FrameEffectsContactShadowsAvailable(SettingsPageHost *host)",
+    "caps.textureDepthSupported && caps.fragmentShaderFullPrecisionFloat",
     "language.shaderLanguage == GLSL_VULKAN",
     "language.shaderLanguage == GLSL_3xx && language.gles && language.glslES30",
     "Disponível no Vulkan ou em OpenGL ES 3.0+ compatível.",
