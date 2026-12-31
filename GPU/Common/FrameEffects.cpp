@@ -1096,6 +1096,7 @@ void FrameEffects::Reset() {
 }
 
 Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber, float shadowStrength, float shadowDistancePixels) {
+	(void)shadowDistancePixels;  // Shadow-map filtering is resolution-based, not a screen-space ray length.
 	if (!source || !draw_)
 		return source;
 
@@ -1115,6 +1116,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	}
 	if (videoPlaying || source->MultiSampleLevel() != 0 || source->Layers() != 1) {
 		ReleaseTargets();
+		ReleaseShadowTargets();
 		shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
 		return source;
 	}
@@ -1138,9 +1140,13 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	} else {
 		shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
 	}
+	const bool attemptedShadowPass = useShadows;
 	if (useShadows && !RenderShadowMap(*scene, width, height))
 		useShadows = false;
-	if (!useShadows)
+	// Preserve a same-resolution allocation-failure latch so a low-memory device
+	// doesn't attempt the same framebuffer allocation on every emulated frame.
+	if (!useShadows && (!attemptedShadowPass ||
+		shadowTargetFailedWidth_ != width || shadowTargetFailedHeight_ != height))
 		ReleaseShadowTargets();
 	if (!useShadows && !useTemporal) {
 		ReleaseTargets();
@@ -1151,6 +1157,8 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	const float effectiveShadowStrength = std::clamp(shadowStrength, 0.0f, 1.0f);
 	if (!EnsurePipeline()) {
 		Reset();
+		if (useShadows)
+			ReleaseShadowTargets();
 		return source;
 	}
 	if (!EnsureTargets(width, height, requiredTargets)) {
@@ -1169,6 +1177,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 			}
 		} else {
 			Reset();
+			ReleaseShadowTargets();
 			return source;
 		}
 	}
