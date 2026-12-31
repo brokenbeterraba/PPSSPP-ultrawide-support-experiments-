@@ -105,6 +105,7 @@ require("GPU/Common/DrawEngineCommon.cpp", [
     "const bool supportedBackend = g_Config.iGPUBackend == (int)GPUBackend::VULKAN",
     "g_Config.iGPUBackend == (int)GPUBackend::OPENGL",
     "g_Config.bFrameEffectsContactShadows &&",
+    "!g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0",
     "frameScene_.CaptureViewport(",
     "GetRenderViewMatrix(renderView)",
     "GetRenderProjMatrix(renderProjection)",
@@ -180,6 +181,24 @@ require("UI/Settings/GraphicsPage.cpp", [
 require("Common/GPU/thin3d.h", [
     "const ShaderLanguageDesc &GetShaderLanguageDesc() const",
 ])
+require("Common/GPU/OpenGL/GLQueueRunner.cpp", [
+    "(gl_extensions.OES_packed_depth_stencil || gl_extensions.GLES3) && (gl_extensions.OES_depth_texture || gl_extensions.GLES3)",
+    "GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8",
+])
+require("Common/GPU/OpenGL/thin3d_gl.cpp", [
+    "caps_.textureDepthSupported = gl_extensions.GLES3 ||",
+    "(gl_extensions.OES_packed_depth_stencil && gl_extensions.OES_depth_texture)",
+])
+require("Common/GPU/Vulkan/VulkanFramebuffer.cpp", [
+    "if (sampleCount == VK_SAMPLE_COUNT_1_BIT || color)",
+    "ici.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;",
+    "ivci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT",
+])
+require("Common/GPU/Vulkan/VulkanRenderManager.cpp", [
+    "steps_[i]->render.finalDepthStencilLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL",
+    "VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL",
+])
+
 
 require("GPU/Common/FramebufferManagerCommon.cpp", [
     "static bool FrameEffectsBackendSupported(const Draw::DrawContext *draw)",
