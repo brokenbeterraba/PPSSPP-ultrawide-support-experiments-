@@ -96,6 +96,7 @@ require("GPU/Common/GEFrameScene.h", [
     "ShadowGeometryOverflowed()",
     "positionOffset > stride",
     "memcpy(position, decoded",
+    "Never render a silently truncated shadow map",
 ])
 
 # The shadow-map replay begins with a deliberately conservative hardware-transform geometry capture.
