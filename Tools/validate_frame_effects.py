@@ -123,7 +123,7 @@ require("UI/Settings/GraphicsPage.cpp", [
     "Backend gráfico compatível ativo. Ative pelo menos um efeito abaixo",
 ])
 
-# Experimental effects are intentionally gated to Vulkan in both UI and render paths.
+# Experimental effects are gated to Vulkan or compatible OpenGL ES 3.0 in both UI and render paths.
 require("UI/Settings/GraphicsPage.cpp", [
     "FrameEffectsBackendAvailable(SettingsPageHost *host)",
     "language.shaderLanguage == GLSL_VULKAN",
@@ -193,7 +193,7 @@ if start < 0 or end < 0:
     errors.append("Improvements page: function boundary is missing")
 else:
     improvements_page = ui[start:end]
-    for native_setting in ("iInternalResolution", "bReplaceTextures", "iTexFiltering", "iAnisotropyLevel", "iTexScalingLevel", "bTexDeposterize", "b3DCameraHacks", "fFieldOfViewPercentage", "fProjectionAspectRatio", "fCameraDistance", "fCameraHeight", "fCameraSide", "fCameraPitch"):
+    for native_setting in ("iInternalResolution", "bReplaceTextures", "iTexFiltering", "iAnisotropyLevel", "iTexScalingLevel", "bTexDeposterize", "b3DCameraHacks", "fFieldOfViewPercentage", "fProjectionAspectRatio", "fCameraDistance", "fCameraHeight", "fCameraSide", "fCameraPitch", "bStereoRendering", "fStereoSeparation", "bSwapStereoEyes", "sStereoToMonoShader"):
         checks += 1
         if native_setting in improvements_page:
             errors.append(f"Improvements page: native PPSSPP setting {native_setting!r} leaked into the fork page")
