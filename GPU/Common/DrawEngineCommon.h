@@ -181,6 +181,7 @@ public:
 
 protected:
 	bool CheckClipFlags(bool useHwTransform) const;
+	bool IsShadowProjection3D() const;
 
 	void DecodeVerts(const VertexDecoder *dec, u8 *dest);
 	int DecodeInds();
