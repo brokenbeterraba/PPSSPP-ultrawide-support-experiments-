@@ -94,6 +94,8 @@ require("GPU/Common/GEFrameScene.h", [
     "ShadowGeometryDraws()", "ShadowGeometryVertices()",
     "ShadowGeometryIndices()", "ShadowGeometryBytes()",
     "ShadowGeometryOverflowed()",
+    "positionOffset > stride",
+    "memcpy(position, decoded",
 ])
 
 # The shadow-map replay begins with a deliberately conservative hardware-transform geometry capture.
