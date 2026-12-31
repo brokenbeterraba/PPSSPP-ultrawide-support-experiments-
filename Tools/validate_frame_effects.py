@@ -85,6 +85,7 @@ require("GPU/Common/DrawEngineCommon.h", [
     "virtual void BeginFrame();",
 ])
 require("GPU/Common/GEFrameScene.h", [
+    "#include <cstring>",
     "CaptureDepthConvention", "HasStableDepthConvention",
     "DepthReversed()", "DepthFar()", "DepthScale()",
     "CaptureViewport", "HasStableViewport",
