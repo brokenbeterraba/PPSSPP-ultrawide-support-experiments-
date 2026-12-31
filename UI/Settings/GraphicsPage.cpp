@@ -269,6 +269,15 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 	page->Setting(&g_Config.fFrameEffectsShadowDistance).LiveUpdate().EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
 	});
+	page->Setting(&g_Config.fFrameEffectsShadowAzimuth).LiveUpdate().EnabledFunc([host] {
+		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
+	}).Hint("Gira horizontalmente a direção da luz usada pelo mapa de sombras.");
+	page->Setting(&g_Config.fFrameEffectsShadowElevation).LiveUpdate().EnabledFunc([host] {
+		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
+	}).Hint("Inclina a direção da luz para cima ou para baixo.");
+	page->Setting(&g_Config.fFrameEffectsShadowRange).LiveUpdate().EnabledFunc([host] {
+		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
+	}).Hint("Amplia ou reduz a área da cena coberta pelo mapa de sombras.");
 	page->Setting(&g_Config.bFrameEffectsTemporalAA).EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && FrameEffectsBackendAvailable(host);
 	}).Hint("Disponível no Vulkan ou em OpenGL ES 3.0+ compatível. Estabilização temporal de imagem baseada no quadro anterior; não substitui um TAA com vetores de movimento.");
