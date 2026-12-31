@@ -443,6 +443,11 @@ else:
     if format_count != argument_count:
         errors.append(f"Scene census log: {format_count} format specifier(s) but {argument_count} argument(s)")
 
+require("GPU/Common/FrameEffects.cpp", [
+    "!scene.HasStableRenderTarget()",
+    "scene->HasStableRenderTarget()",
+])
+
 if errors:
     print(f"FrameEffects integration validation FAILED ({len(errors)} issue(s), {checks} checks):")
     for error in errors:
