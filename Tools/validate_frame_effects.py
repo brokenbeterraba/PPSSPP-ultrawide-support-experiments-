@@ -160,6 +160,19 @@ require("UI/GameSettingsScreen.cpp", [
 ])
 require("UI/Settings/MainSettingsPages.h", ["void BuildEnhancementsSettings(SettingsPage *page);"])
 
+# The standard Graphics page must retain native PPSSPP controls alongside the fork tab.
+require("UI/Settings/GraphicsPage.cpp", [
+    "g_Config.iInternalResolution",
+    "g_Config.bReplaceTextures",
+    "g_Config.b3DCameraHacks",
+    "g_Config.fFieldOfViewPercentage",
+    "g_Config.fProjectionAspectRatio",
+    "g_Config.fCameraDistance",
+    "g_Config.fCameraHeight",
+    "g_Config.fCameraSide",
+    "g_Config.fCameraPitch",
+])
+
 # Keep native PPSSPP options out of the fork-specific Improvements page.
 ui = (ROOT / "UI/Settings/GraphicsPage.cpp").read_text(encoding="utf-8", errors="replace")
 start = ui.find("void BuildEnhancementsSettings(SettingsPage *page)")
