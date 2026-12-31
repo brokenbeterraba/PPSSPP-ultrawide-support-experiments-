@@ -481,10 +481,11 @@ static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline 
 	vertexWriter.C("  vec4 cameraViewPosition = cameraView * worldPosition;\n");
 	vertexWriter.C("  float cameraDistance = -cameraViewPosition.z;\n");
 	vertexWriter.C("  float cameraDepth = clamp((cameraDistance - cameraParams.x) / cameraParams.y, 0.0, 1.0);\n");
-	vertexWriter.C("  float cameraNdcDepth = cameraParams.z > 0.5 ? cameraDepth * 2.0 - 1.0 : cameraDepth;\n");
 	vertexWriter.C("  v_lightClip = lightViewProj * worldPosition;\n");
 	vertexWriter.C("  if (cameraClip.w <= 0.0001) {\n    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n  } else {\n");
-	vertexWriter.C("    gl_Position = vec4(cameraClip.xy, cameraNdcDepth * cameraClip.w, cameraClip.w);\n  }\n");
+	// ShaderWriter::EndVSMain applies the backend-specific [-1, 1] depth conversion
+	// and viewport Y sign. Keep the receiver depth in normalized 0..1 here.
+	vertexWriter.C("    gl_Position = vec4(cameraClip.xy, cameraDepth * cameraClip.w, cameraClip.w);\n  }\n");
 	vertexWriter.EndVSMain(g_shadowReceiverVaryings);
 
 	char fragmentCode[4096];
@@ -604,7 +605,7 @@ static void Cross3(const float a[3], const float b[3], float out[3]) {
 	out[2] = a[0] * b[1] - a[1] * b[0];
 }
 
-static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLight &light, bool depthMinusOneToOne,
+static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLight &light,
 	float cameraViewProj[16], float cameraView[16], float lightViewProj[16], float *cameraNear, float *cameraRange) {
 	const std::vector<GEFrameShadowVertex> &vertices = scene.ShadowVertices();
 	if (vertices.empty() || !scene.HasStableViewProjection() || !scene.HasStableViewport() || !scene.HasStableDepthConvention())
@@ -690,13 +691,10 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 	lightProjection[5] = 2.0f / (top - bottom);
 	lightProjection[12] = -(rightBound + left) / (rightBound - left);
 	lightProjection[13] = -(top + bottom) / (top - bottom);
-	if (depthMinusOneToOne) {
-		lightProjection[10] = -2.0f / (farPlane - nearPlane);
-		lightProjection[14] = -(farPlane + nearPlane) / (farPlane - nearPlane);
-	} else {
-		lightProjection[10] = -1.0f / (farPlane - nearPlane);
-		lightProjection[14] = -nearPlane / (farPlane - nearPlane);
-	}
+	// Keep light-space depth normalized to 0..1. ShaderWriter::EndVSMain
+	// converts it to the active backend's clip-space depth convention.
+	lightProjection[10] = -1.0f / (farPlane - nearPlane);
+	lightProjection[14] = -nearPlane / (farPlane - nearPlane);
 	lightProjection[15] = 1.0f;
 	MultiplyMatrix4(lightProjection, lightView, lightViewProj);
 
@@ -879,12 +877,11 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	if (!EnsureShadowPipelines() || !EnsureShadowTargets(width, height))
 		return false;
 
-	const bool depthMinusOneToOne = draw_->GetShaderLanguageDesc().depthMinusOneToOne;
 	ShadowDepthUniforms depthUniforms{};
 	ShadowReceiverUniforms receiverUniforms{};
 	float cameraNear = 0.0f;
 	float cameraRange = 0.0f;
-	if (!BuildShadowMatrices(scene, *light, depthMinusOneToOne,
+	if (!BuildShadowMatrices(scene, *light,
 		receiverUniforms.cameraViewProj, receiverUniforms.cameraView,
 		receiverUniforms.lightViewProj, &cameraNear, &cameraRange))
 		return false;
@@ -896,8 +893,7 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	receiverUniforms.shadowParams[3] = std::clamp(filterRadius, 1.0f, 5.0f) / (float)shadowMapSize_;
 	receiverUniforms.cameraParams[0] = cameraNear;
 	receiverUniforms.cameraParams[1] = cameraRange;
-	receiverUniforms.cameraParams[2] = depthMinusOneToOne ? 1.0f : 0.0f;
-	receiverUniforms.cameraParams[3] = 0.0f;
+	// cameraParams.zw stay zero; backend depth conversion is handled by ShaderWriter.
 
 	const std::vector<GEFrameShadowVertex> &vertices = scene.ShadowVertices();
 	const std::vector<u16> &indices = scene.ShadowIndices();
