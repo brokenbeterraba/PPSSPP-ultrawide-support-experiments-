@@ -1007,6 +1007,12 @@ static constexpr ConfigSetting graphicsSettings[] = {
 		.Label(I18NCat::GRAPHICS, "Intensidade das sombras").Range(0.0f, 1.0f, 0.05f),
 	ConfigSetting("FrameEffectsShadowDistance", SETTING(g_Config, fFrameEffectsShadowDistance), 20.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Suavização das sombras").Range(5.0f, 80.0f, 1.0f).Units("px"),
+	ConfigSetting("FrameEffectsShadowAzimuth", SETTING(g_Config, fFrameEffectsShadowAzimuth), 0.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::GRAPHICS, "Ângulo horizontal da luz").Range(-180.0f, 180.0f, 1.0f).Units("°"),
+	ConfigSetting("FrameEffectsShadowElevation", SETTING(g_Config, fFrameEffectsShadowElevation), 0.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::GRAPHICS, "Elevação da luz").Range(-80.0f, 80.0f, 1.0f).Units("°"),
+	ConfigSetting("FrameEffectsShadowRange", SETTING(g_Config, fFrameEffectsShadowRange), 1.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::GRAPHICS, "Distância de renderização das sombras").Range(0.5f, 3.0f, 0.05f).Units("x"),
 	ConfigSetting("DepthRasterMode", SETTING(g_Config, iDepthRasterMode), &DefaultDepthRaster, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Lens flare occlusion").Choices(depthRasterModeNames),
 	ConfigSetting("SoftwareRenderer", SETTING(g_Config, bSoftwareRendering), false, CfgFlag::PER_GAME)
