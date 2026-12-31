@@ -1096,7 +1096,7 @@ void FrameEffects::Prepare(bool contactShadows, bool temporalAA, bool motionBlur
 	// Some GLES drivers crash while creating an unused pipeline before the first
 	// scene is rendered. RenderShadowMap() creates these pipelines lazily, only
 	// after a valid 3D scene and compatible targets have been confirmed.
-	if (temporalAA || motionBlur || contactShadows)
+	if (temporalAA || motionBlur)
 		EnsurePipeline();
 }
 
