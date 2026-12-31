@@ -265,11 +265,11 @@ public:
 		return false;
 	}
 
-	// Diagnostic summary of scene state. The actual shadow pass additionally requires
-	// bounded geometry captured after the backend has queued each eligible triangle draw.
+	// Diagnostic summary for the virtual-light shadow path. The effect does not
+	// require a directional light from the emulated PSP game.
 	bool ShadowReplayPreflightReady() const {
-		return shadowReplayCandidates_ > 0 && HasStableDepthConvention() &&
-			HasStableViewProjection() && HasInvertibleViewProjection() && HasDirectional3DLight();
+		return HasShadowGeometry() && HasStableDepthConvention() &&
+			HasStableViewProjection() && HasStableViewport() && HasStableRenderTarget();
 	}
 
 	// Lightweight census of draw batches; geometry capture below is stricter than
