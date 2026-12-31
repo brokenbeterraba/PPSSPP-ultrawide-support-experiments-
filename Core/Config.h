@@ -334,7 +334,6 @@ public:
 	bool bScreenAspectEnabled = false;
 	int iScreenAspectMode = 0;  // 0 = automatic, 1 = custom.
 	float fScreenAspectRatio = 1.0f;  // Relative to the PSP's native 480:272 ratio.
-	float fRenderDistance = 1.0f;  // Multiplier for perspective far clipping planes.
 
 	// These two combined choose the presentation mode.
 	// vsync = false: Immediate
