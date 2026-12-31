@@ -254,8 +254,9 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 	page->Header("Sombras e iluminação");
 	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
 		Draw::DrawContext *currentDraw = host->PageScreenManager()->getDrawContext();
-		return !FrameEffects::SafeModeActive() && FrameEffectsBackendAvailable(host) && currentDraw && currentDraw->GetDeviceCaps().textureDepthSupported;
-	}).Hint("Disponível no Vulkan ou em OpenGL ES 3.0+ compatível. Sombras de contato em espaço de tela, calculadas a partir da profundidade; ainda não são mapas de sombra completos.");
+		return !FrameEffects::SafeModeActive() && FrameEffectsBackendAvailable(host) && currentDraw &&
+			currentDraw->GetDeviceCaps().textureDepthSupported && currentDraw->GetDeviceCaps().fragmentShaderFullPrecisionFloat;
+	}).Hint("Disponível no Vulkan ou em OpenGL ES 3.0+ compatível com textura de profundidade e precisão alta no fragment shader. Sombras de contato em espaço de tela; ainda não são mapas de sombra completos.");
 	page->Setting(&g_Config.fFrameEffectsShadowStrength).LiveUpdate().EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsBackendAvailable(host);
 	});
