@@ -350,7 +350,10 @@ public:
 	bool bFrameEffectsTemporalAA = false;
 	bool bFrameEffectsMotionBlur = false;
 	float fFrameEffectsShadowStrength = 0.35f;
-	float fFrameEffectsShadowDistance = 20.0f;  // Maximum screen-space ray length in pixels.
+	float fFrameEffectsShadowDistance = 20.0f;  // PCF filter radius in screen pixels.
+	float fFrameEffectsShadowAzimuth = 0.0f;  // Horizontal light-direction rotation in degrees.
+	float fFrameEffectsShadowElevation = 0.0f;  // Vertical light-direction rotation in degrees.
+	float fFrameEffectsShadowRange = 1.0f;  // Multiplier for the light-space shadow coverage.
 
 	// Speedhacks (more will be moved here):
 	bool bSkipBufferEffects;
