@@ -702,8 +702,13 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 	float rightBound = centerX + halfWidth;
 	float bottom = centerY - halfHeight;
 	float top = centerY + halfHeight;
-	float nearPlane = std::max(0.01f, -lightMax[2] - lightPadding);
-	float farPlane = std::max(nearPlane + 0.1f, -lightMin[2] + lightPadding);
+	// Scale the light-space depth interval too: this is the actual shadow draw distance.
+	const float depthNear = std::max(0.01f, -lightMax[2] - lightPadding);
+	const float depthFar = std::max(depthNear + 0.1f, -lightMin[2] + lightPadding);
+	const float depthCenter = (depthNear + depthFar) * 0.5f;
+	const float depthHalfRange = std::max(0.05f, (depthFar - depthNear) * 0.5f) * rangeScale;
+	float nearPlane = std::max(0.01f, depthCenter - depthHalfRange);
+	float farPlane = std::max(nearPlane + 0.1f, depthCenter + depthHalfRange);
 	if (rightBound - left < 0.01f || top - bottom < 0.01f || farPlane <= nearPlane)
 		return false;
 
