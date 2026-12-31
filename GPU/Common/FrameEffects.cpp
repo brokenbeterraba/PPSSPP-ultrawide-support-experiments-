@@ -693,7 +693,7 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 		lightMin[2] = std::min(lightMin[2], z); lightMax[2] = std::max(lightMax[2], z);
 	}
 	const float lightPadding = std::max(0.05f, radius * 0.04f);
-	const float rangeScale = std::clamp(shadowRangeScale, 0.5f, 3.0f);
+	const float rangeScale = std::clamp(shadowRangeScale, 0.1f, 10.0f);
 	const float centerX = (lightMin[0] + lightMax[0]) * 0.5f;
 	const float centerY = (lightMin[1] + lightMax[1]) * 0.5f;
 	const float halfWidth = std::max(0.05f, (lightMax[0] - lightMin[0]) * 0.5f + lightPadding) * rangeScale;
@@ -916,7 +916,7 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	if (!BuildShadowMatrices(scene, *light,
 		receiverUniforms.cameraViewProj, receiverUniforms.cameraView,
 		receiverUniforms.lightViewProj, &cameraNear, &cameraRange,
-		shadowAzimuthDegrees, shadowElevationDegrees, shadowRangeScale, shadowMapResolution, shadowVerticalScale))
+		shadowAzimuthDegrees, shadowElevationDegrees, shadowRangeScale, shadowVerticalScale))
 		return false;
 
 	memcpy(depthUniforms.lightViewProj, receiverUniforms.lightViewProj, sizeof(depthUniforms.lightViewProj));
@@ -1158,7 +1158,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
 	}
 	if (useShadows && !RenderShadowMap(*scene, width, height, shadowFilterRadius,
-		shadowAzimuthDegrees, shadowElevationDegrees, shadowRangeScale, shadowVerticalScale))
+		shadowAzimuthDegrees, shadowElevationDegrees, shadowRangeScale, shadowMapResolution, shadowVerticalScale))
 		useShadows = false;
 	// Preserve a same-resolution allocation-failure latch so a low-memory device
 	// doesn't attempt the same framebuffer allocation on every emulated frame.
