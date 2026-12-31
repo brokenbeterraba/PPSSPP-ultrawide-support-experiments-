@@ -838,9 +838,14 @@ bool FrameEffects::EnsureShadowPipelines() {
 		return false;
 	if (!shadowPipelineAttempted_) {
 		shadowPipelineAttempted_ = true;
-		if (!BuildShadowDepthPipeline(draw_, &shadowDepthPipeline_) ||
-			!BuildShadowReceiverPipeline(draw_, &shadowReceiverPipeline_)) {
-			ERROR_LOG(Log::G3D, "FrameEffects: real shadow-map pipelines unavailable");
+		const bool depthReady = BuildShadowDepthPipeline(draw_, &shadowDepthPipeline_);
+		const bool receiverReady = depthReady && BuildShadowReceiverPipeline(draw_, &shadowReceiverPipeline_);
+		if (!depthReady || !receiverReady) {
+			// Pipeline creation is not transactional. Release any object created before
+			// a later shader/pipeline failure so a device restore starts from a clean state.
+			ReleaseObject(shadowDepthPipeline_);
+			ReleaseObject(shadowReceiverPipeline_);
+			ERROR_LOG(Log::G3D, "FrameEffects: real shadow-map pipelines unavailable; shadow pass disabled for this device session");
 			return false;
 		}
 	}
@@ -1087,11 +1092,12 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 void FrameEffects::Prepare(bool contactShadows, bool temporalAA, bool motionBlur) {
 	if (!draw_)
 		return;
-	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
+	// Do not compile the experimental shadow shaders during GPU/game startup.
+	// Some GLES drivers crash while creating an unused pipeline before the first
+	// scene is rendered. RenderShadowMap() creates these pipelines lazily, only
+	// after a valid 3D scene and compatible targets have been confirmed.
 	if (temporalAA || motionBlur || contactShadows)
 		EnsurePipeline();
-	if (contactShadows && caps.fragmentShaderFullPrecisionFloat)
-		EnsureShadowPipelines();
 }
 
 bool FrameEffects::EnsureTargets(int width, int height, int targetCount) {
