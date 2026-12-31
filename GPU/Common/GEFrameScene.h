@@ -65,6 +65,10 @@ public:
 		viewportStable_ = true;
 		viewportXScale_ = viewportYScale_ = 0.0f;
 		viewportXCenter_ = viewportYCenter_ = 0.0f;
+		renderTargetCaptured_ = false;
+		renderTargetStable_ = true;
+		renderTargetWidth_ = renderTargetHeight_ = 0;
+		renderTargetOffsetX_ = renderTargetOffsetY_ = 0;
 		shadowGeometryBytes_ = 0;
 		shadowGeometryOverflow_ = false;
 		shadowVertices_.clear();
@@ -131,6 +135,31 @@ public:
 	bool HasStableViewport() const {
 		return viewportCaptured_ && viewportStable_;
 	}
+
+	void CaptureRenderTarget(int width, int height, int offsetX, int offsetY) {
+		if (!captureLights_ || width <= 0 || height <= 0) {
+			renderTargetStable_ = false;
+			return;
+		}
+		if (!renderTargetCaptured_) {
+			renderTargetWidth_ = width;
+			renderTargetHeight_ = height;
+			renderTargetOffsetX_ = offsetX;
+			renderTargetOffsetY_ = offsetY;
+			renderTargetCaptured_ = true;
+		} else if (renderTargetWidth_ != width || renderTargetHeight_ != height ||
+			renderTargetOffsetX_ != offsetX || renderTargetOffsetY_ != offsetY) {
+			renderTargetStable_ = false;
+		}
+	}
+
+	bool HasStableRenderTarget() const {
+		return renderTargetCaptured_ && renderTargetStable_;
+	}
+	int RenderTargetWidth() const { return renderTargetWidth_; }
+	int RenderTargetHeight() const { return renderTargetHeight_; }
+	int RenderTargetOffsetX() const { return renderTargetOffsetX_; }
+	int RenderTargetOffsetY() const { return renderTargetOffsetY_; }
 
 	float ViewportXScale() const { return viewportXScale_; }
 	float ViewportXCenter() const { return viewportXCenter_; }
@@ -390,6 +419,12 @@ private:
 	float viewportXCenter_ = 0.0f;
 	float viewportYScale_ = 0.0f;
 	float viewportYCenter_ = 0.0f;
+	bool renderTargetCaptured_ = false;
+	bool renderTargetStable_ = true;
+	int renderTargetWidth_ = 0;
+	int renderTargetHeight_ = 0;
+	int renderTargetOffsetX_ = 0;
+	int renderTargetOffsetY_ = 0;
 	size_t shadowGeometryBytes_ = 0;
 	bool shadowGeometryOverflow_ = false;
 	std::vector<GEFrameShadowVertex> shadowVertices_;
