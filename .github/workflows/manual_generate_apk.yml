@@ -257,13 +257,17 @@ jobs:
           set -euo pipefail
 
           VARIANT="${{ github.event.inputs.buildVariant || 'NormalOptimized' }}"
+          GRADLE_VARIANT="$VARIANT"
+          if [[ "$VARIANT" == VR* ]]; then
+            GRADLE_VARIANT="Vr${VARIANT#VR}"
+          fi
 
-          echo "Compilando variante: $VARIANT"
+          echo "Compilando variante: $VARIANT (tarefa Gradle: assemble$GRADLE_VARIANT)"
 
           export CMAKE_BUILD_PARALLEL_LEVEL=2
 
           ./gradlew --no-daemon --max-workers=2 --build-cache \
-            "assemble${VARIANT}" \
+            "assemble${GRADLE_VARIANT}" \
             --stacktrace
 
       - name: Run Android Lint
@@ -271,8 +275,12 @@ jobs:
         run: |
           set -euo pipefail
           VARIANT="${{ github.event.inputs.buildVariant || 'NormalOptimized' }}"
-          echo "Executando Lint para a mesma variante: $VARIANT"
-          ./gradlew --no-daemon --max-workers=2 ":android:lint${VARIANT}" --stacktrace
+          GRADLE_VARIANT="$VARIANT"
+          if [[ "$VARIANT" == VR* ]]; then
+            GRADLE_VARIANT="Vr${VARIANT#VR}"
+          fi
+          echo "Executando Lint para a mesma variante: $VARIANT (tarefa Gradle: lint$GRADLE_VARIANT)"
+          ./gradlew --no-daemon --max-workers=2 ":android:lint${GRADLE_VARIANT}" --stacktrace
 
       - name: Upload Android Lint reports
         if: always()
