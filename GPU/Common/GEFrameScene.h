@@ -8,9 +8,9 @@
 #include "Common/CommonTypes.h"
 #include "GPU/ge_constants.h"
 
-// Per-frame PSP GE scene snapshot for the optional directional shadow-map pass.
-// It stores only a bounded subset of opaque hardware-transformed geometry in world space;
-// all guest memory and backend transient buffers are released from the capture path.
+// Per-frame PSP GE scene snapshot for the virtual-light shadow-map pass.
+// It stores a bounded subset of ordinary 3D triangle geometry in world space; material
+// alpha/blend state is intentionally ignored by the independent shadow renderer.
 struct GEFrameShadowVertex {
 	float position[3]{};
 };
@@ -310,9 +310,9 @@ public:
 		}
 	}
 
-	// Keep a bounded copy of eligible opaque hardware-transformed geometry. Vertices
-	// are converted to world space at capture time so later passes do not depend on
-	// the lifetime of PPSSPP's transient decoded/push buffers or per-draw GE matrices.
+	// Keep a bounded copy of eligible hardware-transformed geometry. Vertices are
+	// converted to world space at capture time so later passes do not depend on the
+	// lifetime of PPSSPP's transient decoded/push buffers or per-draw GE matrices.
 	bool CaptureShadowGeometry(const u8 *decoded, u32 vertexCount, u32 stride, u32 positionOffset,
 		const u16 *indices, u32 indexCount, const float *worldMatrix) {
 		constexpr size_t kMaxShadowGeometryBytes = 8 * 1024 * 1024;
