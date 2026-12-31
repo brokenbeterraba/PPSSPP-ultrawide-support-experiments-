@@ -72,7 +72,9 @@ require("GPU/Common/FrameEffects.cpp", [
     "static bool BuildShadowMatrices(",
     "lightProjection[10] = -1.0f / (farPlane - nearPlane)",
     "receiverUniforms.shadowParams[2] = 0.0015f",
-    "receiverUniforms.cameraParams[2] = depthMinusOneToOne ? 1.0f : 0.0f",
+    "float cameraDepth = clamp((cameraDistance - cameraParams.x) / cameraParams.y, 0.0, 1.0)",
+    "lightProjection[10] = -1.0f / (farPlane - nearPlane)",
+    "backend-specific [-1, 1] depth conversion",
     "depthDesc.depthCompare = Comparison::LESS",
 ])
 
