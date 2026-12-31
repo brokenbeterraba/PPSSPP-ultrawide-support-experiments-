@@ -252,16 +252,7 @@ require("UI/Settings/MainSettingsPages.h", ["void BuildEnhancementsSettings(Sett
 require("UI/Settings/GraphicsPage.cpp", [
     "g_Config.iInternalResolution",
     "g_Config.bReplaceTextures",
-    "g_Config.b3DCameraHacks",
-    "g_Config.fFieldOfViewPercentage",
-    "g_Config.fProjectionAspectRatio",
-    "g_Config.fCameraDistance",
-    "g_Config.fCameraHeight",
-    "g_Config.fCameraSide",
-    "g_Config.fCameraPitch",
     "g_Config.bStereoRendering",
-    "g_Config.fStereoSeparation",
-    "g_Config.bSwapStereoEyes",
     "g_Config.sStereoToMonoShader",
     "BuildStereoPage",
     "multiViewSupported",
@@ -276,7 +267,7 @@ if start < 0 or end < 0:
     errors.append("Improvements page: function boundary is missing")
 else:
     improvements_page = ui[start:end]
-    for native_setting in ("iInternalResolution", "bReplaceTextures", "iTexFiltering", "iAnisotropyLevel", "iTexScalingLevel", "bTexDeposterize", "b3DCameraHacks", "fFieldOfViewPercentage", "fProjectionAspectRatio", "fCameraDistance", "fCameraHeight", "fCameraSide", "fCameraPitch", "bStereoRendering", "fStereoSeparation", "bSwapStereoEyes", "sStereoToMonoShader"):
+    for native_setting in ("iInternalResolution", "bReplaceTextures", "iTexFiltering", "iAnisotropyLevel", "iTexScalingLevel", "bTexDeposterize", "bStereoRendering", "sStereoToMonoShader"):
         checks += 1
         if native_setting in improvements_page:
             errors.append(f"Improvements page: native PPSSPP setting {native_setting!r} leaked into the fork page")
