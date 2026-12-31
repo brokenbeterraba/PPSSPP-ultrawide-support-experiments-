@@ -298,9 +298,10 @@ static void OnGPUConfigChanged() {
 }
 
 static void OnFPSLimitChanged() {
-	// Reuse the Developer Tools Display refresh rate as the PSP frame-rate control.
-	// Zero means unlimited, represented by the highest supported emulated refresh.
-	g_Config.iDisplayRefreshRate = g_Config.iFPSLimit == 0 ? 1000 : std::clamp(g_Config.iFPSLimit, 1, 1000);
+	// FPSLimit controls host frame pacing. It must not turn the emulated PSP
+	// display refresh into 1000 Hz when the host limit is set to Unlimited.
+	// Keep the emulated display at its normal 60 Hz unless an explicit limit is set.
+	g_Config.iDisplayRefreshRate = g_Config.iFPSLimit == 0 ? 60 : std::clamp(g_Config.iFPSLimit, 1, 1000);
 	__DisplaySetFramerate();
 }
 
@@ -2234,6 +2235,14 @@ void Config::PostLoadCleanup() {
 	if (!IsBackendEnabled((GPUBackend)iGPUBackend)) {
 		ERROR_LOG(Log::G3D, "Backend %d not enabled - switching to platform default", iGPUBackend);
 		iGPUBackend = (int)DefaultGPUBackend();
+	}
+
+	// Older builds mapped an unlimited host FPS limit to a fake 1000 Hz
+	// emulated PSP refresh. Migrate that persisted value back to the real 60 Hz
+	// display rate; the host limiter remains unlimited because iFPSLimit is zero.
+	if (iFPSLimit == 0 && iDisplayRefreshRate == 1000) {
+		iDisplayRefreshRate = 60;
+		INFO_LOG(Log::Config, "Migrated unlimited FPS display refresh from 1000 Hz to 60 Hz");
 	}
 
 	// Set a default MAC, and correct if it's an old format.
