@@ -261,10 +261,10 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 		page->Description("Backend gráfico compatível ativo. Ative pelo menos um efeito abaixo para aplicá-lo ao jogo atual. Os efeitos começam desligados e as configurações são individuais por jogo.");
 	}
 
-	page->Header("Sombras de contato");
+	page->Header("Mapas de sombra");
 	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
 		return FrameEffectsContactShadowsAvailable(host);
-	}).Hint("Disponível no Vulkan ou em OpenGL ES 3.0+ compatível com textura de profundidade e precisão alta no fragment shader. Sombras de contato em espaço de tela; ainda não são mapas de sombra completos.");
+	}).Hint("Mapa de profundidade direcional real com comparação PCF. A primeira versão cobre triângulos opacos com transformação por hardware; draws com skinning, transparência ou clipping especial ainda são ignorados.");
 	page->Setting(&g_Config.fFrameEffectsShadowStrength).LiveUpdate().EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
 	});
