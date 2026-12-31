@@ -277,7 +277,13 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 	}).Hint("Inclina a direção da luz para cima ou para baixo.");
 	page->Setting(&g_Config.fFrameEffectsShadowRange).LiveUpdate().EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
-	}).Hint("Amplia ou reduz a área da cena coberta pelo mapa de sombras.");
+	}).Hint("Amplia ou reduz a distância e a área horizontal coberta pelo mapa de sombras. Faixa extrema para jogos com escalas 3D diferentes.");
+	page->Setting(&g_Config.iFrameEffectsShadowResolution).LiveUpdate().EnabledFunc([host] {
+		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
+	}).Hint("Resolução do mapa de profundidade, de 64 a 2048 pixels. O limite real é ajustado à GPU e à memória disponível.");
+	page->Setting(&g_Config.fFrameEffectsShadowVerticalScale).LiveUpdate().EnabledFunc([host] {
+		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
+	}).Hint("Comprime ou amplia a altura da região de sombras. Valores baixos ajudam em corredores e pistas; valores altos cobrem cenários verticais.");
 	page->Setting(&g_Config.bFrameEffectsTemporalAA).EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && FrameEffectsBackendAvailable(host);
 	}).Hint("Disponível no Vulkan ou em OpenGL ES 3.0+ compatível. Estabilização temporal de imagem baseada no quadro anterior; não substitui um TAA com vetores de movimento.");
