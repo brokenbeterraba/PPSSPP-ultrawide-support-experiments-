@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cmath>
+#include <cstddef>
+#include <vector>
 
 #include "Common/CommonTypes.h"
 #include "GPU/ge_constants.h"
@@ -8,6 +10,17 @@
 // Fixed-size snapshot of PSP GE lights for the optional screen-space contact effect.
 // This deliberately stores no guest geometry: the current effect samples the existing
 // GPU depth attachment, so copying decoded vertices would add CPU/RAM cost without use.
+struct GEFrameShadowVertex {
+	float position[3]{};
+};
+
+struct GEFrameShadowDraw {
+	size_t firstVertex = 0;
+	size_t vertexCount = 0;
+	size_t firstIndex = 0;
+	size_t indexCount = 0;
+};
+
 struct GEFrameSceneLight {
 	float screenVector[2]{};
 	float geDirection[3]{};
@@ -48,6 +61,15 @@ public:
 		depthReversed_ = false;
 		depthFar_ = 1.0f;
 		depthScale_ = 1.0f;
+		viewportCaptured_ = false;
+		viewportStable_ = true;
+		viewportXScale_ = viewportYScale_ = 0.0f;
+		viewportXCenter_ = viewportYCenter_ = 0.0f;
+		shadowGeometryBytes_ = 0;
+		shadowGeometryOverflow_ = false;
+		shadowVertices_.clear();
+		shadowIndices_.clear();
+		shadowDraws_.clear();
 		for (GEFrameSceneLight &light : lights_)
 			light = {};
 	}
@@ -84,6 +106,35 @@ public:
 			depthConventionValid_ = false;
 		}
 	}
+
+	void CaptureViewport(float xScale, float xCenter, float yScale, float yCenter) {
+		if (!captureLights_ || !std::isfinite(xScale) || !std::isfinite(xCenter) ||
+			!std::isfinite(yScale) || !std::isfinite(yCenter) || xScale <= 0.0f || yScale <= 0.0f) {
+			viewportStable_ = false;
+			return;
+		}
+		if (!viewportCaptured_) {
+			viewportXScale_ = xScale;
+			viewportXCenter_ = xCenter;
+			viewportYScale_ = yScale;
+			viewportYCenter_ = yCenter;
+			viewportCaptured_ = true;
+		} else if (std::fabs(viewportXScale_ - xScale) > 0.001f ||
+			std::fabs(viewportXCenter_ - xCenter) > 0.001f ||
+			std::fabs(viewportYScale_ - yScale) > 0.001f ||
+			std::fabs(viewportYCenter_ - yCenter) > 0.001f) {
+			viewportStable_ = false;
+		}
+	}
+
+	bool HasStableViewport() const {
+		return viewportCaptured_ && viewportStable_;
+	}
+
+	float ViewportXScale() const { return viewportXScale_; }
+	float ViewportXCenter() const { return viewportXCenter_; }
+	float ViewportYScale() const { return viewportYScale_; }
+	float ViewportYCenter() const { return viewportYCenter_; }
 
 	void CaptureViewProjection(const float *view, const float *projection) {
 		if (!captureLights_ || !view || !projection)
@@ -229,6 +280,66 @@ public:
 		}
 	}
 
+	// Keep a bounded copy of eligible opaque hardware-transformed geometry. Vertices
+	// are converted to world space at capture time so later passes do not depend on
+	// the lifetime of PPSSPP's transient decoded/push buffers or per-draw GE matrices.
+	bool CaptureShadowGeometry(const u8 *decoded, u32 vertexCount, u32 stride, u32 positionOffset,
+		const u16 *indices, u32 indexCount, const float *worldMatrix) {
+		constexpr size_t kMaxShadowGeometryBytes = 4 * 1024 * 1024;
+		constexpr size_t kMaxShadowDraws = 1024;
+		if (!captureLights_ || shadowGeometryOverflow_ || !decoded || !indices || !worldMatrix ||
+			vertexCount < 3 || vertexCount > 65535 || stride < positionOffset + sizeof(float) * 3 ||
+			indexCount < 3 || indexCount % 3 != 0 || shadowDraws_.size() >= kMaxShadowDraws)
+			return false;
+		const size_t bytes = (size_t)vertexCount * sizeof(GEFrameShadowVertex) + (size_t)indexCount * sizeof(u16) + sizeof(GEFrameShadowDraw);
+		if (bytes > kMaxShadowGeometryBytes - shadowGeometryBytes_) {
+			shadowGeometryOverflow_ = true;
+			return false;
+		}
+		for (int i = 0; i < 12; ++i) {
+			if (!std::isfinite(worldMatrix[i]))
+				return false;
+		}
+		for (u32 i = 0; i < indexCount; ++i) {
+			if (indices[i] >= vertexCount)
+				return false;
+		}
+		for (u32 i = 0; i < vertexCount; ++i) {
+			const float *position = reinterpret_cast<const float *>(decoded + (size_t)i * stride + positionOffset);
+			const float x = worldMatrix[0] * position[0] + worldMatrix[3] * position[1] + worldMatrix[6] * position[2] + worldMatrix[9];
+			const float y = worldMatrix[1] * position[0] + worldMatrix[4] * position[1] + worldMatrix[7] * position[2] + worldMatrix[10];
+			const float z = worldMatrix[2] * position[0] + worldMatrix[5] * position[1] + worldMatrix[8] * position[2] + worldMatrix[11];
+			if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
+				return false;
+		}
+		GEFrameShadowDraw draw{};
+		draw.firstVertex = shadowVertices_.size();
+		draw.vertexCount = vertexCount;
+		draw.firstIndex = shadowIndices_.size();
+		draw.indexCount = indexCount;
+		shadowVertices_.reserve(shadowVertices_.size() + vertexCount);
+		shadowIndices_.reserve(shadowIndices_.size() + indexCount);
+		for (u32 i = 0; i < vertexCount; ++i) {
+			const float *position = reinterpret_cast<const float *>(decoded + (size_t)i * stride + positionOffset);
+			GEFrameShadowVertex vertex{};
+			vertex.position[0] = worldMatrix[0] * position[0] + worldMatrix[3] * position[1] + worldMatrix[6] * position[2] + worldMatrix[9];
+			vertex.position[1] = worldMatrix[1] * position[0] + worldMatrix[4] * position[1] + worldMatrix[7] * position[2] + worldMatrix[10];
+			vertex.position[2] = worldMatrix[2] * position[0] + worldMatrix[5] * position[1] + worldMatrix[8] * position[2] + worldMatrix[11];
+			shadowVertices_.push_back(vertex);
+		}
+		shadowIndices_.insert(shadowIndices_.end(), indices, indices + indexCount);
+		shadowDraws_.push_back(draw);
+		shadowGeometryBytes_ += bytes;
+		return true;
+	}
+
+	const std::vector<GEFrameShadowVertex> &ShadowVertices() const { return shadowVertices_; }
+	const std::vector<u16> &ShadowIndices() const { return shadowIndices_; }
+	const std::vector<GEFrameShadowDraw> &ShadowDraws() const { return shadowDraws_; }
+	bool HasShadowGeometry() const { return !shadowDraws_.empty() && !shadowGeometryOverflow_; }
+	size_t ShadowGeometryBytes() const { return shadowGeometryBytes_; }
+	bool ShadowGeometryOverflowed() const { return shadowGeometryOverflow_; }
+
 	u32 SubmittedDrawBatches() const { return submittedDrawBatches_; }
 	u32 ThreeDDrawBatches() const { return threeDDrawBatches_; }
 	u32 HardwareTransformDraws() const { return hardwareTransformDraws_; }
@@ -267,6 +378,17 @@ public:
 private:
 	bool enabled_ = false;
 	bool captureLights_ = false;
+	bool viewportCaptured_ = false;
+	bool viewportStable_ = true;
+	float viewportXScale_ = 0.0f;
+	float viewportXCenter_ = 0.0f;
+	float viewportYScale_ = 0.0f;
+	float viewportYCenter_ = 0.0f;
+	size_t shadowGeometryBytes_ = 0;
+	bool shadowGeometryOverflow_ = false;
+	std::vector<GEFrameShadowVertex> shadowVertices_;
+	std::vector<u16> shadowIndices_;
+	std::vector<GEFrameShadowDraw> shadowDraws_;
 	bool depthConventionCaptured_ = false;
 	bool depthConventionValid_ = true;
 	bool viewProjectionCaptured_ = false;
