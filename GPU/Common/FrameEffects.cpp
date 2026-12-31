@@ -5,6 +5,7 @@
 #include <cstring>
 #include <cmath>
 #include <cstdint>
+#include <cfloat>
 #include <atomic>
 #include <mutex>
 
@@ -733,11 +734,11 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 	lightProjection[12] = -(rightBound + left) / (rightBound - left);
 	lightProjection[13] = -(top + bottom) / (top - bottom);
 	if (depthMinusOneToOne) {
-		lightProjection[10] = (farPlane + nearPlane) / (nearPlane - farPlane);
-		lightProjection[14] = (2.0f * farPlane * nearPlane) / (nearPlane - farPlane);
+		lightProjection[10] = -2.0f / (farPlane - nearPlane);
+		lightProjection[14] = -(farPlane + nearPlane) / (farPlane - nearPlane);
 	} else {
-		lightProjection[10] = farPlane / (nearPlane - farPlane);
-		lightProjection[14] = (farPlane * nearPlane) / (nearPlane - farPlane);
+		lightProjection[10] = -1.0f / (farPlane - nearPlane);
+		lightProjection[14] = -nearPlane / (farPlane - nearPlane);
 	}
 	lightProjection[15] = 1.0f;
 	MultiplyMatrix4(lightProjection, lightView, lightViewProj);
