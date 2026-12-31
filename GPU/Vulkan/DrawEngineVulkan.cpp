@@ -280,7 +280,7 @@ void DrawEngineVulkan::Flush() {
 	// stencil, anti-aliased and through-mode draws are deliberately deferred until their
 	// exact raster semantics can be reproduced in the shadow pass.
 	const bool captureShadowGeometry = frameScene_.CapturesLights() && useHWTransform && !cpuClip.active &&
-		!hasSkinning && !gstate.isModeThrough() && !gstate.isModeClear() && trianglePrimitive &&
+		!hasSkinning && IsShadowProjection3D() && !gstate.isModeClear() && trianglePrimitive &&
 		clipInfoFlags_ == ClipInfoFlags::Empty && !gstate.isAlphaTestEnabled() && !gstate.isAlphaBlendEnabled() &&
 		!gstate.isColorTestEnabled() && !gstate.isStencilTestEnabled() && !gstate.isAntiAliasEnabled();
 	// The shadow replay consumes a canonical triangle list, so force index expansion only
