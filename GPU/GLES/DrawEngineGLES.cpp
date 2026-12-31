@@ -287,6 +287,13 @@ void DrawEngineGLES::Flush() {
 	uint32_t indexBufferOffset = 0;
 
 	CpuClip cpuClip = BeginCpuClip(useHWTransform);
+	const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;
+	const bool trianglePrimitive = prim == GE_PRIM_TRIANGLES || prim == GE_PRIM_TRIANGLE_STRIP || prim == GE_PRIM_TRIANGLE_FAN;
+	const bool captureShadowGeometry = frameScene_.CapturesLights() && useHWTransform && !cpuClip.active &&
+		!hasSkinning && !gstate.isModeThrough() && !gstate.isModeClear() && trianglePrimitive &&
+		clipInfoFlags_ == ClipInfoFlags::Empty && !gstate.isAlphaTestEnabled() && !gstate.isAlphaBlendEnabled() &&
+		!gstate.isColorTestEnabled() && !gstate.isStencilTestEnabled() && !gstate.isAntiAliasEnabled();
+	const bool forceIndexed = captureShadowGeometry;
 
 	Shader *vshader = shaderManager_->ApplyVertexShader(useHWTransform, dec_->VertexType(), cpuClip.ShaderFlags(clipInfoFlags_), &vsid);
 	if (!vshader) {
@@ -302,14 +309,15 @@ void DrawEngineGLES::Flush() {
 		int vertexCount;
 		int maxIndex;
 		bool useElements;
-		if (cpuClip.active || (lastVType_ & GE_VTYPE_WEIGHT_MASK)) {
-			// If software skinning, or clipping on the CPU, we're predecoding into "decoded". So make sure we're done,
-			// then push that content.
+		if (cpuClip.active || hasSkinning || captureShadowGeometry) {
+			// CPU clipping/skinning and the optional shadow replay need stable decoded
+			// vertices. The default path continues decoding directly into the GL push pool.
 			if (cpuClip.active) {
 				DecodeClipCull(&cpuClip, &prim, &vertexCount, &maxIndex, &useElements);
 			} else {
 				DecodeVerts(dec_, decoded_);
 				cpuClip.numVerts = numDecodedVerts_;
+				cpuClip.fmt = dec_->GetDecVtxFmt();
 			}
 			uint32_t size = cpuClip.numVerts * cpuClip.fmt.stride;
 			u8 *dest = (u8 *)frameData.pushVertex->Allocate(size, 4, &vertexBuffer, &vertexBufferOffset);
@@ -322,7 +330,7 @@ void DrawEngineGLES::Flush() {
 		}
 
 		if (!cpuClip.active) {
-			DecodeIndsAndGetData(&prim, &vertexCount, &maxIndex, &useElements, false);
+			DecodeIndsAndGetData(&prim, &vertexCount, &maxIndex, &useElements, forceIndexed);
 		}
 		gpuStats.perFrame.numVertsDrawn += vertexCount;
 
@@ -386,6 +394,10 @@ void DrawEngineGLES::Flush() {
 		}
 		if (useDepthRaster_) {
 			DepthRasterSubmitHW(prim, vertexCount, cpuClip);
+		}
+		if (vertexCount > 0 && captureShadowGeometry && useElements) {
+			frameScene_.CaptureShadowGeometry(decoded_, (u32)numDecodedVerts_, cpuClip.fmt.stride,
+				cpuClip.fmt.posoff, decIndex_, (u32)vertexCount, gstate.worldMatrix);
 		}
 	} else {
 		PROFILE_LABEL("soft");
