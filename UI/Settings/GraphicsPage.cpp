@@ -203,8 +203,6 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 		return !FrameEffects::SafeModeActive() && FrameEffectsVulkanBackendAvailable(host);
 	}).Hint("Disponível somente no Vulkan. Mistura temporal simples de quadros; não é desfoque direcional com vetores de movimento.");
 
-	page->Header("Distância de renderização do jogo");
-	page->Setting(&g_Config.fRenderDistance).LiveUpdate().Hint("Multiplica o plano de corte distante das projeções em perspectiva do jogo. Esta opção é diferente do alcance das sombras, configurado acima.");
 }
 void BuildGraphicsSettings(SettingsPage *page) {
 	using namespace UI;
