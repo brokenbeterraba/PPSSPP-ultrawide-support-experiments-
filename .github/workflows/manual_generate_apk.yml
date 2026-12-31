@@ -21,6 +21,11 @@ on:
 permissions:
   contents: write
 
+# Keep only the newest source revision building. Each push supersedes stale runs.
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   apk:
     name: Generate ${{ github.event.inputs.buildVariant || 'NormalOptimized' }} APK
