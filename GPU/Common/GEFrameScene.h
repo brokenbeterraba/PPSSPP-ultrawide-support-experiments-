@@ -315,14 +315,14 @@ public:
 	// the lifetime of PPSSPP's transient decoded/push buffers or per-draw GE matrices.
 	bool CaptureShadowGeometry(const u8 *decoded, u32 vertexCount, u32 stride, u32 positionOffset,
 		const u16 *indices, u32 indexCount, const float *worldMatrix) {
-		constexpr size_t kMaxShadowGeometryBytes = 4 * 1024 * 1024;
-		constexpr size_t kMaxShadowDraws = 1024;
+		constexpr size_t kMaxShadowGeometryBytes = 8 * 1024 * 1024;
+		constexpr size_t kMaxShadowDraws = 2048;
 		if (!captureLights_ || shadowGeometryOverflow_ || !decoded || !indices || !worldMatrix ||
 			vertexCount < 3 || vertexCount > 65535 || positionOffset > stride || stride - positionOffset < sizeof(float) * 3 ||
 			indexCount < 3 || indexCount % 3 != 0)
 			return false;
 		if (shadowDraws_.size() >= kMaxShadowDraws) {
-			// Never render a silently truncated shadow map after exhausting the draw table.
+			// Stop adding geometry, but keep the already captured subset usable for this frame.
 			shadowGeometryOverflow_ = true;
 			return false;
 		}
@@ -373,7 +373,7 @@ public:
 	const std::vector<GEFrameShadowVertex> &ShadowVertices() const { return shadowVertices_; }
 	const std::vector<u16> &ShadowIndices() const { return shadowIndices_; }
 	const std::vector<GEFrameShadowDraw> &ShadowDraws() const { return shadowDraws_; }
-	bool HasShadowGeometry() const { return !shadowDraws_.empty() && !shadowGeometryOverflow_; }
+	bool HasShadowGeometry() const { return !shadowDraws_.empty(); }
 	u32 ShadowGeometryDraws() const { return (u32)shadowDraws_.size(); }
 	u32 ShadowGeometryVertices() const { return (u32)shadowVertices_.size(); }
 	u32 ShadowGeometryIndices() const { return (u32)shadowIndices_.size(); }
