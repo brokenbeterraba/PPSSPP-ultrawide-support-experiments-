@@ -1599,6 +1599,8 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 		frameScene_.CaptureDepthConvention(gstate.getViewportZScale(), gstate.getViewportZCenter());
 		frameScene_.CaptureViewport(gstate.getViewportXScale(), gstate.getViewportXCenter(),
 			gstate.getViewportYScale(), gstate.getViewportYCenter());
+		frameScene_.CaptureRenderTarget((int)gstate_c.curRTWidth, (int)gstate_c.curRTHeight,
+			gstate_c.curRTOffsetX, gstate_c.curRTOffsetY);
 		// Match the actual camera transforms used by the hardware vertex shader,
 		// including the per-game projection hacks when they are enabled.
 		float renderView[12];
