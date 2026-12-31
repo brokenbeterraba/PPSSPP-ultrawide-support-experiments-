@@ -186,8 +186,11 @@ public:
 			projection[3] * (projection[4] * (projection[9] * projection[14] - projection[10] * projection[13]) -
 			projection[5] * (projection[8] * projection[14] - projection[10] * projection[12]) +
 			projection[6] * (projection[8] * projection[13] - projection[9] * projection[12]));
-		if (!std::isfinite(viewDet) || !std::isfinite(projDet) || std::fabs(viewDet) < 0.00000001f || std::fabs(projDet) < 0.000000000001f)
-			viewProjectionInvertible_ = false;
+		// Do not lock onto an uninitialized or singular camera from an early
+		// auxiliary pass. Keep looking until a usable 3D camera arrives.
+		if (!std::isfinite(viewDet) || !std::isfinite(projDet) ||
+			std::fabs(viewDet) < 0.00000001f || std::fabs(projDet) < 0.000000000001f)
+			return;
 
 		if (!viewProjectionCaptured_) {
 			for (int i = 0; i < 12; ++i)
