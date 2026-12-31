@@ -60,6 +60,16 @@ static bool FrameEffectsBackendAvailable(SettingsPageHost *host) {
 		(language.shaderLanguage == GLSL_3xx && language.gles && language.glslES30);
 }
 
+static bool FrameEffectsContactShadowsAvailable(SettingsPageHost *host) {
+	if (!FrameEffectsBackendAvailable(host))
+		return false;
+	Draw::DrawContext *currentDraw = host->PageScreenManager()->getDrawContext();
+	if (!currentDraw)
+		return false;
+	const Draw::DeviceCaps &caps = currentDraw->GetDeviceCaps();
+	return caps.textureDepthSupported && caps.fragmentShaderFullPrecisionFloat;
+}
+
 static std::string TextureTranslateName(std::string_view value) {
 	const TextureShaderInfo *info = GetTextureShaderInfo(value);
 	if (info) {
@@ -253,15 +263,13 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 
 	page->Header("Sombras e iluminação");
 	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
-		Draw::DrawContext *currentDraw = host->PageScreenManager()->getDrawContext();
-		return !FrameEffects::SafeModeActive() && FrameEffectsBackendAvailable(host) && currentDraw &&
-			currentDraw->GetDeviceCaps().textureDepthSupported && currentDraw->GetDeviceCaps().fragmentShaderFullPrecisionFloat;
+		return FrameEffectsContactShadowsAvailable(host);
 	}).Hint("Disponível no Vulkan ou em OpenGL ES 3.0+ compatível com textura de profundidade e precisão alta no fragment shader. Sombras de contato em espaço de tela; ainda não são mapas de sombra completos.");
 	page->Setting(&g_Config.fFrameEffectsShadowStrength).LiveUpdate().EnabledFunc([host] {
-		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsBackendAvailable(host);
+		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
 	});
 	page->Setting(&g_Config.fFrameEffectsShadowDistance).LiveUpdate().EnabledFunc([host] {
-		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsBackendAvailable(host);
+		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
 	});
 	page->Setting(&g_Config.bFrameEffectsTemporalAA).EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && FrameEffectsBackendAvailable(host);
