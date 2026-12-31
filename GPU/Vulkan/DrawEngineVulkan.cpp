@@ -282,7 +282,7 @@ void DrawEngineVulkan::Flush() {
 	// Capture all ordinary 3D triangle geometry, including transparent and tested draws.
 	// The shadow pass intentionally treats the captured mesh as solid geometry: the user's
 	// virtual light should not depend on the game's material or lighting configuration.
-	const bool captureShadowGeometry = frameScene_.CapturesLights() && useHWTransform && !cpuClip.active &&
+	const bool captureShadowGeometry = frameScene_.CapturesLights() && useHWTransform &&
 		(!hasSkinning || dec_->skinInDecode) && IsShadowProjection3D() && !gstate.isModeClear() && trianglePrimitive;
 	// The shadow replay consumes a canonical triangle list, so force index expansion only
 	// for these opt-in frames; the default render path remains unchanged.
@@ -434,7 +434,7 @@ void DrawEngineVulkan::Flush() {
 				gstate.isStencilTestEnabled(), gstate.isAntiAliasEnabled(),
 				cpuClip.active || clipInfoFlags_ != ClipInfoFlags::Empty, trianglePrimitive, vertexCount);
 			if (captureShadowGeometry && useElements) {
-				frameScene_.CaptureShadowGeometry(decoded_, (u32)numDecodedVerts_, cpuClip.fmt.stride,
+				frameScene_.CaptureShadowGeometry(decoded_, (u32)cpuClip.numVerts, cpuClip.fmt.stride,
 					cpuClip.fmt.posoff, decIndex_, (u32)vertexCount, gstate.worldMatrix);
 			}
 		}
