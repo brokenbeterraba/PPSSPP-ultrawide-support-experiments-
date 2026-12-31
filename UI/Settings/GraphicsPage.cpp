@@ -67,7 +67,9 @@ static bool FrameEffectsContactShadowsAvailable(SettingsPageHost *host) {
 	if (!currentDraw)
 		return false;
 	const Draw::DeviceCaps &caps = currentDraw->GetDeviceCaps();
-	return caps.textureDepthSupported && caps.fragmentShaderFullPrecisionFloat;
+	// Shadow depth is encoded into an RGBA color target, so sampleable depth textures
+	// are not required. The receiver comparison still uses a hardware depth buffer.
+	return caps.fragmentShaderFullPrecisionFloat;
 }
 
 static std::string TextureTranslateName(std::string_view value) {
