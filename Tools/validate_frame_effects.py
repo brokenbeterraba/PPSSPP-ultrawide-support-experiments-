@@ -383,6 +383,47 @@ if min(sw_branch, sw_draw, sw_capture) < 0 or sw_capture < sw_draw:
     errors.append("Vulkan census: SW draw must be counted only after the transformed DrawIndexed enqueue")
 
 
+# Verify that every visible activation key is persisted and reaches the renderer.
+require("Core/Config.h", [
+    "bool bFrameEffectsContactShadows = false;",
+    "bool bFrameEffectsTemporalAA = false;",
+    "bool bFrameEffectsMotionBlur = false;",
+    "float fFrameEffectsShadowStrength = 0.35f;",
+    "float fFrameEffectsShadowDistance = 20.0f;",
+])
+require("Core/Config.cpp", [
+    'ConfigSetting("FrameEffectsContactShadows", SETTING(g_Config, bFrameEffectsContactShadows), false, CfgFlag::PER_GAME | CfgFlag::REPORT)',
+    'ConfigSetting("FrameEffectsTemporalAA", SETTING(g_Config, bFrameEffectsTemporalAA), false, CfgFlag::PER_GAME | CfgFlag::REPORT)',
+    'ConfigSetting("FrameEffectsMotionBlur", SETTING(g_Config, bFrameEffectsMotionBlur), false, CfgFlag::PER_GAME | CfgFlag::REPORT)',
+    'ConfigSetting("FrameEffectsShadowStrength", SETTING(g_Config, fFrameEffectsShadowStrength),',
+    'ConfigSetting("FrameEffectsShadowDistance", SETTING(g_Config, fFrameEffectsShadowDistance),',
+])
+require("UI/GameSettingsScreen.cpp", [
+    '"GameSettingsEnhancements", "Melhorias"',
+    "&BuildEnhancementsSettings",
+])
+require("UI/Settings/GraphicsPage.cpp", [
+    "void BuildEnhancementsSettings(SettingsPage *page)",
+    "page->Setting(&g_Config.bFrameEffectsContactShadows)",
+    "page->Setting(&g_Config.bFrameEffectsTemporalAA)",
+    "page->Setting(&g_Config.bFrameEffectsMotionBlur)",
+    "page->Setting(&g_Config.fFrameEffectsShadowStrength)",
+    "page->Setting(&g_Config.fFrameEffectsShadowDistance)",
+    "FrameEffectsContactShadowsAvailable(host)",
+    "FrameEffectsBackendAvailable(host)",
+])
+require("GPU/Common/FramebufferManagerCommon.cpp", [
+    "return g_Config.bFrameEffectsContactShadows || g_Config.bFrameEffectsTemporalAA || g_Config.bFrameEffectsMotionBlur;",
+    "frameEffects_.Process(vfb->fbo,",
+    "frameEffectsSupported && g_Config.bFrameEffectsContactShadows",
+    "frameEffectsSupported && g_Config.bFrameEffectsTemporalAA",
+    "frameEffectsSupported && g_Config.bFrameEffectsMotionBlur",
+])
+require("GPU/Common/DrawEngineCommon.cpp", [
+    "supportedBackend && g_Config.bFrameEffectsContactShadows",
+    "frameScene_.BeginFrame(captureScene, captureScene);",
+])
+
 # Every experimental UI control must be disabled while safe mode is active.
 enhancements_ui = (ROOT / "UI/Settings/GraphicsPage.cpp").read_text(encoding="utf-8", errors="replace")
 enhancements_start = enhancements_ui.find("void BuildEnhancementsSettings(SettingsPage *page)")
