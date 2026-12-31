@@ -1596,15 +1596,15 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 
 	// Keep compact GE metadata. Final draw-path classification is recorded by Vulkan after fallback decisions.
 	if (frameScene_.CapturesLights() && IsShadowProjection3D()) {
-		frameScene_.CaptureDepthConvention(gstate.getViewportZScale(), gstate.getViewportZCenter());
+		// Lock the first complete camera only after confirming it is finite and invertible.
+		// Viewport and render-target metadata are then captured against this same camera.
+		float renderProjection[16];
+		frameScene_.CaptureViewProjection(gstate.viewMatrix, GetRenderProjMatrix(renderProjection));
 		frameScene_.CaptureViewport(gstate.getViewportXScale(), gstate.getViewportXCenter(),
 			gstate.getViewportYScale(), gstate.getViewportYCenter());
 		frameScene_.CaptureRenderTarget((int)gstate_c.curRTWidth, (int)gstate_c.curRTHeight,
 			gstate_c.curRTOffsetX, gstate_c.curRTOffsetY);
-		// Match the actual camera transforms used by the hardware vertex shader,
-		// including the per-game projection hacks when they are enabled.
-		float renderProjection[16];
-		frameScene_.CaptureViewProjection(gstate.viewMatrix, GetRenderProjMatrix(renderProjection));
+		frameScene_.CaptureDepthConvention(gstate.getViewportZScale(), gstate.getViewportZCenter());
 		for (int lightIndex = 0; lightIndex < GEFrameScene::MAX_LIGHTS; ++lightIndex) {
 			GEFrameSceneLight light{};
 			light.enabled = gstate.isLightingEnabled() && gstate.isLightChanEnabled(lightIndex);
