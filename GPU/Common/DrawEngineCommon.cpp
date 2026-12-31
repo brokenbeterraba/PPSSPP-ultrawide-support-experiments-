@@ -66,6 +66,17 @@ bool DrawEngineCommon::IsShadowProjection3D() const {
 	return !gstate.isModeThrough() && !IsProjection2DForShadowCapture(gstate.projMatrix);
 }
 
+bool DrawEngineCommon::CanReplayShadowGeometry() const {
+	// Valid and NoNearClip are informational. These flags alter the geometry,
+	// depth semantics or shader path and therefore must not be shadow-replayed.
+	constexpr ClipInfoFlags unsafeFlags =
+		ClipInfoFlags::SoftClipCull | ClipInfoFlags::FlatZ |
+		ClipInfoFlags::DepthClamp | ClipInfoFlags::DepthClampFragment |
+		ClipInfoFlags::MinMaxZClip | ClipInfoFlags::MinMaxZDiscard |
+		ClipInfoFlags::CpuCull | ClipInfoFlags::CpuLit | ClipInfoFlags::MinMaxZCheck;
+	return (clipInfoFlags_ & unsafeFlags) == ClipInfoFlags::Empty;
+}
+
 DrawEngineCommon::DrawEngineCommon() : decoderMap_(32) {
 	if (g_Config.bVertexDecoderJit && PSP_CoreParameter().bUseVertexDecoderJit) {
 		decJitCache_ = new VertexDecoderJitCache();
