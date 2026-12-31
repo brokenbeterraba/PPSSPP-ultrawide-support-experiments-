@@ -702,8 +702,7 @@ static void WriteGraphicsEnhancementsDiagnosticReport() {
 	fprintf(file, "Alcance das sombras (pixels): %.1f\n", g_Config.fFrameEffectsShadowDistance);
 	fprintf(file, "Antialiasing temporal: %s\n", g_Config.bFrameEffectsTemporalAA ? "ativado" : "desativado");
 	fprintf(file, "Desfoque temporal: %s\n", g_Config.bFrameEffectsMotionBlur ? "ativado" : "desativado");
-	fprintf(file, "Distancia de renderizacao: %.3f\n", g_Config.fRenderDistance);
-	fprintf(file, "Modo seguro de Melhorias: %s\n", FrameEffects::SafeModeActive() ? "ativado e persistente ate ser desativado manualmente" : "desativado");
+		fprintf(file, "Modo seguro de Melhorias: %s\n", FrameEffects::SafeModeActive() ? "ativado e persistente ate ser desativado manualmente" : "desativado");
 	fprintf(file, "\nOs logs de inicializacao e renderizacao serao acrescentados abaixo quando o log em arquivo estiver ativo.\n");
 	fclose(file);
 	INFO_LOG(Log::System, "Graphics enhancements diagnostic report: %s", reportPath.c_str());
