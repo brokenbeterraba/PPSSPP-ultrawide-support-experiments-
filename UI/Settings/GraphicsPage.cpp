@@ -262,7 +262,7 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 	page->Header("Mapas de sombra");
 	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && FrameEffectsContactShadowsAvailable(host);
-	}).Hint("Mapa de profundidade direcional real com comparação PCF. A primeira versão cobre triângulos opacos com transformação por hardware; draws com skinning, transparência ou clipping especial ainda são ignorados.");
+	}).Hint("Gera sombras 3D com uma luz virtual própria, mesmo em jogos sem iluminação dinâmica. A captura inicial usa geometria opaca elegível; transparências e alguns estados especiais ainda exigem caminhos de compatibilidade.");
 	page->Setting(&g_Config.fFrameEffectsShadowStrength).LiveUpdate().EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
 	});
