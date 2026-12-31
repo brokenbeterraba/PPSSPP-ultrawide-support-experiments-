@@ -296,7 +296,7 @@ void DrawEngineGLES::Flush() {
 	const bool captureShadowGeometry = frameScene_.CapturesLights() && useHWTransform &&
 		!hasSkinning && !cpuClip.active && CanReplayShadowGeometry() &&
 		IsShadowProjection3D() && !gstate.isModeClear() && trianglePrimitive;
-	const bool forceIndexed	const bool forceIndexed = captureShadowGeometry;
+	const bool forceIndexed = captureShadowGeometry;
 
 	Shader *vshader = shaderManager_->ApplyVertexShader(useHWTransform, dec_->VertexType(), cpuClip.ShaderFlags(clipInfoFlags_), &vsid);
 	if (!vshader) {
