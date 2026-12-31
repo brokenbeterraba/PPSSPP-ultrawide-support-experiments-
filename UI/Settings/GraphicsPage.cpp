@@ -242,7 +242,7 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 		page->Description({I18NCat::GRAPHICS, "GraphicsEnhancementsDescription", "Opções gráficas avançadas. Alguns efeitos são experimentais e podem reduzir o desempenho ou variar conforme o jogo."});
 	}
 
-	// Make the activation path explicit: these options are per-game and Vulkan-only.
+	// Make the activation path explicit: these options are per-game and require Vulkan or GLES 3.0.
 	// Without this guidance, users can open the Improvements tab on OpenGL and see
 	// disabled controls without knowing why no visual change is appearing.
 	if (!FrameEffectsBackendAvailable(host)) {
