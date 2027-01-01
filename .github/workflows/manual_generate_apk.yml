@@ -80,7 +80,7 @@ jobs:
           cache: gradle
 
       - name: Cache Android native build intermediates
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: android/.cxx
           key: ${{ runner.os }}-ppsspp-android-${{ github.event.inputs.buildVariant || 'LegacyOptimized' }}-${{ hashFiles('android/build.gradle*', 'android/*.gradle*', 'build.gradle*', 'settings.gradle*', 'gradle/libs.versions.toml') }}

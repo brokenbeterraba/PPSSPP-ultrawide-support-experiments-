@@ -720,7 +720,7 @@ jobs:
 
     - name: Cache SDL3
       id: cache-sdl
-      uses: actions/cache@v6.1.0
+      uses: actions/cache@v6
       with:
         path: switch-sdl-prefix
         key: switch-sdl3-${{ env.SWITCH_SDL_SHA }}
