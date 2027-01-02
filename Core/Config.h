@@ -349,7 +349,7 @@ public:
 	bool bFrameEffectsContactShadows = false;
 	bool bFrameEffectsTemporalAA = false;
 	bool bFrameEffectsMotionBlur = false;
-	float fFrameEffectsShadowStrength = 0.35f;
+	float fFrameEffectsShadowStrength = 0.55f;
 	float fFrameEffectsShadowDistance = 2.5f;  // PCF radius in shadow-map texels (1..5).
 	float fFrameEffectsShadowAzimuth = 45.0f;  // Horizontal light-direction rotation in degrees.
 	float fFrameEffectsShadowElevation = 55.0f;  // Vertical light-direction rotation in degrees.
