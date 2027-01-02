@@ -488,7 +488,7 @@ void DrawEngineGLES::Flush() {
 			gpuStats.perFrame.numVertsDrawn += result.drawIndexCount;
 			if (result.drawIndexCount > 0) {
 				CaptureShadowDraw(prim, vertexCount, false, hasSkinning, skinningResolved, replayMaterialEligible,
-					!CanReplayShadowGeometry(), decoded_, (u32)numDecodedVerts_, dec_->GetDecVtxFmt(), decIndex_);
+					cpuClip.active || !CanReplayShadowGeometry(), decoded_, (u32)numDecodedVerts_, dec_->GetDecVtxFmt(), decIndex_);
 			}
 		} else if (action == SW_CLEAR) {
 			u32 clearColor = result.color;
