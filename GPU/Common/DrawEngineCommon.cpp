@@ -1487,6 +1487,30 @@ void DrawEngineCommon::SkipPrim(GEPrimitiveType prim, int vertexCount, const Ver
 
 // vertTypeID is the vertex type but with the UVGen mode smashed into the top bits.
 bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimitiveType prim, int vertexCount, const VertexDecoder *dec, u32 vertTypeID, bool clockwise, int *bytesRead, ClipInfoFlags clipInfoFlags) {
+	VirtualFramebuffer *shadowActiveVFB = nullptr;
+	u32 shadowColorAddress = 0;
+	u32 shadowDepthAddress = 0;
+	int shadowTargetWidth = 0;
+	int shadowTargetHeight = 0;
+	float shadowRenderProjection[16]{};
+	const float *shadowProjection = nullptr;
+	if (frameScene_.CapturesLights() && IsShadowProjection3D()) {
+		if (gpuCommon_) {
+			FramebufferManagerCommon *fbm = gpuCommon_->GetFramebufferManagerCommon();
+			shadowActiveVFB = fbm ? fbm->GetCurrentRenderVFB() : nullptr;
+		}
+		shadowColorAddress = shadowActiveVFB ? shadowActiveVFB->fb_address : gstate.getFrameBufRawAddress();
+		shadowDepthAddress = shadowActiveVFB ? shadowActiveVFB->z_address : gstate.getDepthBufRawAddress();
+		shadowTargetWidth = shadowActiveVFB && shadowActiveVFB->fbo ? shadowActiveVFB->fbo->Width() : (int)gstate_c.curRTWidth;
+		shadowTargetHeight = shadowActiveVFB && shadowActiveVFB->fbo ? shadowActiveVFB->fbo->Height() : (int)gstate_c.curRTHeight;
+		shadowProjection = GetRenderProjMatrix(shadowRenderProjection);
+		if (numDrawInds_ > 0 && frameScene_.WouldChangeActiveCamera(gstate.viewMatrix, shadowProjection,
+			shadowColorAddress, shadowDepthAddress, shadowTargetWidth, shadowTargetHeight,
+			gstate_c.curRTOffsetX, gstate_c.curRTOffsetY)) {
+			// Finish the previous camera's queued geometry while its snapshot is still active.
+			Flush();
+		}
+	}
 	const GEPrimitiveType realPrim = prim != GE_PRIM_KEEP_PREVIOUS ? prim : (prevPrim_ == GE_PRIM_INVALID ? GE_PRIM_POINTS : prevPrim_);
 	const int expanded = ExpandedVertexCount(realPrim, vertexCount);
 	if (expanded > VERTEX_BUFFER_MAX) {
@@ -1627,23 +1651,10 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 	seenPrims_ |= (1 << prim);
 
 	// Keep compact GE metadata. Final draw-path classification is recorded by Vulkan after fallback decisions.
-	if (frameScene_.CapturesLights() && IsShadowProjection3D()) {
-		// Lock the first complete camera only after confirming it is finite and invertible.
-		// Viewport and render-target metadata are then captured against this same camera.
-		float renderProjection[16];
-		// Prefer the framebuffer manager's active target over the GE's cached dimensions.
-		// Some games submit camera/draw state before curRTWidth/Height have been refreshed,
-		// which used to leave otherwise valid camera snapshots permanently at 0x0.
-		VirtualFramebuffer *activeVFB = nullptr;
-		if (gpuCommon_) {
-			FramebufferManagerCommon *fbm = gpuCommon_->GetFramebufferManagerCommon();
-			activeVFB = fbm ? fbm->GetCurrentRenderVFB() : nullptr;
-		}
-		const u32 shadowColorAddress = activeVFB ? activeVFB->fb_address : gstate.getFrameBufRawAddress();
-		const u32 shadowDepthAddress = activeVFB ? activeVFB->z_address : gstate.getDepthBufRawAddress();
-		const int shadowTargetWidth = activeVFB && activeVFB->fbo ? activeVFB->fbo->Width() : (int)gstate_c.curRTWidth;
-		const int shadowTargetHeight = activeVFB && activeVFB->fbo ? activeVFB->fbo->Height() : (int)gstate_c.curRTHeight;
-		frameScene_.CaptureViewProjection(gstate.viewMatrix, GetRenderProjMatrix(renderProjection),
+	if (shadowProjection) {
+		// The active framebuffer dimensions are sampled above from the framebuffer manager,
+		// not solely from GE state that may still be zero while the first draw is queued.
+		frameScene_.CaptureViewProjection(gstate.viewMatrix, shadowProjection,
 			shadowColorAddress, shadowDepthAddress, shadowTargetWidth, shadowTargetHeight,
 			gstate_c.curRTOffsetX, gstate_c.curRTOffsetY);
 		frameScene_.CaptureViewport(gstate.getViewportXScale(), gstate.getViewportXCenter(),
