@@ -861,16 +861,7 @@ if (!ClipShadowGeometryToCamera(scene, cameraViewProj, clippedVertices,
 	float lightDirection[3] = { light.geDirection[0], light.geDirection[1], light.geDirection[2] };
 	if (!light.directional || !light.direction3DValid || !Normalize3(lightDirection))
 		return false;
-	const float azimuth = shadowAzimuthDegrees * 0.017453292519943295f;
-	const float elevation = shadowElevationDegrees * 0.017453292519943295f;
-	const float yawX = lightDirection[0] * std::cos(azimuth) - lightDirection[2] * std::sin(azimuth);
-	const float yawZ = lightDirection[0] * std::sin(azimuth) + lightDirection[2] * std::cos(azimuth);
-	lightDirection[0] = yawX;
-	lightDirection[2] = yawZ;
-	const float pitchY = lightDirection[1] * std::cos(elevation) - lightDirection[2] * std::sin(elevation);
-	const float pitchZ = lightDirection[1] * std::sin(elevation) + lightDirection[2] * std::cos(elevation);
-	lightDirection[1] = pitchY;
-	lightDirection[2] = pitchZ;
+// The virtual light vector already reflects the UI angles; do not rotate it twice.
 	if (!Normalize3(lightDirection))
 		return false;
 	if (diagnostics) {
@@ -1148,9 +1139,12 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	virtualLight.enabled = true;
 	virtualLight.directional = true;
 	virtualLight.direction3DValid = true;
-	virtualLight.geDirection[0] = 0.35f;
-	virtualLight.geDirection[1] = 0.82f;
-	virtualLight.geDirection[2] = 0.45f;
+	// Azimuth/elevation fully define the virtual light; avoid rotating a hidden base vector.
+	const float azimuth = shadowAzimuthDegrees * 0.017453292519943295f;
+	const float elevation = shadowElevationDegrees * 0.017453292519943295f;
+	virtualLight.geDirection[0] = std::cos(elevation) * std::sin(azimuth);
+	virtualLight.geDirection[1] = std::sin(elevation);
+	virtualLight.geDirection[2] = std::cos(elevation) * std::cos(azimuth);
 	if (!scene.HasShadowGeometry() || !scene.HasStableViewProjection() ||
 		!scene.HasStableViewport() || !scene.HasStableRenderTarget() || !scene.HasStableDepthConvention() || !scene.HasStableRasterState())
 		return false;

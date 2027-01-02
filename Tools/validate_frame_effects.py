@@ -71,7 +71,10 @@ require("GPU/Common/FrameEffects.cpp", [
 require("GPU/Common/FrameEffects.cpp", [
     "static bool BuildShadowMatrices(",
     "lightProjection[10] = -1.0f / (farPlane - nearPlane)",
-    "receiverUniforms.shadowParams[2] = 0.0015f",
+    "virtualLight.geDirection[0] = std::cos(elevation) * std::sin(azimuth)",
+    "virtualLight.geDirection[1] = std::sin(elevation)",
+    "virtualLight.geDirection[2] = std::cos(elevation) * std::cos(azimuth)",
+    "receiverUniforms.shadowParams[2] = std::clamp(g_Config.fFrameEffectsShadowDepthBias, 0.0001f, 0.02f)",
     "float cameraDepth = clamp((cameraDistance - cameraParams.x) / cameraParams.y, 0.0, 1.0)",
     "lightProjection[10] = -1.0f / (farPlane - nearPlane)",
     "backend-specific [-1, 1] depth conversion",

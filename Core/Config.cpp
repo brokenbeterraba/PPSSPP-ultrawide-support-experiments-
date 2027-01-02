@@ -1007,7 +1007,7 @@ static constexpr ConfigSetting graphicsSettings[] = {
 	ConfigSetting("FrameEffectsShadowStrength", SETTING(g_Config, fFrameEffectsShadowStrength), 0.35f, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Intensidade das sombras").Range(0.0f, 1.0f, 0.05f),
 	ConfigSetting("FrameEffectsShadowDistance", SETTING(g_Config, fFrameEffectsShadowDistance), 20.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
-		.Label(I18NCat::GRAPHICS, "Raio de blur das sombras").Range(5.0f, 80.0f, 1.0f).Units("px"),
+		.Label(I18NCat::GRAPHICS, "Suavidade das sombras (PCF)").Range(1.0f, 5.0f, 0.5f),
 	ConfigSetting("FrameEffectsShadowAzimuth", SETTING(g_Config, fFrameEffectsShadowAzimuth), 0.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Ângulo horizontal da luz").Range(-180.0f, 180.0f, 1.0f).Units("°"),
 	ConfigSetting("FrameEffectsShadowElevation", SETTING(g_Config, fFrameEffectsShadowElevation), 0.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
