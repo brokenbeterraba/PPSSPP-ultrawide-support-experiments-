@@ -559,8 +559,9 @@ bool HasStableViewProjection() const {
 		draw.vertexCount = vertexCount;
 		draw.firstIndex = shadowIndices_.size();
 		draw.indexCount = indexCount;
-		shadowVertices_.reserve(shadowVertices_.size() + vertexCount);
-		shadowIndices_.reserve(shadowIndices_.size() + indexCount);
+		// Let std::vector grow geometrically. Reserving the exact new size for every
+		// draw would repeatedly reallocate/copy the full capture on scenes with many
+		// small batches, adding avoidable CPU overhead on mobile devices.
 		for (u32 i = 0; i < vertexCount; ++i) {
 			float position[3];
 			memcpy(position, decoded + (size_t)i * stride + positionOffset, sizeof(position));
