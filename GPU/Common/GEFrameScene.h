@@ -264,7 +264,7 @@ bool HasStableRenderTarget() const {
 	void CaptureViewProjection(const float *view, const float *projection, u32 renderTargetColorAddress,
 	u32 renderTargetDepthAddress, int renderTargetWidth, int renderTargetHeight, int renderTargetOffsetX, int renderTargetOffsetY) {
 	activeCameraSnapshot_ = -1;
-	if (!captureLights_ || !view || !projection || renderTargetWidth <= 0 || renderTargetHeight <= 0)
+	if (!captureLights_ || !view || !projection)
 		return;
 	for (int i = 0; i < 12; ++i) {
 		if (!std::isfinite(view[i]))
@@ -299,8 +299,8 @@ bool HasStableRenderTarget() const {
 	for (size_t index = 0; index < cameraSnapshots_.size(); ++index) {
 		const GEFrameSceneCameraSnapshot &candidate = cameraSnapshots_[index];
 		if (candidate.renderTargetColorAddress != renderTargetColorAddress || candidate.renderTargetDepthAddress != renderTargetDepthAddress ||
-			candidate.renderTargetWidth != renderTargetWidth || candidate.renderTargetHeight != renderTargetHeight ||
-			candidate.renderTargetOffsetX != renderTargetOffsetX || candidate.renderTargetOffsetY != renderTargetOffsetY)
+			candidate.renderTargetWidth > 0 && renderTargetWidth > 0 && (candidate.renderTargetWidth != renderTargetWidth || candidate.renderTargetHeight != renderTargetHeight) ||
+			candidate.renderTargetCaptured && (candidate.renderTargetOffsetX != renderTargetOffsetX || candidate.renderTargetOffsetY != renderTargetOffsetY))
 			continue;
 		bool same = true;
 		for (int i = 0; i < 12 && same; ++i)
@@ -309,6 +309,15 @@ bool HasStableRenderTarget() const {
 			same = std::fabs(candidate.projectionMatrix[i] - projection[i]) <= 0.001f;
 		if (same) {
 			activeCameraSnapshot_ = (int)index;
+			GEFrameSceneCameraSnapshot &matched = cameraSnapshots_[index];
+			if (!matched.renderTargetCaptured && renderTargetWidth > 0 && renderTargetHeight > 0) {
+				matched.renderTargetWidth = renderTargetWidth;
+				matched.renderTargetHeight = renderTargetHeight;
+				matched.renderTargetOffsetX = renderTargetOffsetX;
+				matched.renderTargetOffsetY = renderTargetOffsetY;
+				matched.renderTargetCaptured = true;
+			}
+			UpdateSelectedCamera();
 			return;
 		}
 	}
@@ -325,7 +334,7 @@ bool HasStableRenderTarget() const {
 	candidate.renderTargetHeight = renderTargetHeight;
 	candidate.renderTargetOffsetX = renderTargetOffsetX;
 	candidate.renderTargetOffsetY = renderTargetOffsetY;
-	candidate.renderTargetCaptured = true;
+	candidate.renderTargetCaptured = renderTargetWidth > 0 && renderTargetHeight > 0;
 	cameraSnapshots_.push_back(candidate);
 	activeCameraSnapshot_ = (int)cameraSnapshots_.size() - 1;
 }
