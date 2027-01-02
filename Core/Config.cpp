@@ -1017,6 +1017,8 @@ static constexpr ConfigSetting graphicsSettings[] = {
 	ConfigSetting("FrameEffectsShadowResolution", SETTING(g_Config, iFrameEffectsShadowResolution), 512, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Resolução do mapa de sombras").Range(64, 2048, 64).Units("px"),
 	ConfigSetting("FrameEffectsShadowVerticalScale", SETTING(g_Config, fFrameEffectsShadowVerticalScale), 1.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+	ConfigSetting("FrameEffectsShadowDepthBias", SETTING(g_Config, fFrameEffectsShadowDepthBias), 0.0025f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::GRAPHICS, "Bias de profundidade das sombras").Range(0.0001f, 0.02f, 0.0001f),
 		.Label(I18NCat::GRAPHICS, "Altura da área de sombras").Range(0.1f, 3.0f, 0.05f).Units("x"),
 	ConfigSetting("DepthRasterMode", SETTING(g_Config, iDepthRasterMode), &DefaultDepthRaster, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Lens flare occlusion").Choices(depthRasterModeNames),

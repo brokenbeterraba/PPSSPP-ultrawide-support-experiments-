@@ -1187,7 +1187,7 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	memcpy(depthUniforms.lightViewProj, receiverUniforms.lightViewProj, sizeof(depthUniforms.lightViewProj));
 	receiverUniforms.shadowParams[0] = 1.0f;
 	receiverUniforms.shadowParams[1] = 0.0f;
-	receiverUniforms.shadowParams[2] = 0.0015f;
+	receiverUniforms.shadowParams[2] = std::clamp(g_Config.fFrameEffectsShadowDepthBias, 0.0001f, 0.02f);
 	receiverUniforms.shadowParams[3] = std::clamp(filterRadius, 1.0f, 5.0f) / (float)shadowMapSize_;
 	receiverUniforms.cameraParams[0] = scene.ViewportZScale() * (1.0f / 65536.0f);
 	receiverUniforms.cameraParams[1] = scene.ViewportZCenter() * (1.0f / 65536.0f);

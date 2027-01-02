@@ -356,6 +356,7 @@ public:
 	float fFrameEffectsShadowRange = 1.0f;  // Multiplier for the light-space shadow coverage.
 	int iFrameEffectsShadowResolution = 512;  // Requested square shadow-map resolution, clamped to device limits.
 	float fFrameEffectsShadowVerticalScale = 1.0f;  // Compresses the vertical light-space coverage for corridor-like scenes.
+	float fFrameEffectsShadowDepthBias = 0.0025f;  // Receiver depth bias to reduce shadow acne.
 
 	// Speedhacks (more will be moved here):
 	bool bSkipBufferEffects;
