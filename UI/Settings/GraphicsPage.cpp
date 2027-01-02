@@ -257,13 +257,13 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 	if (!FrameEffectsBackendAvailable(host)) {
 		page->Description("Para visualizar os efeitos experimentais, selecione Vulkan ou OpenGL ES 3.0+ compatível em Gráficos > Rendering e reinicie o PPSSPP. Depois volte a esta aba e ative pelo menos um efeito. As opções são salvas separadamente para cada jogo.");
 	} else {
-		page->Description("Backend gráfico compatível ativo. Ative pelo menos um efeito abaixo para aplicá-lo ao jogo atual. Os efeitos começam desligados e as configurações são individuais por jogo.");
+		page->Description("Backend compatível ativo. As sombras usam geometria real capturada da cena PSP e são projetadas sobre a profundidade visível do jogo. A cobertura varia conforme o caminho de transformação e o material usado pelo jogo; as opções são individuais por jogo.");
 	}
 
-	page->Header("Mapas de sombra");
+	page->Header("Sombras 3D reais");
 	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && FrameEffectsContactShadowsAvailable(host);
-	}).Hint("Gera sombras 3D com uma luz virtual própria. Casters opacos e com escrita de profundidade participam; transparências e recortes alpha ficam de fora até existir replay de material.");
+	}).Hint("Projeta sombras com um mapa de profundidade 3D e uma luz virtual independente. Captura malhas trianguladas dos caminhos de hardware e software; a pose de personagens só entra quando o skinning já foi resolvido pela CPU. Materiais transparentes, alpha-testados e malhas com skinning exclusivo na GPU ainda são limitações.");
 	page->Setting(&g_Config.fFrameEffectsShadowStrength).LiveUpdate().EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
 	});
