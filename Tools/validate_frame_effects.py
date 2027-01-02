@@ -154,7 +154,7 @@ require("GPU/Common/GPUStateUtils.cpp", [
     "i == 3 && channelMask < 0x80 && (gstate.pmskc & 0xFFFFFF) == 0xFFFFFF",
     "gstate.FrameBufFormat() != GE_FORMAT_5551",
     "ReplaceAlphaWithStencilType() != STENCIL_VALUE_KEEP",
-    "while games read them back (including shadow masks)",
+    "when games read them back (including shadow masks)",
 ])
 
 # Every native build system used by the project must include FrameEffects.
