@@ -68,6 +68,13 @@ bool FramebufferManagerCommon::AreFrameEffectsSupported() const {
 	return FrameEffectsBackendSupported(draw_);
 }
 
+bool FramebufferManagerCommon::AreFrameEffectsContactShadowsSupported() const {
+	if (!FrameEffectsBackendSupported(draw_))
+		return false;
+	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
+	return caps.textureDepthSupported && caps.fragmentShaderFullPrecisionFloat;
+}
+
 FramebufferManagerCommon::~FramebufferManagerCommon() {
 	DeviceLost();
 
@@ -93,7 +100,8 @@ FramebufferManagerCommon::~FramebufferManagerCommon() {
 }
 
 void FramebufferManagerCommon::Init(int msaaLevel) {
-	// Warm optional GPU pipelines before the first presented game frame.
+	// Keep crash recovery synchronized with the requested effects. GPU pipelines are
+	// created lazily by Process() only when a valid presented source is available.
 	const bool frameEffectsSupported = FrameEffectsBackendSupported(draw_);
 	FrameEffects::UpdateCrashGuard(frameEffectsSupported && FrameEffectsRequested());
 	frameEffects_.Prepare(frameEffectsSupported && g_Config.bFrameEffectsContactShadows,
