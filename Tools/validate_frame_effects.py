@@ -102,7 +102,7 @@ require("GPU/Common/GEFrameScene.h", [
     "shadowGeometryOverflow_",
     "ShadowGeometryDraws()", "ShadowGeometryVertices()",
     "ShadowGeometryIndices()", "ShadowGeometryBytes()",
-    "ShadowGeometryOverflowed()", "CameraGroupLimitExceeded()", "SelectedCameraGroup()", "cameraSnapshots_", "renderTargetColorAddress != renderTargetColorAddress", "renderTargetDepthAddress != renderTargetDepthAddress",,
+    "ShadowGeometryOverflowed()", "CameraGroupLimitExceeded()", "SelectedCameraGroup()", "cameraSnapshots_", "renderTargetColorAddress != renderTargetColorAddress", "renderTargetDepthAddress != renderTargetDepthAddress",
     "positionOffset > stride",
     "memcpy(position, decoded",
     "shadowGeometryOverflow_ = true", "if (shadowDraws_.size() >= kMaxShadowDraws)",
@@ -380,7 +380,8 @@ require("GPU/Common/GEFrameScene.h", [
     "HasStableDepthConvention()",
 ])
 require("GPU/Common/DrawEngineCommon.cpp", [
-    "frameScene_.CaptureViewProjection(gstate.viewMatrix, GetRenderProjMatrix(renderProjection))",
+    "frameScene_.CaptureViewProjection(gstate.viewMatrix, GetRenderProjMatrix(renderProjection),",
+    "gstate.getFrameBufRawAddress(), gstate.getDepthBufRawAddress()",
     "light.geDirection[0] = x", "light.geDirection[1] = y", "light.geDirection[2] = z",
     "light.viewDirection[0]", "light.viewDirection[1]", "light.viewDirection[2]",
 ])
