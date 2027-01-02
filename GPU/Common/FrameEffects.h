@@ -41,6 +41,10 @@ struct FrameEffectsShadowDiagnostics {
 	bool receiverPassSubmitted = false;
 	bool compositeSubmitted = false;
 	u32 capturedDraws = 0;
+	u32 hardwareCaptureDraws = 0;
+	u32 softwareCaptureDraws = 0;
+	u32 hardwareTransformDraws = 0;
+	u32 softwareTransformBatches = 0;
 	u32 capturedVertices = 0;
 	u32 capturedIndices = 0;
 	u32 captureBytes = 0;
