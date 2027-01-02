@@ -1005,7 +1005,7 @@ static constexpr ConfigSetting graphicsSettings[] = {
 	ConfigSetting("FrameEffectsMotionBlur", SETTING(g_Config, bFrameEffectsMotionBlur), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Frame-blend motion blur (experimental)"),
 	ConfigSetting("FrameEffectsShadowStrength", SETTING(g_Config, fFrameEffectsShadowStrength), 0.55f, CfgFlag::PER_GAME | CfgFlag::REPORT)
-		.Label(I18NCat::GRAPHICS, "Intensidade das sombras").Range(0.0f, 1.0f, 0.05f),
+		.Label(I18NCat::GRAPHICS, "Opacidade das sombras").Range(0.0f, 1.0f, 0.05f),
 	ConfigSetting("FrameEffectsShadowDistance", SETTING(g_Config, fFrameEffectsShadowDistance), 2.5f, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Suavidade das sombras (PCF)").Range(1.0f, 5.0f, 0.5f),
 	ConfigSetting("FrameEffectsShadowAzimuth", SETTING(g_Config, fFrameEffectsShadowAzimuth), 45.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
@@ -1013,7 +1013,7 @@ static constexpr ConfigSetting graphicsSettings[] = {
 	ConfigSetting("FrameEffectsShadowElevation", SETTING(g_Config, fFrameEffectsShadowElevation), 55.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Elevação da luz").Range(15.0f, 90.0f, 1.0f).Units("°"),
 	ConfigSetting("FrameEffectsShadowRange", SETTING(g_Config, fFrameEffectsShadowRange), 1.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
-		.Label(I18NCat::GRAPHICS, "Distância de renderização das sombras").Range(0.1f, 10.0f, 0.05f).Units("x"),
+		.Label(I18NCat::GRAPHICS, "Alcance de renderização das sombras").Range(0.01f, 100.0f, 0.01f).Units("x"),
 	ConfigSetting("FrameEffectsShadowResolution", SETTING(g_Config, iFrameEffectsShadowResolution), 512, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Resolução do mapa de sombras").Range(64, 2048, 64).Units("px"),
 	ConfigSetting("FrameEffectsShadowVerticalScale", SETTING(g_Config, fFrameEffectsShadowVerticalScale), 1.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)

@@ -266,7 +266,7 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 	}).Hint("Projeta sombras com um mapa de profundidade 3D e uma luz virtual independente. Captura malhas trianguladas dos caminhos de hardware e software; a pose de personagens só entra quando o skinning já foi resolvido pela CPU. Materiais transparentes, alpha-testados e malhas com skinning exclusivo na GPU ainda são limitações.");
 	page->Setting(&g_Config.fFrameEffectsShadowStrength).LiveUpdate().EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
-	});
+	}).Hint("Controla a opacidade do escurecimento: 0 = totalmente transparente, 1 = opacidade máxima.");
 	page->Setting(&g_Config.fFrameEffectsShadowDistance).LiveUpdate().EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
 	});
@@ -278,7 +278,7 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 	}).Hint("Inclina a direção da luz para cima ou para baixo.");
 	page->Setting(&g_Config.fFrameEffectsShadowRange).LiveUpdate().EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
-	}).Hint("Amplia ou reduz a distância e a área horizontal coberta pelo mapa de sombras. Faixa extrema para jogos com escalas 3D diferentes.");
+	}).Hint("Escala da área coberta pelo mapa: de 0,01x (muito próxima) até 100x (muito ampla). Ajuste por jogo conforme o tamanho do cenário 3D.");
 	page->Setting(&g_Config.iFrameEffectsShadowResolution).LiveUpdate().EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
 	}).Hint("Resolução do mapa de profundidade, de 64 a 2048 pixels. O limite real é ajustado à GPU e à memória disponível.");

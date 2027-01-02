@@ -936,6 +936,12 @@ static void ConvertMaskState(GenericMaskState &maskState, FBReadSetting useShade
 			if (useShader != FBReadSetting::Disallowed && i < 3) {
 				maskState.applyFramebufferRead = true;
 				maskState.channelMask |= 1 << i;
+			} else if (i == 3 && channelMask < 0x80 && (gstate.pmskc & 0xFFFFFF) == 0xFFFFFF &&
+					gstate.FrameBufFormat() != GE_FORMAT_5551 && (gstate.FrameBufFormat() != GE_FORMAT_4444 || (channelMask & 0xF0)) &&
+					!IsStencilTestOutputDisabled() && ReplaceAlphaWithStencilType() != STENCIL_VALUE_KEEP) {
+				// Preserve low stencil bits in the alpha copy when games read them back (including shadow masks).
+				// The stencil buffer applies its own mask; copying the whole alpha value avoids a framebuffer read.
+				maskState.channelMask |= 1 << i;
 			} else {
 				// Use the old inaccurate heuristic.
 				if (channelMask >= 128) {
