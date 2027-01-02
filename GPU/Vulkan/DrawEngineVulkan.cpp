@@ -275,17 +275,18 @@ void DrawEngineVulkan::Flush() {
 
 	CpuClip cpuClip = BeginCpuClip(useHWTransform);
 	const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;
-	// Shadow replay currently stores a canonical triangle list. Do not capture strips/fans until their indices are explicitly triangulated.
-	const bool trianglePrimitive = prim == GE_PRIM_TRIANGLES;
-	// Capture all ordinary 3D triangle geometry, including transparent and tested draws.
-	// The shadow pass intentionally treats the captured mesh as solid geometry: the user's
-	// virtual light should not depend on the game's material or lighting configuration.
-	const bool captureShadowGeometry = frameScene_.CapturesLights() && useHWTransform &&
-		!hasSkinning && !cpuClip.active && CanReplayShadowGeometry() &&
-		IsShadowProjection3D() && !gstate.isModeClear() && trianglePrimitive;
+	// skinInDecode applies the final bone pose in DecodeVerts(); GPU-side bone
+	// transforms remain excluded because decoded vertices are still in bone space.
+	const bool skinningResolved = !hasSkinning || dec_->skinInDecode;
+	// Alpha-tested/blended meshes need texture alpha replay, not solid proxy casters.
+	const bool replayMaterialEligible = !gstate.isAlphaTestEnabled() && !gstate.isAlphaBlendEnabled() &&
+		!gstate.isColorTestEnabled() && !gstate.isStencilTestEnabled() && gstate.isDepthWriteEnabled();
+	const bool captureShadowCandidate = frameScene_.CapturesLights() && useHWTransform &&
+		skinningResolved && !cpuClip.active && CanReplayShadowGeometry() &&
+		IsShadowProjection3D() && !gstate.isModeClear() && replayMaterialEligible;
 	// The shadow replay consumes a canonical triangle list, so force index expansion only
 	// for these opt-in frames; the default render path remains unchanged.
-	const bool forceIndexed = draw_->GetDeviceCaps().verySlowShaderCompiler || captureShadowGeometry;
+	const bool forceIndexed = draw_->GetDeviceCaps().verySlowShaderCompiler || captureShadowCandidate;
 
 	if (useHWTransform) {
 		uint32_t vbOffset;
@@ -294,7 +295,7 @@ void DrawEngineVulkan::Flush() {
 		int vertexCount;
 		int maxIndex;
 		bool useElements;
-		if (cpuClip.active || hasSkinning || captureShadowGeometry) {
+		if (cpuClip.active || hasSkinning || captureShadowCandidate) {
 			// CPU skinning/clipping and the optional shadow replay need decoded vertices in
 			// stable host memory before they are copied into the per-frame Vulkan push pool.
 			if (cpuClip.active) {
@@ -318,6 +319,10 @@ void DrawEngineVulkan::Flush() {
 		if (!cpuClip.active) {
 			DecodeIndsAndGetData(&prim, &vertexCount, &maxIndex, &useElements, forceIndexed);
 		}
+		// GeneralPrim() expands strips and fans to a canonical triangle list here.
+		const bool trianglePrimitive = prim == GE_PRIM_TRIANGLES;
+		const bool captureShadowGeometry = captureShadowCandidate && trianglePrimitive && useElements &&
+			vertexCount >= 3 && (vertexCount % 3) == 0;
 		gpuStats.perFrame.numVertsDrawn += vertexCount;
 
 		VkBuffer cpuLitBuf = VK_NULL_HANDLE;
@@ -428,7 +433,7 @@ void DrawEngineVulkan::Flush() {
 			renderManager->Draw(descSetIndex, ARRAY_SIZE(dynamicUBOOffsets), dynamicUBOOffsets, vbuf, vbOffset, vertexCount, 0, cpuLitBuf, cpuLitOffset);
 		}
 		if (vertexCount > 0 && frameScene_.CapturesLights()) {
-			frameScene_.CaptureDraw(gstate.isModeThrough(), true, hasSkinning,
+			frameScene_.CaptureDraw(gstate.isModeThrough(), true, hasSkinning, skinningResolved, replayMaterialEligible,
 				gstate.isAlphaTestEnabled(), gstate.isAlphaBlendEnabled(), gstate.isColorTestEnabled(), gstate.isModeClear(),
 				gstate.isStencilTestEnabled(), gstate.isAntiAliasEnabled(),
 				cpuClip.active || !CanReplayShadowGeometry(), trianglePrimitive, vertexCount);
@@ -590,7 +595,7 @@ void DrawEngineVulkan::Flush() {
 			renderManager->DrawIndexed(descSetIndex, ARRAY_SIZE(dynamicUBOOffsets), dynamicUBOOffsets, vbuf, vbOffset, ibuf, ibOffset, result.drawIndexCount, 1);
 			if (result.drawIndexCount > 0 && frameScene_.CapturesLights()) {
 				const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;
-				frameScene_.CaptureDraw(gstate.isModeThrough(), false, hasSkinning,
+				frameScene_.CaptureDraw(gstate.isModeThrough(), false, hasSkinning, skinningResolved, replayMaterialEligible,
 					gstate.isAlphaTestEnabled(), gstate.isAlphaBlendEnabled(), gstate.isColorTestEnabled(), gstate.isModeClear(),
 					gstate.isStencilTestEnabled(), gstate.isAntiAliasEnabled(),
 					clipInfoFlags_ != ClipInfoFlags::Empty, prim == GE_PRIM_TRIANGLES, vertexCount);

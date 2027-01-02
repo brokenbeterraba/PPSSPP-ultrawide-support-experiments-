@@ -50,6 +50,7 @@ public:
 		shadowReplayRejectedClipped_ = 0;
 		shadowReplayRejectedState_ = 0;
 		shadowReplayRejectedPrimitive_ = 0;
+		shadowReplayRejectedMaterial_ = 0;
 		softwareTransformBatches_ = 0;
 		throughModeBatches_ = 0;
 		skinnedDrawBatches_ = 0;
@@ -302,8 +303,8 @@ public:
 
 	// Lightweight census of draw batches; geometry capture below is stricter than
 	// these counters and is the only source used by the actual light-space passes.
-	void CaptureDraw(bool throughMode, bool hardwareTransform, bool skinned, bool alphaTest, bool alphaBlend,
-		bool colorTest, bool clearMode, bool stencilTest, bool antiAlias, bool clipSpecialState, bool trianglePrimitive, int submittedElements) {
+	void CaptureDraw(bool throughMode, bool hardwareTransform, bool skinned, bool skinningResolved, bool materialEligible,
+		bool alphaTest, bool alphaBlend, bool colorTest, bool clearMode, bool stencilTest, bool antiAlias, bool clipSpecialState, bool trianglePrimitive, int submittedElements) {
 		if (!captureLights_)
 			return;
 		++submittedDrawBatches_;
@@ -321,11 +322,14 @@ public:
 		if (submittedElements > 0)
 			submittedElements_ += (u32)submittedElements;
 
-		// Match the actual replay gate. Alpha/color/stencil tests and blending are
-		// intentionally accepted in this first shadow pass and treated as solid geometry.
+		// Only admit opaque depth-writing meshes. Alpha-tested surfaces need original texture
+		// alpha in the light pass; until that exists, omit them rather than making solid
+		// blocks for fences, foliage, glass, and particles.
 		if (!throughMode && hardwareTransform) {
-			if (skinned) {
+			if (skinned && !skinningResolved) {
 				++shadowReplayRejectedSkinned_;
+			} else if (!materialEligible) {
+				++shadowReplayRejectedMaterial_;
 			} else if (clipSpecialState) {
 				++shadowReplayRejectedClipped_;
 			} else if (clearMode) {
@@ -421,6 +425,7 @@ public:
 	u32 ShadowReplayRejectedClipped() const { return shadowReplayRejectedClipped_; }
 	u32 ShadowReplayRejectedState() const { return shadowReplayRejectedState_; }
 	u32 ShadowReplayRejectedPrimitive() const { return shadowReplayRejectedPrimitive_; }
+	u32 ShadowReplayRejectedMaterial() const { return shadowReplayRejectedMaterial_; }
 	u32 SoftwareTransformBatches() const { return softwareTransformBatches_; }
 	u32 ThroughModeBatches() const { return throughModeBatches_; }
 	u32 SkinnedDrawBatches() const { return skinnedDrawBatches_; }
@@ -499,6 +504,7 @@ private:
 	u32 shadowReplayRejectedClipped_ = 0;
 	u32 shadowReplayRejectedState_ = 0;
 	u32 shadowReplayRejectedPrimitive_ = 0;
+	u32 shadowReplayRejectedMaterial_ = 0;
 	u32 softwareTransformBatches_ = 0;
 	u32 throughModeBatches_ = 0;
 	u32 skinnedDrawBatches_ = 0;

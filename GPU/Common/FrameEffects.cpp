@@ -492,10 +492,10 @@ static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline 
 	char vertexCode[4096];
 	ShaderWriter vertexWriter(vertexCode, language, ShaderStage::Vertex);
 	vertexWriter.BeginVSMain(g_frameEffectsInputs, g_shadowReceiverUniforms, g_frameEffectsVaryings);
-	vertexWriter.C("  v_texcoord = a_texcoord0;\\n");
+	vertexWriter.C("  v_texcoord = a_texcoord0;\n");
 	// Consume the dynamic UBO in the vertex stage for PowerVR driver compatibility.
-	vertexWriter.C("  float depthGuard = abs(cameraParams.x) > 0.00000001 ? 1.0 : 0.0;\\n");
-	vertexWriter.C("  gl_Position = vec4(a_position, 0.0, depthGuard);\\n");
+	vertexWriter.C("  float depthGuard = max(abs(cameraParams.x), 0.0000001);\n");
+	vertexWriter.C("  gl_Position = vec4(a_position * depthGuard, 0.0, 1.0);\n");
 	vertexWriter.EndVSMain(g_frameEffectsVaryings);
 
 	char fragmentCode[8192];
@@ -503,38 +503,38 @@ static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline 
 	fragmentWriter.HighPrecisionFloat();
 	fragmentWriter.DeclareSamplers(g_shadowReceiverSamplers);
 	fragmentWriter.BeginFSMain(g_shadowReceiverUniforms, g_frameEffectsVaryings);
-	fragmentWriter.C("  float shadowAmount = 0.0;\\n");
+	fragmentWriter.C("  float shadowAmount = 0.0;\n");
 	fragmentWriter.C("  float sceneDepth = ");
 	fragmentWriter.SampleTexture2D("gameDepth", "v_texcoord");
-	fragmentWriter.C(".r;\\n");
+	fragmentWriter.C(".r;\n");
 	// Reconstruct the actual visible receiver from the game's depth attachment.
-	fragmentWriter.C("  if (abs(sceneDepth - cameraParams.z) > 0.00001 && abs(cameraParams.x) > 0.00000001) {\\n");
-	fragmentWriter.C("    float cameraNdcDepth = (sceneDepth - cameraParams.y) / cameraParams.x;\\n");
-	fragmentWriter.C("    vec2 cameraNdcXY = v_texcoord * 2.0 - vec2(1.0);\\n");
-	fragmentWriter.C("    vec4 worldH = inverseCameraViewProj * vec4(cameraNdcXY, cameraNdcDepth, 1.0);\\n");
-	fragmentWriter.C("    if (abs(worldH.w) > 0.0000001) {\\n");
-	fragmentWriter.C("      vec3 worldPosition = worldH.xyz / worldH.w;\\n");
-	fragmentWriter.C("      vec4 lightClip = lightViewProj * vec4(worldPosition, 1.0);\\n");
-	fragmentWriter.C("      if (lightClip.w > 0.0001) {\\n");
-	fragmentWriter.C("        vec3 lightNdc = lightClip.xyz / lightClip.w;\\n");
-	fragmentWriter.C("        vec2 shadowUV = lightNdc.xy * 0.5 + vec2(0.5);\\n");
-	if (language.viewportYSign[0] != '\\0')
-		fragmentWriter.C("        shadowUV.y = 1.0 - shadowUV.y;\\n");
-	fragmentWriter.C("        float receiverDepth = lightNdc.z * shadowParams.x + shadowParams.y;\\n");
-	fragmentWriter.C("        if (shadowUV.x >= 0.0 && shadowUV.x <= 1.0 && shadowUV.y >= 0.0 && shadowUV.y <= 1.0 && receiverDepth >= 0.0 && receiverDepth <= 1.0) {\\n");
-	fragmentWriter.C("          float occlusion = 0.0;\\n");
-	fragmentWriter.C("          for (int y = -1; y <= 1; ++y) {\\n");
-	fragmentWriter.C("            for (int x = -1; x <= 1; ++x) {\\n");
-	fragmentWriter.C("              vec2 sampleUV = shadowUV + vec2(float(x), float(y)) * shadowParams.ww;\\n");
+	fragmentWriter.C("  if (abs(sceneDepth - cameraParams.z) > 0.00001 && abs(cameraParams.x) > 0.00000001) {\n");
+	fragmentWriter.C("    float cameraNdcDepth = (sceneDepth - cameraParams.y) / cameraParams.x;\n");
+	fragmentWriter.C("    vec2 cameraNdcXY = v_texcoord * 2.0 - vec2(1.0);\n");
+	fragmentWriter.C("    vec4 worldH = inverseCameraViewProj * vec4(cameraNdcXY, cameraNdcDepth, 1.0);\n");
+	fragmentWriter.C("    if (abs(worldH.w) > 0.0000001) {\n");
+	fragmentWriter.C("      vec3 worldPosition = worldH.xyz / worldH.w;\n");
+	fragmentWriter.C("      vec4 lightClip = lightViewProj * vec4(worldPosition, 1.0);\n");
+	fragmentWriter.C("      if (lightClip.w > 0.0001) {\n");
+	fragmentWriter.C("        vec3 lightNdc = lightClip.xyz / lightClip.w;\n");
+	fragmentWriter.C("        vec2 shadowUV = lightNdc.xy * 0.5 + vec2(0.5);\n");
+	if (language.viewportYSign[0] != '\0')
+		fragmentWriter.C("        shadowUV.y = 1.0 - shadowUV.y;\n");
+	fragmentWriter.C("        float receiverDepth = lightNdc.z * shadowParams.x + shadowParams.y;\n");
+	fragmentWriter.C("        if (shadowUV.x >= 0.0 && shadowUV.x <= 1.0 && shadowUV.y >= 0.0 && shadowUV.y <= 1.0 && receiverDepth >= 0.0 && receiverDepth <= 1.0) {\n");
+	fragmentWriter.C("          float occlusion = 0.0;\n");
+	fragmentWriter.C("          for (int y = -1; y <= 1; ++y) {\n");
+	fragmentWriter.C("            for (int x = -1; x <= 1; ++x) {\n");
+	fragmentWriter.C("              vec2 sampleUV = shadowUV + vec2(float(x), float(y)) * shadowParams.ww;\n");
 	fragmentWriter.C("              vec3 encodedMapDepth = ");
 	fragmentWriter.SampleTexture2D("shadowMap", "sampleUV");
-	fragmentWriter.C(".rgb;\\n");
-	fragmentWriter.C("              float mapDepth = dot(encodedMapDepth, vec3(1.0, 1.0 / 256.0, 1.0 / 65536.0));\\n");
-	fragmentWriter.C("              occlusion += receiverDepth - shadowParams.z > mapDepth ? 1.0 : 0.0;\\n");
-	fragmentWriter.C("            }\\n          }\\n");
-	fragmentWriter.C("          shadowAmount = occlusion * (1.0 / 9.0);\\n");
-	fragmentWriter.C("        }\\n      }\\n    }\\n  }\\n");
-	fragmentWriter.C("  vec4 shadowMaskColor = vec4(shadowAmount, shadowAmount, shadowAmount, 1.0);\\n");
+	fragmentWriter.C(".rgb;\n");
+	fragmentWriter.C("              float mapDepth = dot(encodedMapDepth, vec3(1.0, 1.0 / 256.0, 1.0 / 65536.0));\n");
+	fragmentWriter.C("              occlusion += receiverDepth - shadowParams.z > mapDepth ? 1.0 : 0.0;\n");
+	fragmentWriter.C("            }\n          }\n");
+	fragmentWriter.C("          shadowAmount = occlusion * (1.0 / 9.0);\n");
+	fragmentWriter.C("        }\n      }\n    }\n  }\n");
+	fragmentWriter.C("  vec4 shadowMaskColor = vec4(shadowAmount, shadowAmount, shadowAmount, 1.0);\n");
 	fragmentWriter.EndFSMain("shadowMaskColor");
 
 	ShaderModule *vs = draw->CreateShaderModule(ShaderStage::Vertex, language.shaderLanguage,
@@ -1134,7 +1134,7 @@ bool FrameEffects::RenderShadowMap(Draw::Framebuffer *source, const GEFrameScene
 		receiverUniforms.cameraViewProj, cameraView, receiverUniforms.lightViewProj,
 		&cameraNear, &cameraRange, shadowAzimuthDegrees, shadowElevationDegrees,
 		shadowRangeScale, shadowVerticalScale, shadowMapSize_,
-		language.viewportYSign[0] != '\\0' && language.shaderLanguage != ShaderLanguage::HLSL_D3D11,
+		language.viewportYSign[0] != '\0' && language.shaderLanguage != ShaderLanguage::HLSL_D3D11,
 		casterGeometry, receiverUniforms.inverseCameraViewProj, &shadowDiagnostics_)) {
 		shadowDiagnostics_.status = FrameEffectsShadowStatus::MATRIX_FAILURE;
 		return false;
@@ -1346,6 +1346,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		shadowDiagnostics_.rejectedClipped = scene->ShadowReplayRejectedClipped();
 		shadowDiagnostics_.rejectedState = scene->ShadowReplayRejectedState();
 		shadowDiagnostics_.rejectedPrimitive = scene->ShadowReplayRejectedPrimitive();
+		shadowDiagnostics_.rejectedMaterial = scene->ShadowReplayRejectedMaterial();
 		shadowDiagnostics_.renderTargetWidth = scene->RenderTargetWidth();
 		shadowDiagnostics_.renderTargetHeight = scene->RenderTargetHeight();
 		shadowDiagnostics_.renderTargetOffsetX = scene->RenderTargetOffsetX();
@@ -1371,7 +1372,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	// Log before checking depth support/target allocation. A game with a usable draw
 	// stream but an unsupported depth path still needs to appear in the census.
 	if (contactShadows && scene && (lastSceneStatsLogFrame_ < 0 || frameNumber < lastSceneStatsLogFrame_ || frameNumber - lastSceneStatsLogFrame_ >= 1800)) {
-		INFO_LOG(Log::G3D, "FrameEffects scene census: lightMask=0x%X depthStable=%d viewProjStable=%d viewProjInvertible=%d viewportStable=%d directionalLight3D=%d shadowPreflightReady=%d capturedGeometry=%d geometryOverflow=%d shadowGeometryDraws=%u shadowGeometryVertices=%u shadowGeometryIndices=%u shadowGeometryBytes=%u drawBatches=%u 3DBatches=%u hardwareTransformDraws=%u shadowReplayCandidates=%u shadowRejectSkinned=%u shadowRejectClipped=%u shadowRejectState=%u shadowRejectPrimitive=%u softwareTransformBatches=%u throughModeBatches=%u skinnedBatches=%u elements=%u",
+		INFO_LOG(Log::G3D, "FrameEffects scene census: lightMask=0x%X depthStable=%d viewProjStable=%d viewProjInvertible=%d viewportStable=%d directionalLight3D=%d shadowPreflightReady=%d capturedGeometry=%d geometryOverflow=%d shadowGeometryDraws=%u shadowGeometryVertices=%u shadowGeometryIndices=%u shadowGeometryBytes=%u drawBatches=%u 3DBatches=%u hardwareTransformDraws=%u shadowReplayCandidates=%u shadowRejectSkinned=%u shadowRejectClipped=%u shadowRejectState=%u shadowRejectPrimitive=%u shadowRejectMaterial=%u softwareTransformBatches=%u throughModeBatches=%u skinnedBatches=%u elements=%u",
 			scene->LightMask(), scene->HasStableDepthConvention() ? 1 : 0,
 			scene->HasStableViewProjection() ? 1 : 0, scene->HasInvertibleViewProjection() ? 1 : 0,
 			scene->HasStableViewport() ? 1 : 0, scene->HasDirectional3DLight() ? 1 : 0,
@@ -1380,7 +1381,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 			scene->ShadowGeometryVertices(), scene->ShadowGeometryIndices(), scene->ShadowGeometryBytes(),
 			scene->SubmittedDrawBatches(), scene->ThreeDDrawBatches(), scene->HardwareTransformDraws(),
 			scene->ShadowReplayCandidates(), scene->ShadowReplayRejectedSkinned(), scene->ShadowReplayRejectedClipped(),
-			scene->ShadowReplayRejectedState(), scene->ShadowReplayRejectedPrimitive(),
+			scene->ShadowReplayRejectedState(), scene->ShadowReplayRejectedPrimitive(), scene->ShadowReplayRejectedMaterial(),
 			scene->SoftwareTransformBatches(), scene->ThroughModeBatches(),
 			scene->SkinnedDrawBatches(), scene->SubmittedElements());
 		lastSceneStatsLogFrame_ = frameNumber;

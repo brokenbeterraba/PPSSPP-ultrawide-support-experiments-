@@ -47,6 +47,7 @@ struct FrameEffectsShadowDiagnostics {
 	u32 rejectedClipped = 0;
 	u32 rejectedState = 0;
 	u32 rejectedPrimitive = 0;
+	u32 rejectedMaterial = 0;
 	u32 clippedTrianglesAccepted = 0;
 	u32 clippedTrianglesRejected = 0;
 	int renderTargetWidth = 0;
