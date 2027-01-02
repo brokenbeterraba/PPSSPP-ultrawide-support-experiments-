@@ -119,6 +119,8 @@ public:
 		renderTargetOffsetX_ = renderTargetOffsetY_ = 0;
 		shadowGeometryBytes_ = 0;
 		shadowGeometryOverflow_ = false;
+		shadowGeometryHardwareDraws_ = 0;
+		shadowGeometrySoftwareDraws_ = 0;
 		shadowVertices_.clear();
 		shadowIndices_.clear();
 		cameraSnapshots_.clear();
@@ -242,6 +244,27 @@ bool HasStableViewport() const {
 
 bool HasStableRenderTarget() const {
 		return renderTargetCaptured_ && renderTargetStable_;
+	}
+
+	// Finalize dimensions after PPSSPP has selected the framebuffer that is actually
+	// presented. GE may submit draws before its current render-target size is known.
+	void CapturePresentedRenderTarget(u32 colorAddress, u32 depthAddress, int width, int height) {
+		if (!captureLights_ || width <= 0 || height <= 0)
+			return;
+		const u32 normalizedColor = colorAddress & 0x3FFFFFFFu;
+		const u32 normalizedDepth = depthAddress & 0x3FFFFFFFu;
+		bool matched = false;
+		for (GEFrameSceneCameraSnapshot &camera : cameraSnapshots_) {
+			if ((camera.renderTargetColorAddress & 0x3FFFFFFFu) != normalizedColor ||
+				(camera.renderTargetDepthAddress & 0x3FFFFFFFu) != normalizedDepth)
+				continue;
+			camera.renderTargetWidth = width;
+			camera.renderTargetHeight = height;
+			camera.renderTargetCaptured = true;
+			matched = true;
+		}
+		if (matched)
+			UpdateSelectedCamera();
 	}
 	int RenderTargetWidth() const { return renderTargetWidth_; }
 	int RenderTargetHeight() const { return renderTargetHeight_; }
@@ -449,7 +472,7 @@ bool HasStableViewProjection() const {
 	// converted to world space at capture time so later passes do not depend on the
 	// lifetime of PPSSPP's transient decoded/push buffers or per-draw GE matrices.
 	bool CaptureShadowGeometry(const u8 *decoded, u32 vertexCount, u32 stride, u32 positionOffset,
-		const u16 *indices, u32 indexCount, const float *worldMatrix) {
+		const u16 *indices, u32 indexCount, const float *worldMatrix, bool hardwareTransform = true) {
 		constexpr size_t kMaxShadowGeometryBytes = 8 * 1024 * 1024;
 		constexpr size_t kMaxShadowDraws = 2048;
 		if (!captureLights_ || activeCameraSnapshot_ < 0 || shadowGeometryOverflow_ || !decoded || !indices || !worldMatrix ||
@@ -503,6 +526,10 @@ bool HasStableViewProjection() const {
 		shadowIndices_.insert(shadowIndices_.end(), indices, indices + indexCount);
 		shadowDraws_.push_back(draw);
 		shadowGeometryBytes_ += bytes;
+		if (hardwareTransform)
+			++shadowGeometryHardwareDraws_;
+		else
+			++shadowGeometrySoftwareDraws_;
 		return true;
 	}
 
@@ -522,6 +549,8 @@ bool HasStableViewProjection() const {
 	u32 ShadowGeometryVertices() const { return (u32)shadowVertices_.size(); }
 	u32 ShadowGeometryIndices() const { return (u32)shadowIndices_.size(); }
 	u32 ShadowGeometryBytes() const { return (u32)shadowGeometryBytes_; }
+	u32 ShadowGeometryHardwareDraws() const { return shadowGeometryHardwareDraws_; }
+	u32 ShadowGeometrySoftwareDraws() const { return shadowGeometrySoftwareDraws_; }
 	bool ShadowGeometryOverflowed() const { return shadowGeometryOverflow_; }
 	bool CameraGroupLimitExceeded() const { return cameraGroupLimitExceeded_; }
 	int SelectedCameraGroup() const { return selectedCameraSnapshot_; }
@@ -665,6 +694,8 @@ private:
 	int renderTargetOffsetY_ = 0;
 	size_t shadowGeometryBytes_ = 0;
 	bool shadowGeometryOverflow_ = false;
+	u32 shadowGeometryHardwareDraws_ = 0;
+	u32 shadowGeometrySoftwareDraws_ = 0;
 	std::vector<GEFrameShadowVertex> shadowVertices_;
 	std::vector<u16> shadowIndices_;
 	std::vector<GEFrameShadowDraw> shadowDraws_;
