@@ -697,8 +697,8 @@ void DrawFrameEffectsDiagnostics(UIContext *ctx, const Bounds &bounds) {
 		"Depth: %s  far=%.3f  |  crash-safe: %s\n"
 		"Scene RT: %dx%d  offset=(%d,%d)  viewport=(%.2f,%.2f / %.2f,%.2f)\n"
 		"Raster: (%.2f,%.2f)  Z viewport: scale=%.1f center=%.1f  rotate=%d  flips=%d/%d\n"
-		"Capture: %u batches  %u vertices  %u indices  %u bytes%s\n"
-		"Replay: %u candidates  rejected skin=%u clip=%u state=%u primitive=%u material=%u\n"
+		"Capture: %u draws (HW:%u SW:%u)  %u vertices  %u indices  %u bytes%s\n"
+		"Transforms: HW=%u SW=%u  |  replay=%u  rejected skin=%u clip=%u state=%u primitive=%u material=%u\n"
 		"Camera world: X %.2f  Y %.2f  Z %.2f\n"
 		"Light direction: X %.2f  Y %.2f  Z %.2f\n"
 		"Light bounds: X[%.2f,%.2f] Y[%.2f,%.2f] Z[%.2f,%.2f]\n"
@@ -712,7 +712,8 @@ void DrawFrameEffectsDiagnostics(UIContext *ctx, const Bounds &bounds) {
 		d.viewportXScale, d.viewportXCenter, d.viewportYScale, d.viewportYCenter,
 		d.rasterOffsetX, d.rasterOffsetY, d.viewportZScale, d.viewportZCenter,
 		d.displayRotation, d.nonBufferedFlip ? 1 : 0, d.preRotation ? 1 : 0,
-		d.capturedDraws, d.capturedVertices, d.capturedIndices, d.captureBytes, d.geometryOverflow ? " OVERFLOW" : "",
+		d.capturedDraws, d.hardwareCaptureDraws, d.softwareCaptureDraws, d.capturedVertices, d.capturedIndices, d.captureBytes, d.geometryOverflow ? " OVERFLOW" : "",
+		d.hardwareTransformDraws, d.softwareTransformBatches,
 		d.replayCandidates, d.rejectedSkinned, d.rejectedClipped, d.rejectedState, d.rejectedPrimitive, d.rejectedMaterial,
 		d.cameraPosition[0], d.cameraPosition[1], d.cameraPosition[2],
 		d.lightDirection[0], d.lightDirection[1], d.lightDirection[2],
