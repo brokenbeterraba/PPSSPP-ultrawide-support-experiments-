@@ -145,14 +145,10 @@ void DrawEngineCommon::Init() {
 }
 
 void DrawEngineCommon::BeginFrame() {
-	// Keep experimental scene capture disabled on the OpenGL backend while its
-	// driver-side crash is investigated. The Vulkan path remains available for
-	// shadow-pipeline development; the normal OpenGL renderer must stay untouched.
-	// Scene capture is CPU-side and is safe on both supported hardware backends.
-	// FrameEffects still checks the actual shader language/depth capabilities before
-	// running any GPU pass, so GLES 2 and unsupported devices remain fail-closed.
-	const bool supportedBackend = g_Config.iGPUBackend == (int)GPUBackend::VULKAN ||
-		g_Config.iGPUBackend == (int)GPUBackend::OPENGL;
+	// Scene capture is CPU-side. Enable it only when the active DrawContext can
+	// actually sample depth and execute the high-precision receiver shader.
+	FramebufferManagerCommon *framebufferManager = gpuCommon_ ? gpuCommon_->GetFramebufferManagerCommon() : nullptr;
+	const bool supportedBackend = framebufferManager && framebufferManager->AreFrameEffectsContactShadowsSupported();
 	const bool captureScene = supportedBackend && g_Config.bFrameEffectsContactShadows &&
 		!g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0 &&
 		!FrameEffects::SafeModeActive();
