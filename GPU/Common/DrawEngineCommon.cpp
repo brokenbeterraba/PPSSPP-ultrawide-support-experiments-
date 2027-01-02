@@ -1602,7 +1602,8 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 		// Lock the first complete camera only after confirming it is finite and invertible.
 		// Viewport and render-target metadata are then captured against this same camera.
 		float renderProjection[16];
-		frameScene_.CaptureViewProjection(gstate.viewMatrix, GetRenderProjMatrix(renderProjection));
+		frameScene_.CaptureViewProjection(gstate.viewMatrix, GetRenderProjMatrix(renderProjection),
+			(int)gstate_c.curRTWidth, (int)gstate_c.curRTHeight, gstate_c.curRTOffsetX, gstate_c.curRTOffsetY);
 		frameScene_.CaptureViewport(gstate.getViewportXScale(), gstate.getViewportXCenter(),
 			gstate.getViewportYScale(), gstate.getViewportYCenter());
 		frameScene_.CaptureRenderTarget((int)gstate_c.curRTWidth, (int)gstate_c.curRTHeight,

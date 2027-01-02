@@ -16,6 +16,7 @@ struct GEFrameShadowVertex {
 };
 
 struct GEFrameShadowDraw {
+	u32 cameraGroup = 0;
 	size_t firstVertex = 0;
 	size_t vertexCount = 0;
 	size_t firstIndex = 0;
@@ -23,6 +24,52 @@ struct GEFrameShadowDraw {
 };
 
 struct GEFrameSceneLight {
+	float screenVector[2]{};
+	float geDirection[3]{};
+	float viewDirection[3]{};
+	bool direction3DValid = false;
+	bool enabled = false;
+	bool directional = false;
+	bool screenVectorIsPosition = false;
+	bool screenVectorValid = false;
+};
+
+struct GEFrameSceneCameraSnapshot {
+	float viewMatrix[12]{};
+	float projectionMatrix[16]{};
+	bool viewportCaptured = false;
+	bool viewportStable = true;
+	float viewportXScale = 0.0f;
+	float viewportXCenter = 0.0f;
+	float viewportYScale = 0.0f;
+	float viewportYCenter = 0.0f;
+	bool rasterStateCaptured = false;
+	bool rasterStateStable = true;
+	float rasterOffsetX = 0.0f;
+	float rasterOffsetY = 0.0f;
+	bool nonBufferedFlip = false;
+	bool preRotation = false;
+	int displayRotation = 0;
+	bool renderTargetCaptured = false;
+	bool renderTargetStable = true;
+	int renderTargetWidth = 0;
+	int renderTargetHeight = 0;
+	int renderTargetOffsetX = 0;
+	int renderTargetOffsetY = 0;
+	bool depthConventionCaptured = false;
+	bool depthConventionValid = true;
+	bool depthReversed = false;
+	float depthFar = 1.0f;
+	float depthScale = 1.0f;
+	float viewportZScale = 0.0f;
+	float viewportZCenter = 0.0f;
+	u64 triangleScore = 0;
+
+	bool HasCompleteState() const {
+		return viewportCaptured && viewportStable && rasterStateCaptured && rasterStateStable &&
+			renderTargetCaptured && renderTargetStable && depthConventionCaptured && depthConventionValid;
+	}
+};
 	float screenVector[2]{};
 	float geDirection[3]{};
 	float viewDirection[3]{};
@@ -82,6 +129,11 @@ public:
 		shadowGeometryOverflow_ = false;
 		shadowVertices_.clear();
 		shadowIndices_.clear();
+		cameraSnapshots_.clear();
+		activeCameraSnapshot_ = -1;
+		selectedCameraSnapshot_ = -1;
+		selectedCameraScore_ = 0;
+		cameraGroupLimitExceeded_ = false;
 		shadowDraws_.clear();
 		for (GEFrameSceneLight &light : lights_)
 			light = {};
@@ -96,92 +148,107 @@ public:
 	}
 
 	void CaptureDepthConvention(float viewportZScale, float viewportZCenter) {
-		const float absScale = std::fabs(viewportZScale);
-		// PSP titles may submit an early 3D draw before programming the Z
-		// viewport registers. Do not poison the frame snapshot with that
-		// uninitialized state: keep looking for the first finite, usable range.
-		// Once a valid range has been captured, conflicting valid ranges are
-		// still rejected below so the shadow pass never guesses a depth mapping.
-		if (!captureLights_ || !std::isfinite(viewportZScale) || !std::isfinite(viewportZCenter) || absScale < 1.0f)
-			return;
-		const bool reversed = viewportZScale < 0.0f;
-		const float scale = 32767.5f / absScale;
-		const float nearDepth = (viewportZCenter - viewportZScale) / 65536.0f;
-		const float farDepth = (viewportZCenter + viewportZScale) / 65536.0f;
-		if (!std::isfinite(scale) || !std::isfinite(nearDepth) || !std::isfinite(farDepth) ||
-			nearDepth < 0.0f || nearDepth > 1.0f || farDepth < 0.0f || farDepth > 1.0f) {
-			depthConventionValid_ = false;
-			return;
-		}
-		if (!depthConventionCaptured_) {
-			depthReversed_ = reversed;
-			depthScale_ = scale;
-			depthFar_ = farDepth;
-			viewportZScale_ = viewportZScale;
-			viewportZCenter_ = viewportZCenter;
-			depthConventionCaptured_ = true;
-		} else if (depthReversed_ != reversed || std::fabs(depthScale_ - scale) > 0.001f ||
-			std::fabs(depthFar_ - farDepth) > 0.001f ||
-			std::fabs(viewportZScale_ - viewportZScale) > 0.01f ||
-			std::fabs(viewportZCenter_ - viewportZCenter) > 0.01f) {
-			depthConventionValid_ = false;
-		}
+	if (!captureLights_ || activeCameraSnapshot_ < 0)
+		return;
+	GEFrameSceneCameraSnapshot &camera = cameraSnapshots_[activeCameraSnapshot_];
+	const float absScale = std::fabs(viewportZScale);
+	// Initial zero/uninitialized PSP Z registers must not poison this camera group.
+	if (!std::isfinite(viewportZScale) || !std::isfinite(viewportZCenter) || absScale < 1.0f)
+		return;
+	const bool reversed = viewportZScale < 0.0f;
+	const float scale = 32767.5f / absScale;
+	const float nearDepth = (viewportZCenter - viewportZScale) / 65536.0f;
+	const float farDepth = (viewportZCenter + viewportZScale) / 65536.0f;
+	if (!std::isfinite(scale) || !std::isfinite(nearDepth) || !std::isfinite(farDepth) ||
+		nearDepth < 0.0f || nearDepth > 1.0f || farDepth < 0.0f || farDepth > 1.0f) {
+		camera.depthConventionValid = false;
+		UpdateSelectedCamera();
+		return;
 	}
-
-	void CaptureRasterState(float rasterOffsetX, float rasterOffsetY, bool nonBufferedFlip,
-		bool preRotation, int displayRotation) {
-		if (!captureLights_ || !viewProjectionCaptured_ ||
-			!std::isfinite(rasterOffsetX) || !std::isfinite(rasterOffsetY))
-			return;
-		if (preRotation && (displayRotation < 0 || displayRotation > 3))
-			return;
-		if (!rasterStateCaptured_) {
-			rasterOffsetX_ = rasterOffsetX;
-			rasterOffsetY_ = rasterOffsetY;
-			nonBufferedFlip_ = nonBufferedFlip;
-			preRotation_ = preRotation;
-			displayRotation_ = displayRotation;
-			rasterStateCaptured_ = true;
-		}
+	if (!camera.depthConventionCaptured) {
+		camera.depthReversed = reversed;
+		camera.depthScale = scale;
+		camera.depthFar = farDepth;
+		camera.viewportZScale = viewportZScale;
+		camera.viewportZCenter = viewportZCenter;
+		camera.depthConventionCaptured = true;
+	} else if (camera.depthReversed != reversed || std::fabs(camera.depthScale - scale) > 0.001f ||
+		std::fabs(camera.depthFar - farDepth) > 0.001f ||
+		std::fabs(camera.viewportZScale - viewportZScale) > 0.01f ||
+		std::fabs(camera.viewportZCenter - viewportZCenter) > 0.01f) {
+		camera.depthConventionValid = false;
 	}
+	UpdateSelectedCamera();
+}
 
-	void CaptureViewport(float xScale, float xCenter, float yScale, float yCenter) {
-		if (!captureLights_ || !viewProjectionCaptured_ ||
-			!std::isfinite(xScale) || !std::isfinite(xCenter) ||
-			!std::isfinite(yScale) || !std::isfinite(yCenter) ||
-			std::fabs(xScale) < 0.0001f || std::fabs(yScale) < 0.0001f)
-			return;
-		if (!viewportCaptured_) {
-			viewportXScale_ = xScale;
-			viewportXCenter_ = xCenter;
-			viewportYScale_ = yScale;
-			viewportYCenter_ = yCenter;
-			viewportCaptured_ = true;
-		}
-		// Keep the first valid 3D camera viewport for this frame. Games may render
-		// shadow maps, reflections, HUD layers, and post-processing into other viewports;
-		// those later passes must not invalidate the primary scene snapshot.
+void CaptureRasterState(float rasterOffsetX, float rasterOffsetY, bool nonBufferedFlip,
+	bool preRotation, int displayRotation) {
+	if (!captureLights_ || activeCameraSnapshot_ < 0 ||
+		!std::isfinite(rasterOffsetX) || !std::isfinite(rasterOffsetY))
+		return;
+	if (preRotation && (displayRotation < 0 || displayRotation > 3))
+		return;
+	GEFrameSceneCameraSnapshot &camera = cameraSnapshots_[activeCameraSnapshot_];
+	if (!camera.rasterStateCaptured) {
+		camera.rasterOffsetX = rasterOffsetX;
+		camera.rasterOffsetY = rasterOffsetY;
+		camera.nonBufferedFlip = nonBufferedFlip;
+		camera.preRotation = preRotation;
+		camera.displayRotation = displayRotation;
+		camera.rasterStateCaptured = true;
+	} else if (std::fabs(camera.rasterOffsetX - rasterOffsetX) > 0.01f ||
+		std::fabs(camera.rasterOffsetY - rasterOffsetY) > 0.01f ||
+		camera.nonBufferedFlip != nonBufferedFlip || camera.preRotation != preRotation ||
+		camera.displayRotation != displayRotation) {
+		camera.rasterStateStable = false;
 	}
+	UpdateSelectedCamera();
+}
 
-	bool HasStableViewport() const {
+void CaptureViewport(float xScale, float xCenter, float yScale, float yCenter) {
+	if (!captureLights_ || activeCameraSnapshot_ < 0 ||
+		!std::isfinite(xScale) || !std::isfinite(xCenter) ||
+		!std::isfinite(yScale) || !std::isfinite(yCenter) ||
+		std::fabs(xScale) < 0.0001f || std::fabs(yScale) < 0.0001f)
+		return;
+	GEFrameSceneCameraSnapshot &camera = cameraSnapshots_[activeCameraSnapshot_];
+	if (!camera.viewportCaptured) {
+		camera.viewportXScale = xScale;
+		camera.viewportXCenter = xCenter;
+		camera.viewportYScale = yScale;
+		camera.viewportYCenter = yCenter;
+		camera.viewportCaptured = true;
+	} else if (std::fabs(camera.viewportXScale - xScale) > 0.01f ||
+		std::fabs(camera.viewportXCenter - xCenter) > 0.01f ||
+		std::fabs(camera.viewportYScale - yScale) > 0.01f ||
+		std::fabs(camera.viewportYCenter - yCenter) > 0.01f) {
+		camera.viewportStable = false;
+	}
+	UpdateSelectedCamera();
+}
+
+bool HasStableViewport() const {
 		return viewportCaptured_ && viewportStable_;
 	}
 
 	void CaptureRenderTarget(int width, int height, int offsetX, int offsetY) {
-		if (!captureLights_ || !viewProjectionCaptured_ || width <= 0 || height <= 0)
-			return;
-		if (!renderTargetCaptured_) {
-			renderTargetWidth_ = width;
-			renderTargetHeight_ = height;
-			renderTargetOffsetX_ = offsetX;
-			renderTargetOffsetY_ = offsetY;
-			renderTargetCaptured_ = true;
-		}
-		// The first valid render target is the scene-space reference. Subsequent
-		// offscreen targets in the same frame are not allowed to poison it.
+	if (!captureLights_ || activeCameraSnapshot_ < 0 || width <= 0 || height <= 0)
+		return;
+	GEFrameSceneCameraSnapshot &camera = cameraSnapshots_[activeCameraSnapshot_];
+	if (!camera.renderTargetCaptured) {
+		camera.renderTargetWidth = width;
+		camera.renderTargetHeight = height;
+		camera.renderTargetOffsetX = offsetX;
+		camera.renderTargetOffsetY = offsetY;
+		camera.renderTargetCaptured = true;
+	} else if (camera.renderTargetWidth != width || camera.renderTargetHeight != height ||
+		camera.renderTargetOffsetX != offsetX || camera.renderTargetOffsetY != offsetY) {
+		camera.renderTargetStable = false;
 	}
+	UpdateSelectedCamera();
+}
 
-	bool HasStableRenderTarget() const {
+bool HasStableRenderTarget() const {
 		return renderTargetCaptured_ && renderTargetStable_;
 	}
 	int RenderTargetWidth() const { return renderTargetWidth_; }
@@ -202,52 +269,73 @@ public:
 	int DisplayRotationValue() const { return displayRotation_; }
 	bool HasStableRasterState() const { return rasterStateCaptured_; }
 
-	void CaptureViewProjection(const float *view, const float *projection) {
-		if (!captureLights_ || !view || !projection)
+	void CaptureViewProjection(const float *view, const float *projection, int renderTargetWidth,
+	int renderTargetHeight, int renderTargetOffsetX, int renderTargetOffsetY) {
+	activeCameraSnapshot_ = -1;
+	if (!captureLights_ || !view || !projection || renderTargetWidth <= 0 || renderTargetHeight <= 0)
+		return;
+	for (int i = 0; i < 12; ++i) {
+		if (!std::isfinite(view[i]))
 			return;
-		for (int i = 0; i < 12; ++i) {
-			if (!std::isfinite(view[i]))
-				return;
-		}
-		for (int i = 0; i < 16; ++i) {
-			if (!std::isfinite(projection[i]))
-				return;
-		}
-		const float viewDet = view[0] * (view[4] * view[8] - view[7] * view[5]) -
-			view[3] * (view[1] * view[8] - view[7] * view[2]) +
-			view[6] * (view[1] * view[5] - view[4] * view[2]);
-		const float projDet = projection[0] * (projection[5] * (projection[10] * projection[15] - projection[11] * projection[14]) -
-			projection[6] * (projection[9] * projection[15] - projection[11] * projection[13]) +
-			projection[7] * (projection[9] * projection[14] - projection[10] * projection[13])) -
-			projection[1] * (projection[4] * (projection[10] * projection[15] - projection[11] * projection[14]) -
-			projection[6] * (projection[8] * projection[15] - projection[11] * projection[12]) +
-			projection[7] * (projection[8] * projection[14] - projection[10] * projection[12])) +
-			projection[2] * (projection[4] * (projection[9] * projection[15] - projection[11] * projection[13]) -
-			projection[5] * (projection[8] * projection[15] - projection[11] * projection[12]) +
-			projection[7] * (projection[8] * projection[13] - projection[9] * projection[12])) -
-			projection[3] * (projection[4] * (projection[9] * projection[14] - projection[10] * projection[13]) -
-			projection[5] * (projection[8] * projection[14] - projection[10] * projection[12]) +
-			projection[6] * (projection[8] * projection[13] - projection[9] * projection[12]));
-		// Do not lock onto an uninitialized or singular camera from an early
-		// auxiliary pass. Keep looking until a usable 3D camera arrives.
-		if (!std::isfinite(viewDet) || !std::isfinite(projDet) ||
-			std::fabs(viewDet) < 0.00000001f || std::fabs(projDet) < 0.000000000001f)
-			return;
-
-		if (!viewProjectionCaptured_) {
-			for (int i = 0; i < 12; ++i)
-				viewMatrix_[i] = view[i];
-			for (int i = 0; i < 16; ++i)
-				projectionMatrix_[i] = projection[i];
-			viewProjectionCaptured_ = true;
-			return;
-		}
-		// Preserve the first valid camera snapshot for the main 3D scene. Per-object
-		// projection changes and auxiliary camera passes are normal in PSP titles;
-		// they must not disable the entire frame's shadow system.
 	}
+	for (int i = 0; i < 16; ++i) {
+		if (!std::isfinite(projection[i]))
+			return;
+	}
+	const float viewDet = view[0] * (view[4] * view[8] - view[7] * view[5]) -
+		view[3] * (view[1] * view[8] - view[7] * view[2]) +
+		view[6] * (view[1] * view[5] - view[4] * view[2]);
+	const float projDet = projection[0] * (projection[5] * (projection[10] * projection[15] - projection[11] * projection[14]) -
+		projection[6] * (projection[9] * projection[15] - projection[11] * projection[13]) +
+		projection[7] * (projection[9] * projection[14] - projection[10] * projection[13])) -
+		projection[1] * (projection[4] * (projection[10] * projection[15] - projection[11] * projection[14]) -
+		projection[6] * (projection[8] * projection[15] - projection[11] * projection[12]) +
+		projection[7] * (projection[8] * projection[14] - projection[10] * projection[12])) +
+		projection[2] * (projection[4] * (projection[9] * projection[14] - projection[11] * projection[13]) -
+		projection[5] * (projection[8] * projection[14] - projection[11] * projection[12]) +
+		projection[7] * (projection[8] * projection[13] - projection[9] * projection[12])) -
+		projection[3] * (projection[4] * (projection[9] * projection[14] - projection[10] * projection[13]) -
+		projection[5] * (projection[8] * projection[13] - projection[9] * projection[12]) +
+		projection[6] * (projection[8] * projection[13] - projection[9] * projection[12]));
+	if (!std::isfinite(viewDet) || !std::isfinite(projDet) ||
+		std::fabs(viewDet) < 0.00000001f || std::fabs(projDet) < 0.000000000001f)
+		return;
 
-	bool HasStableViewProjection() const {
+	// Group draws that share the same camera matrices and framebuffer. This keeps
+	// auxiliary cameras, reflections, and separate render targets from contaminating
+	// the scene snapshot chosen for the shadow receiver pass.
+	for (size_t index = 0; index < cameraSnapshots_.size(); ++index) {
+		const GEFrameSceneCameraSnapshot &candidate = cameraSnapshots_[index];
+		if (candidate.renderTargetWidth != renderTargetWidth || candidate.renderTargetHeight != renderTargetHeight ||
+			candidate.renderTargetOffsetX != renderTargetOffsetX || candidate.renderTargetOffsetY != renderTargetOffsetY)
+			continue;
+		bool same = true;
+		for (int i = 0; i < 12 && same; ++i)
+			same = std::fabs(candidate.viewMatrix[i] - view[i]) <= 0.001f;
+		for (int i = 0; i < 16 && same; ++i)
+			same = std::fabs(candidate.projectionMatrix[i] - projection[i]) <= 0.001f;
+		if (same) {
+			activeCameraSnapshot_ = (int)index;
+			return;
+		}
+	}
+	if (cameraSnapshots_.size() >= MAX_CAMERA_SNAPSHOTS) {
+		cameraGroupLimitExceeded_ = true;
+		return;
+	}
+	GEFrameSceneCameraSnapshot candidate{};
+	memcpy(candidate.viewMatrix, view, sizeof(candidate.viewMatrix));
+	memcpy(candidate.projectionMatrix, projection, sizeof(candidate.projectionMatrix));
+	candidate.renderTargetWidth = renderTargetWidth;
+	candidate.renderTargetHeight = renderTargetHeight;
+	candidate.renderTargetOffsetX = renderTargetOffsetX;
+	candidate.renderTargetOffsetY = renderTargetOffsetY;
+	candidate.renderTargetCaptured = true;
+	cameraSnapshots_.push_back(candidate);
+	activeCameraSnapshot_ = (int)cameraSnapshots_.size() - 1;
+}
+
+bool HasStableViewProjection() const {
 		return viewProjectionCaptured_ && viewProjectionStable_;
 	}
 
@@ -297,7 +385,7 @@ public:
 	// Diagnostic summary for the virtual-light shadow path. The effect does not
 	// require a directional light from the emulated PSP game.
 	bool ShadowReplayPreflightReady() const {
-		return HasShadowGeometry() && !ShadowGeometryOverflowed() && HasStableViewProjection() &&
+		return HasShadowGeometry() && !ShadowGeometryOverflowed() && !CameraGroupLimitExceeded() && HasStableViewProjection() &&
 			HasStableViewport() && HasStableRenderTarget() && HasStableDepthConvention() && HasStableRasterState();
 	}
 
@@ -321,6 +409,11 @@ public:
 			++skinnedDrawBatches_;
 		if (submittedElements > 0)
 			submittedElements_ += (u32)submittedElements;
+		if (activeCameraSnapshot_ >= 0 && !throughMode && !clearMode && trianglePrimitive && submittedElements > 0) {
+			GEFrameSceneCameraSnapshot &camera = cameraSnapshots_[activeCameraSnapshot_];
+			camera.triangleScore += (u64)submittedElements;
+			UpdateSelectedCamera();
+		}
 
 		// Only admit opaque depth-writing meshes. Alpha-tested surfaces need original texture
 		// alpha in the light pass; until that exists, omit them rather than making solid
@@ -354,7 +447,7 @@ public:
 		const u16 *indices, u32 indexCount, const float *worldMatrix) {
 		constexpr size_t kMaxShadowGeometryBytes = 8 * 1024 * 1024;
 		constexpr size_t kMaxShadowDraws = 2048;
-		if (!captureLights_ || shadowGeometryOverflow_ || !decoded || !indices || !worldMatrix ||
+		if (!captureLights_ || activeCameraSnapshot_ < 0 || shadowGeometryOverflow_ || !decoded || !indices || !worldMatrix ||
 			vertexCount < 3 || vertexCount > 65535 || positionOffset > stride || stride - positionOffset < sizeof(float) * 3 ||
 			indexCount < 3 || indexCount % 3 != 0)
 			return false;
@@ -386,6 +479,7 @@ public:
 				return false;
 		}
 		GEFrameShadowDraw draw{};
+		draw.cameraGroup = (u32)activeCameraSnapshot_;
 		draw.firstVertex = shadowVertices_.size();
 		draw.vertexCount = vertexCount;
 		draw.firstIndex = shadowIndices_.size();
@@ -410,12 +504,24 @@ public:
 	const std::vector<GEFrameShadowVertex> &ShadowVertices() const { return shadowVertices_; }
 	const std::vector<u16> &ShadowIndices() const { return shadowIndices_; }
 	const std::vector<GEFrameShadowDraw> &ShadowDraws() const { return shadowDraws_; }
-	bool HasShadowGeometry() const { return !shadowDraws_.empty(); }
+	bool HasShadowGeometry() const {
+		if (selectedCameraSnapshot_ < 0)
+			return false;
+		for (const GEFrameShadowDraw &draw : shadowDraws_) {
+			if (draw.cameraGroup == (u32)selectedCameraSnapshot_)
+				return true;
+		}
+		return false;
+	}
 	u32 ShadowGeometryDraws() const { return (u32)shadowDraws_.size(); }
 	u32 ShadowGeometryVertices() const { return (u32)shadowVertices_.size(); }
 	u32 ShadowGeometryIndices() const { return (u32)shadowIndices_.size(); }
 	u32 ShadowGeometryBytes() const { return (u32)shadowGeometryBytes_; }
 	bool ShadowGeometryOverflowed() const { return shadowGeometryOverflow_; }
+	bool CameraGroupLimitExceeded() const { return cameraGroupLimitExceeded_; }
+	int SelectedCameraGroup() const { return selectedCameraSnapshot_; }
+	u32 CameraGroupCount() const { return (u32)cameraSnapshots_.size(); }
+	u32 SelectedCameraScore() const { return (u32)std::min<u64>(selectedCameraScore_, 0xFFFFFFFFu); }
 
 	u32 SubmittedDrawBatches() const { return submittedDrawBatches_; }
 	u32 ThreeDDrawBatches() const { return threeDDrawBatches_; }
@@ -457,6 +563,79 @@ public:
 	}
 
 private:
+	static constexpr size_t MAX_CAMERA_SNAPSHOTS = 16;
+
+	void ClearSelectedCameraSnapshot() {
+		selectedCameraSnapshot_ = -1;
+		selectedCameraScore_ = 0;
+		viewProjectionCaptured_ = false;
+		viewProjectionStable_ = true;
+		viewProjectionInvertible_ = true;
+		viewportCaptured_ = false;
+		viewportStable_ = true;
+		renderTargetCaptured_ = false;
+		renderTargetStable_ = true;
+		rasterStateCaptured_ = false;
+		depthConventionCaptured_ = false;
+		depthConventionValid_ = true;
+	}
+
+	void UpdateSelectedCamera() {
+		int bestIndex = -1;
+		u64 bestScore = 0;
+		for (size_t index = 0; index < cameraSnapshots_.size(); ++index) {
+			const GEFrameSceneCameraSnapshot &candidate = cameraSnapshots_[index];
+			if (candidate.HasCompleteState() && candidate.triangleScore > bestScore) {
+				bestIndex = (int)index;
+				bestScore = candidate.triangleScore;
+			}
+		}
+		if (bestIndex < 0) {
+			if (selectedCameraSnapshot_ >= 0)
+				ClearSelectedCameraSnapshot();
+			return;
+		}
+		const GEFrameSceneCameraSnapshot &camera = cameraSnapshots_[bestIndex];
+		selectedCameraSnapshot_ = bestIndex;
+		selectedCameraScore_ = camera.triangleScore;
+		memcpy(viewMatrix_, camera.viewMatrix, sizeof(viewMatrix_));
+		memcpy(projectionMatrix_, camera.projectionMatrix, sizeof(projectionMatrix_));
+		viewProjectionCaptured_ = true;
+		viewProjectionStable_ = true;
+		viewProjectionInvertible_ = true;
+		viewportCaptured_ = camera.viewportCaptured;
+		viewportStable_ = camera.viewportStable;
+		viewportXScale_ = camera.viewportXScale;
+		viewportXCenter_ = camera.viewportXCenter;
+		viewportYScale_ = camera.viewportYScale;
+		viewportYCenter_ = camera.viewportYCenter;
+		rasterStateCaptured_ = camera.rasterStateCaptured;
+		rasterOffsetX_ = camera.rasterOffsetX;
+		rasterOffsetY_ = camera.rasterOffsetY;
+		nonBufferedFlip_ = camera.nonBufferedFlip;
+		preRotation_ = camera.preRotation;
+		displayRotation_ = camera.displayRotation;
+		renderTargetCaptured_ = camera.renderTargetCaptured;
+		renderTargetStable_ = camera.renderTargetStable;
+		renderTargetWidth_ = camera.renderTargetWidth;
+		renderTargetHeight_ = camera.renderTargetHeight;
+		renderTargetOffsetX_ = camera.renderTargetOffsetX;
+		renderTargetOffsetY_ = camera.renderTargetOffsetY;
+		depthConventionCaptured_ = camera.depthConventionCaptured;
+		depthConventionValid_ = camera.depthConventionValid;
+		depthReversed_ = camera.depthReversed;
+		depthFar_ = camera.depthFar;
+		depthScale_ = camera.depthScale;
+		viewportZScale_ = camera.viewportZScale;
+		viewportZCenter_ = camera.viewportZCenter;
+	}
+
+	std::vector<GEFrameSceneCameraSnapshot> cameraSnapshots_;
+	int activeCameraSnapshot_ = -1;
+	int selectedCameraSnapshot_ = -1;
+	u64 selectedCameraScore_ = 0;
+	bool cameraGroupLimitExceeded_ = false;
+
 	bool enabled_ = false;
 	bool captureLights_ = false;
 	bool viewportCaptured_ = false;
