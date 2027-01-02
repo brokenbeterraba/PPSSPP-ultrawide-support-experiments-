@@ -485,9 +485,8 @@ static bool BuildShadowDepthPipeline(Draw::DrawContext *draw, Draw::Pipeline **p
 	return *pipeline != nullptr;
 }
 
-static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline **pipeline, bool depthReversed) {
+static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline **pipeline) {
 	using namespace Draw;
-	(void)depthReversed;
 	const ShaderLanguageDesc &language = draw->GetShaderLanguageDesc();
 	char vertexCode[4096];
 	ShaderWriter vertexWriter(vertexCode, language, ShaderStage::Vertex);
@@ -988,19 +987,17 @@ bool FrameEffects::EnsureShadowPipelines() {
 	if (!shadowPipelineAttempted_) {
 		shadowPipelineAttempted_ = true;
 		const bool depthReady = BuildShadowDepthPipeline(draw_, &shadowDepthPipeline_);
-		const bool receiverReady = depthReady && BuildShadowReceiverPipeline(draw_, &shadowReceiverPipeline_, false);
-		const bool reverseReceiverReady = receiverReady && BuildShadowReceiverPipeline(draw_, &shadowReceiverReversePipeline_, true);
-		if (!depthReady || !receiverReady || !reverseReceiverReady) {
+		const bool receiverReady = depthReady && BuildShadowReceiverPipeline(draw_, &shadowReceiverPipeline_);
+		if (!depthReady || !receiverReady) {
 			// Pipeline creation is not transactional. Release any object created before
 			// a later shader/pipeline failure so a device restore starts from a clean state.
 			ReleaseObject(shadowDepthPipeline_);
 			ReleaseObject(shadowReceiverPipeline_);
-			ReleaseObject(shadowReceiverReversePipeline_);
 			ERROR_LOG(Log::G3D, "FrameEffects: real shadow-map pipelines unavailable; shadow pass disabled for this device session");
 			return false;
 		}
 	}
-	if (!shadowDepthPipeline_ || !shadowReceiverPipeline_ || !shadowReceiverReversePipeline_)
+	if (!shadowDepthPipeline_ || !shadowReceiverPipeline_)
 		return false;
 	if (!shadowMapSampler_) {
 		Draw::SamplerStateDesc desc{};
@@ -1309,7 +1306,6 @@ void FrameEffects::DeviceLost() {
 	ReleaseObject(sampler_);
 	ReleaseObject(shadowDepthPipeline_);
 	ReleaseObject(shadowReceiverPipeline_);
-	ReleaseObject(shadowReceiverReversePipeline_);
 	ReleaseObject(shadowMapSampler_);
 	shadowReplayVertices_.clear();
 	shadowReplayVertices_.shrink_to_fit();
