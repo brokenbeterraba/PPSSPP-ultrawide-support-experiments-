@@ -2069,8 +2069,15 @@ void FramebufferManagerCommon::PrepareCopyDisplayToOutput(const DisplayLayoutCon
 		int actualHeight = (vfb->bufferHeight * vfb->renderHeight) / vfb->height;
 		const bool videoPlaying = gpu->VideoIsPlaying();
 		presentation_->UpdateUniforms(videoPlaying);
-		const DrawEngineCommon *drawEngine = gpu->GetDrawEngineCommon();
-		const GEFrameScene *frameScene = drawEngine ? &drawEngine->GetFrameScene() : nullptr;
+		DrawEngineCommon *drawEngine = gpu->GetDrawEngineCommon();
+		GEFrameScene *frameScene = drawEngine ? &drawEngine->GetFrameScene() : nullptr;
+		// The GE snapshot is collected before PPSSPP has necessarily created or
+		// selected the final presentation framebuffer. Complete the camera group
+		// here, using the exact color/depth pair and dimensions that will be shown.
+		if (frameScene && vfb->fbo) {
+			frameScene->CapturePresentedRenderTarget(vfb->fb_address, vfb->z_address,
+				vfb->fbo->Width(), vfb->fbo->Height());
+		}
 		const bool frameEffectsSupported = FrameEffectsBackendSupported(draw_);
 		Draw::Framebuffer *displayFramebuffer = frameEffects_.Process(vfb->fbo,
 			frameEffectsSupported && g_Config.bFrameEffectsContactShadows,
