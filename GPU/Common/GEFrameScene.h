@@ -52,6 +52,8 @@ struct GEFrameSceneCameraSnapshot {
 	int displayRotation = 0;
 	bool renderTargetCaptured = false;
 	bool renderTargetStable = true;
+	u32 renderTargetColorAddress = 0;
+	u32 renderTargetDepthAddress = 0;
 	int renderTargetWidth = 0;
 	int renderTargetHeight = 0;
 	int renderTargetOffsetX = 0;
@@ -259,8 +261,8 @@ bool HasStableRenderTarget() const {
 	int DisplayRotationValue() const { return displayRotation_; }
 	bool HasStableRasterState() const { return rasterStateCaptured_; }
 
-	void CaptureViewProjection(const float *view, const float *projection, int renderTargetWidth,
-	int renderTargetHeight, int renderTargetOffsetX, int renderTargetOffsetY) {
+	void CaptureViewProjection(const float *view, const float *projection, u32 renderTargetColorAddress,
+	u32 renderTargetDepthAddress, int renderTargetWidth, int renderTargetHeight, int renderTargetOffsetX, int renderTargetOffsetY) {
 	activeCameraSnapshot_ = -1;
 	if (!captureLights_ || !view || !projection || renderTargetWidth <= 0 || renderTargetHeight <= 0)
 		return;
@@ -296,7 +298,8 @@ bool HasStableRenderTarget() const {
 	// the scene snapshot chosen for the shadow receiver pass.
 	for (size_t index = 0; index < cameraSnapshots_.size(); ++index) {
 		const GEFrameSceneCameraSnapshot &candidate = cameraSnapshots_[index];
-		if (candidate.renderTargetWidth != renderTargetWidth || candidate.renderTargetHeight != renderTargetHeight ||
+		if (candidate.renderTargetColorAddress != renderTargetColorAddress || candidate.renderTargetDepthAddress != renderTargetDepthAddress ||
+			candidate.renderTargetWidth != renderTargetWidth || candidate.renderTargetHeight != renderTargetHeight ||
 			candidate.renderTargetOffsetX != renderTargetOffsetX || candidate.renderTargetOffsetY != renderTargetOffsetY)
 			continue;
 		bool same = true;
@@ -316,6 +319,8 @@ bool HasStableRenderTarget() const {
 	GEFrameSceneCameraSnapshot candidate{};
 	memcpy(candidate.viewMatrix, view, sizeof(candidate.viewMatrix));
 	memcpy(candidate.projectionMatrix, projection, sizeof(candidate.projectionMatrix));
+	candidate.renderTargetColorAddress = renderTargetColorAddress;
+	candidate.renderTargetDepthAddress = renderTargetDepthAddress;
 	candidate.renderTargetWidth = renderTargetWidth;
 	candidate.renderTargetHeight = renderTargetHeight;
 	candidate.renderTargetOffsetX = renderTargetOffsetX;
@@ -399,7 +404,8 @@ bool HasStableViewProjection() const {
 			++skinnedDrawBatches_;
 		if (submittedElements > 0)
 			submittedElements_ += (u32)submittedElements;
-		if (activeCameraSnapshot_ >= 0 && !throughMode && !clearMode && trianglePrimitive && submittedElements > 0) {
+		if (activeCameraSnapshot_ >= 0 && hardwareTransform && !throughMode && !clearMode && trianglePrimitive &&
+			materialEligible && (!skinned || skinningResolved) && !clipSpecialState && submittedElements > 0) {
 			GEFrameSceneCameraSnapshot &camera = cameraSnapshots_[activeCameraSnapshot_];
 			camera.triangleScore += (u64)submittedElements;
 			UpdateSelectedCamera();

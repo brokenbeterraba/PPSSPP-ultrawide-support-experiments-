@@ -102,7 +102,7 @@ require("GPU/Common/GEFrameScene.h", [
     "shadowGeometryOverflow_",
     "ShadowGeometryDraws()", "ShadowGeometryVertices()",
     "ShadowGeometryIndices()", "ShadowGeometryBytes()",
-    "ShadowGeometryOverflowed()", "CameraGroupLimitExceeded()", "SelectedCameraGroup()", "cameraSnapshots_",
+    "ShadowGeometryOverflowed()", "CameraGroupLimitExceeded()", "SelectedCameraGroup()", "cameraSnapshots_", "renderTargetColorAddress != renderTargetColorAddress", "renderTargetDepthAddress != renderTargetDepthAddress",,
     "positionOffset > stride",
     "memcpy(position, decoded",
     "shadowGeometryOverflow_ = true", "if (shadowDraws_.size() >= kMaxShadowDraws)",
@@ -363,7 +363,7 @@ require("GPU/GPUState.h", [
 ])
 require("GPU/Common/DrawEngineCommon.cpp", [
     "float renderProjection[16];",
-    "frameScene_.CaptureViewProjection(gstate.viewMatrix, GetRenderProjMatrix(renderProjection),",
+    "gstate.getFrameBufRawAddress(), gstate.getDepthBufRawAddress()",
 ])
 draw_engine_source = (ROOT / "GPU/Common/DrawEngineCommon.cpp").read_text(encoding="utf-8", errors="replace")
 checks += 1
@@ -371,7 +371,7 @@ if "GetRenderViewMatrix" in draw_engine_source:
     errors.append("Frame scene capture: removed GetRenderViewMatrix API must not be referenced")
 
 require("GPU/Common/GEFrameScene.h", [
-    "void CaptureViewProjection(const float *view, const float *projection, int renderTargetWidth",
+    "void CaptureViewProjection(const float *view, const float *projection, u32 renderTargetColorAddress",
     "const float viewDet", "const float projDet",
     "HasStableViewProjection()", "HasInvertibleViewProjection()",
     "HasDirectional3DLight()", "ShadowReplayPreflightReady()",
