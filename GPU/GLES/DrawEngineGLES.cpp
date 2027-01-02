@@ -470,24 +470,6 @@ void DrawEngineGLES::Flush() {
 		params.trianglesReversed = BatchTrianglesReversed();
 
 		const SoftwareTransformAction action = RunSoftwareTransform(params, prim, dec_->VertexType(), dec_->GetDecVtxFmt(), numDecodedVerts_, VERTEX_BUFFER_MAX, vertexCount, inds, RemainingIndices(inds), &result);
-		// Shadow scene capture must also census and retain eligible software-transformed
-		// draws. The source decoded vertices are still in object space here, so applying
-		// the GE world matrix produces the same world-space caster representation used
-		// by the hardware-transform path.
-		if (vertexCount > 0 && frameScene_.CapturesLights()) {
-			const bool shadowTrianglePrimitive = prim == GE_PRIM_TRIANGLES;
-			frameScene_.CaptureDraw(gstate.isModeThrough(), false, hasSkinning, skinningResolved, replayMaterialEligible,
-				gstate.isAlphaTestEnabled(), gstate.isAlphaBlendEnabled(), gstate.isColorTestEnabled(), gstate.isModeClear(),
-				gstate.isStencilTestEnabled(), gstate.isAntiAliasEnabled(),
-				!CanReplayShadowGeometry(), shadowTrianglePrimitive, vertexCount);
-			if (action == SW_DRAW_INDEXED && shadowTrianglePrimitive && skinningResolved &&
-				!gstate.isModeThrough() && !gstate.isModeClear() && replayMaterialEligible &&
-				CanReplayShadowGeometry()) {
-				const DecVtxFormat &shadowFormat = dec_->GetDecVtxFmt();
-				frameScene_.CaptureShadowGeometry(decoded_, (u32)numDecodedVerts_, shadowFormat.stride,
-					shadowFormat.posoff, inds, (u32)vertexCount, gstate.worldMatrix);
-			}
-		}
 		if (textureNeedsApply) {
 			textureCache_->ApplySampler(textureResult, clipInfoFlags_ & ClipInfoFlags::FlatZ, result.pixelMapped);
 			if (gstate_c.dstSquared) {
