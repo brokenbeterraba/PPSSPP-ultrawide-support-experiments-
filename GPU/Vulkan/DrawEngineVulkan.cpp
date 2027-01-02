@@ -587,7 +587,7 @@ void DrawEngineVulkan::Flush() {
 			renderManager->DrawIndexed(descSetIndex, ARRAY_SIZE(dynamicUBOOffsets), dynamicUBOOffsets, vbuf, vbOffset, ibuf, ibOffset, result.drawIndexCount, 1);
 			if (result.drawIndexCount > 0) {
 				CaptureShadowDraw(prim, vertexCount, false, hasSkinning, skinningResolved, replayMaterialEligible,
-					!CanReplayShadowGeometry(), decoded_, (u32)numDecodedVerts_, dec_->GetDecVtxFmt(), decIndex_);
+					cpuClip.active || !CanReplayShadowGeometry(), decoded_, (u32)numDecodedVerts_, dec_->GetDecVtxFmt(), decIndex_);
 			}
 		} else if (action == SW_CLEAR) {
 			// Note: we won't get here if the clear is alpha but not color, or color but not alpha.
