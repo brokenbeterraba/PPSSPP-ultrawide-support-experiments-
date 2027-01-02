@@ -1008,10 +1008,10 @@ static constexpr ConfigSetting graphicsSettings[] = {
 		.Label(I18NCat::GRAPHICS, "Intensidade das sombras").Range(0.0f, 1.0f, 0.05f),
 	ConfigSetting("FrameEffectsShadowDistance", SETTING(g_Config, fFrameEffectsShadowDistance), 2.5f, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Suavidade das sombras (PCF)").Range(1.0f, 5.0f, 0.5f),
-	ConfigSetting("FrameEffectsShadowAzimuth", SETTING(g_Config, fFrameEffectsShadowAzimuth), 0.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
-		.Label(I18NCat::GRAPHICS, "Ângulo horizontal da luz").Range(-180.0f, 180.0f, 1.0f).Units("°"),
-	ConfigSetting("FrameEffectsShadowElevation", SETTING(g_Config, fFrameEffectsShadowElevation), 0.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
-		.Label(I18NCat::GRAPHICS, "Elevação da luz").Range(-80.0f, 80.0f, 1.0f).Units("°"),
+	ConfigSetting("FrameEffectsShadowAzimuth", SETTING(g_Config, fFrameEffectsShadowAzimuth), 45.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::GRAPHICS, "Ângulo horizontal da luz").Range(0.0f, 360.0f, 1.0f).Units("°"),
+	ConfigSetting("FrameEffectsShadowElevation", SETTING(g_Config, fFrameEffectsShadowElevation), 55.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+		.Label(I18NCat::GRAPHICS, "Elevação da luz").Range(15.0f, 90.0f, 1.0f).Units("°"),
 	ConfigSetting("FrameEffectsShadowRange", SETTING(g_Config, fFrameEffectsShadowRange), 1.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Distância de renderização das sombras").Range(0.1f, 10.0f, 0.05f).Units("x"),
 	ConfigSetting("FrameEffectsShadowResolution", SETTING(g_Config, iFrameEffectsShadowResolution), 512, CfgFlag::PER_GAME | CfgFlag::REPORT)

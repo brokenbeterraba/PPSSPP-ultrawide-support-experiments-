@@ -1108,8 +1108,12 @@ bool FrameEffects::RenderShadowMap(Draw::Framebuffer *source, const GEFrameScene
 	virtualLight.enabled = true;
 	virtualLight.directional = true;
 	virtualLight.direction3DValid = true;
-	const float azimuth = shadowAzimuthDegrees * 0.017453292519943295f;
-	const float elevation = shadowElevationDegrees * 0.017453292519943295f;
+	float azimuthDegrees = std::fmod(shadowAzimuthDegrees, 360.0f);
+	if (azimuthDegrees < 0.0f)
+		azimuthDegrees += 360.0f;
+	const float azimuth = azimuthDegrees * 0.017453292519943295f;
+	// Avoid grazing-angle light vectors saved by older per-game settings.
+	const float elevation = std::clamp(shadowElevationDegrees, 15.0f, 90.0f) * 0.017453292519943295f;
 	virtualLight.geDirection[0] = std::cos(elevation) * std::sin(azimuth);
 	virtualLight.geDirection[1] = std::sin(elevation);
 	virtualLight.geDirection[2] = std::cos(elevation) * std::cos(azimuth);

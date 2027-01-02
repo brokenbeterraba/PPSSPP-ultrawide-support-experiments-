@@ -183,6 +183,8 @@ require("Core/Config.h", [
     "bool bFrameEffectsMotionBlur = false;",
 ])
 require("Core/Config.cpp", [
+    'ConfigSetting("FrameEffectsShadowAzimuth", SETTING(g_Config, fFrameEffectsShadowAzimuth), 45.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)',
+    'ConfigSetting("FrameEffectsShadowElevation", SETTING(g_Config, fFrameEffectsShadowElevation), 55.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)',
     '"FrameEffectsContactShadows"', '"FrameEffectsTemporalAA"',
     '"FrameEffectsMotionBlur"', "CfgFlag::PER_GAME",
 ])
@@ -414,8 +416,8 @@ require("Core/Config.h", [
     "bool bFrameEffectsMotionBlur = false;",
     "float fFrameEffectsShadowStrength = 0.35f;",
     "float fFrameEffectsShadowDistance = 2.5f;",
-    "float fFrameEffectsShadowAzimuth = 0.0f;",
-    "float fFrameEffectsShadowElevation = 0.0f;",
+    "float fFrameEffectsShadowAzimuth = 45.0f;",
+    "float fFrameEffectsShadowElevation = 55.0f;",
     "float fFrameEffectsShadowRange = 1.0f;",
 ])
 require("Core/Config.cpp", [

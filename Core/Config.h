@@ -351,8 +351,8 @@ public:
 	bool bFrameEffectsMotionBlur = false;
 	float fFrameEffectsShadowStrength = 0.35f;
 	float fFrameEffectsShadowDistance = 2.5f;  // PCF radius in shadow-map texels (1..5).
-	float fFrameEffectsShadowAzimuth = 0.0f;  // Horizontal light-direction rotation in degrees.
-	float fFrameEffectsShadowElevation = 0.0f;  // Vertical light-direction rotation in degrees.
+	float fFrameEffectsShadowAzimuth = 45.0f;  // Horizontal light-direction rotation in degrees.
+	float fFrameEffectsShadowElevation = 55.0f;  // Vertical light-direction rotation in degrees.
 	float fFrameEffectsShadowRange = 1.0f;  // Multiplier for the light-space shadow coverage.
 	int iFrameEffectsShadowResolution = 512;  // Requested square shadow-map resolution, clamped to device limits.
 	float fFrameEffectsShadowVerticalScale = 1.0f;  // Compresses the vertical light-space coverage for corridor-like scenes.
