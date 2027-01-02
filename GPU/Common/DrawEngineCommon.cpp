@@ -1631,12 +1631,24 @@ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimiti
 		// Lock the first complete camera only after confirming it is finite and invertible.
 		// Viewport and render-target metadata are then captured against this same camera.
 		float renderProjection[16];
+		// Prefer the framebuffer manager's active target over the GE's cached dimensions.
+		// Some games submit camera/draw state before curRTWidth/Height have been refreshed,
+		// which used to leave otherwise valid camera snapshots permanently at 0x0.
+		VirtualFramebuffer *activeVFB = nullptr;
+		if (gpuCommon_) {
+			FramebufferManagerCommon *fbm = gpuCommon_->GetFramebufferManagerCommon();
+			activeVFB = fbm ? fbm->GetCurrentRenderVFB() : nullptr;
+		}
+		const u32 shadowColorAddress = activeVFB ? activeVFB->fb_address : gstate.getFrameBufRawAddress();
+		const u32 shadowDepthAddress = activeVFB ? activeVFB->z_address : gstate.getDepthBufRawAddress();
+		const int shadowTargetWidth = activeVFB && activeVFB->fbo ? activeVFB->fbo->Width() : (int)gstate_c.curRTWidth;
+		const int shadowTargetHeight = activeVFB && activeVFB->fbo ? activeVFB->fbo->Height() : (int)gstate_c.curRTHeight;
 		frameScene_.CaptureViewProjection(gstate.viewMatrix, GetRenderProjMatrix(renderProjection),
-			gstate.getFrameBufRawAddress(), gstate.getDepthBufRawAddress(),
-			(int)gstate_c.curRTWidth, (int)gstate_c.curRTHeight, gstate_c.curRTOffsetX, gstate_c.curRTOffsetY);
+			shadowColorAddress, shadowDepthAddress, shadowTargetWidth, shadowTargetHeight,
+			gstate_c.curRTOffsetX, gstate_c.curRTOffsetY);
 		frameScene_.CaptureViewport(gstate.getViewportXScale(), gstate.getViewportXCenter(),
 			gstate.getViewportYScale(), gstate.getViewportYCenter());
-		frameScene_.CaptureRenderTarget((int)gstate_c.curRTWidth, (int)gstate_c.curRTHeight,
+		frameScene_.CaptureRenderTarget(shadowTargetWidth, shadowTargetHeight,
 			gstate_c.curRTOffsetX, gstate_c.curRTOffsetY);
 		frameScene_.CaptureDepthConvention(gstate.getViewportZScale(), gstate.getViewportZCenter());
 		frameScene_.CaptureRasterState(gstate.getOffsetX(), gstate.getOffsetY(),
