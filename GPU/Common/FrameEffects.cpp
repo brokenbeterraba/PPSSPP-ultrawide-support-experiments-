@@ -494,8 +494,8 @@ static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline 
 	vertexWriter.BeginVSMain(g_frameEffectsInputs, g_shadowReceiverUniforms, g_frameEffectsVaryings);
 	vertexWriter.C("  v_texcoord = a_texcoord0;\n");
 	// Consume the dynamic UBO in the vertex stage for PowerVR driver compatibility.
-	vertexWriter.C("  float depthGuard = max(abs(cameraParams.x), 0.0000001);\n");
-	vertexWriter.C("  gl_Position = vec4(a_position * depthGuard, 0.0, 1.0);\n");
+	vertexWriter.C("  float depthGuard = abs(cameraParams.x) > 0.00000001 ? 1.0 : 0.0;\n");
+	vertexWriter.C("  gl_Position = vec4(a_position, 0.0, depthGuard);\n");
 	vertexWriter.EndVSMain(g_frameEffectsVaryings);
 
 	char fragmentCode[8192];
@@ -878,8 +878,11 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 			maxCameraDepth = std::max(maxCameraDepth, distance);
 		}
 	}
-	if (!std::isfinite(minCameraDepth) || !std::isfinite(maxCameraDepth) || maxCameraDepth <= 0.01f)
-		return false;
+	// Receiver reconstruction now uses the game's depth buffer and inverse camera
+	// matrix. Off-screen casters do not need to overlap the camera's positive-Z range.
+	// Keep a finite diagnostic range when every captured caster is outside that range.
+	const bool hasCameraDepthRange = std::isfinite(minCameraDepth) && std::isfinite(maxCameraDepth) &&
+		maxCameraDepth > 0.01f && minCameraDepth < FLT_MAX;
 	if (diagnostics) {
 		for (int axis = 0; axis < 3; ++axis) {
 			diagnostics->lightBoundsMin[axis] = lightMin[axis];
@@ -924,8 +927,8 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 	MultiplyMatrix4(lightProjection, lightView, lightViewProj);
 
 	const float cameraPadding = std::max(0.05f, radius * 0.025f);
-	*cameraNear = std::max(0.01f, minCameraDepth - cameraPadding);
-	*cameraRange = std::max(0.1f, maxCameraDepth - *cameraNear + cameraPadding);
+	*cameraNear = hasCameraDepthRange ? std::max(0.01f, minCameraDepth - cameraPadding) : 0.01f;
+	*cameraRange = hasCameraDepthRange ? std::max(0.1f, maxCameraDepth - *cameraNear + cameraPadding) : std::max(0.1f, radius * 2.0f);
 	if (!InvertMatrix4(cameraViewProj, inverseCameraViewProj))
 		return false;
 	if (diagnostics) {
