@@ -72,6 +72,8 @@ require("GPU/Common/FrameEffects.cpp", [
 ])
 require("GPU/Common/FrameEffects.cpp", [
     "static bool BuildShadowMatrices(",
+    "if (scene->ShadowGeometryOverflowed())",
+    "scene.ShadowGeometryOverflowed() ||",
     "lightProjection[10] = -1.0f / (farPlane - nearPlane)",
     "virtualLight.geDirection[0] = std::cos(elevation) * std::sin(azimuth)",
     "virtualLight.geDirection[1] = std::sin(elevation)",
@@ -79,7 +81,7 @@ require("GPU/Common/FrameEffects.cpp", [
     "receiverUniforms.shadowParams[2] = std::clamp(g_Config.fFrameEffectsShadowDepthBias, 0.0001f, 0.02f)",
     "cameraNdcDepth = (sceneDepth - cameraParams.y) / cameraParams.x",
     "lightProjection[10] = -1.0f / (farPlane - nearPlane)",
-    "GLES clips in -1..1; convert only the raster position",
+    "gl_Position.z = gl_Position.z * 2.0 - gl_Position.w",
     "depthDesc.depthCompare = Comparison::LESS",
 ])
 
@@ -102,7 +104,7 @@ require("GPU/Common/GEFrameScene.h", [
     "ShadowGeometryOverflowed()",
     "positionOffset > stride",
     "memcpy(position, decoded",
-    "shadowGeometryOverflow_ = true", "if (scene->ShadowGeometryOverflowed())",
+    "shadowGeometryOverflow_ = true", "if (shadowDraws_.size() >= kMaxShadowDraws)",
 ])
 
 # The shadow-map replay begins with a deliberately conservative hardware-transform geometry capture.
@@ -197,7 +199,7 @@ require("UI/Settings/GraphicsPage.cpp", [
     "caps.textureDepthSupported && caps.fragmentShaderFullPrecisionFloat",
     "language.shaderLanguage == GLSL_VULKAN",
     "language.shaderLanguage == GLSL_3xx && language.gles && language.glslES30",
-    "Mapa de profundidade direcional real com comparação PCF.",
+    "Gera sombras 3D com uma luz virtual própria.",
     "Mapas de sombra",
     "return caps.textureDepthSupported && caps.fragmentShaderFullPrecisionFloat",
     # The checkbox remains activatable while off; dependent sliders require the
@@ -282,7 +284,7 @@ else:
             errors.append(f"Improvements page: native PPSSPP setting {native_setting!r} leaked into the fork page")
 
 # Never present an unimplemented render-distance multiplier as a working graphics feature.
-require("UI/Settings/GraphicsPage.cpp", ["page->Header(\"Mapas de sombra\")"])
+require("UI/Settings/GraphicsPage.cpp", ['page->Header("Mapas de sombra")'])
 config_source = (ROOT / "Core/Config.cpp").read_text(encoding="utf-8", errors="replace")
 gpu_state_source = (ROOT / "GPU/GPUState.cpp").read_text(encoding="utf-8", errors="replace")
 checks += 1
@@ -410,7 +412,7 @@ require("Core/Config.h", [
     "bool bFrameEffectsTemporalAA = false;",
     "bool bFrameEffectsMotionBlur = false;",
     "float fFrameEffectsShadowStrength = 0.35f;",
-    "float fFrameEffectsShadowDistance = 20.0f;",
+    "float fFrameEffectsShadowDistance = 2.5f;",
     "float fFrameEffectsShadowAzimuth = 0.0f;",
     "float fFrameEffectsShadowElevation = 0.0f;",
     "float fFrameEffectsShadowRange = 1.0f;",
