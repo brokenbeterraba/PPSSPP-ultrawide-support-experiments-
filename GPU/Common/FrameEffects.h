@@ -22,6 +22,7 @@ enum class FrameEffectsShadowStatus {
 	INVALID_DEPTH_CONVENTION,
 	NO_GEOMETRY,
 	GEOMETRY_OVERFLOW,
+	CAMERA_GROUP_LIMIT,
 	MATRIX_FAILURE,
 	PIPELINE_FAILURE,
 	TARGET_FAILURE,
@@ -58,6 +59,10 @@ struct FrameEffectsShadowDiagnostics {
 	int receiverWidth = 0;
 	int receiverHeight = 0;
 	int mapResolution = 0;
+	int cameraGroup = -1;
+	u32 cameraGroupCount = 0;
+	u32 cameraTriangleScore = 0;
+	bool cameraGroupOverflow = false;
 	float viewportXScale = 0.0f;
 	float viewportXCenter = 0.0f;
 	float viewportYScale = 0.0f;

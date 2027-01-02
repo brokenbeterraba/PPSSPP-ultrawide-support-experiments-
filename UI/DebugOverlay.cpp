@@ -660,6 +660,7 @@ static const char *FrameEffectsShadowStatusName(FrameEffectsShadowStatus status)
 	case FrameEffectsShadowStatus::INVALID_DEPTH_CONVENTION: return "DEPTH RANGE NOT STABLE";
 	case FrameEffectsShadowStatus::NO_GEOMETRY: return "NO REPLAYABLE GEOMETRY CAPTURED";
 	case FrameEffectsShadowStatus::GEOMETRY_OVERFLOW: return "GEOMETRY CAPTURE LIMIT REACHED - SHADOWS DISABLED";
+	case FrameEffectsShadowStatus::CAMERA_GROUP_LIMIT: return "TOO MANY CAMERA/RENDER-TARGET GROUPS";
 	case FrameEffectsShadowStatus::MATRIX_FAILURE: return "CAMERA/LIGHT MATRIX OR CLIPPING FAILED";
 	case FrameEffectsShadowStatus::PIPELINE_FAILURE: return "SHADOW PIPELINE CREATION FAILED";
 	case FrameEffectsShadowStatus::TARGET_FAILURE: return "SHADOW MAP/MASK ALLOCATION FAILED";
@@ -701,6 +702,7 @@ void DrawFrameEffectsDiagnostics(UIContext *ctx, const Bounds &bounds) {
 		"Camera world: X %.2f  Y %.2f  Z %.2f\n"
 		"Light direction: X %.2f  Y %.2f  Z %.2f\n"
 		"Light bounds: X[%.2f,%.2f] Y[%.2f,%.2f] Z[%.2f,%.2f]\n"
+		"Camera group: %d score=%u groups=%u overflow=%d\n"
 		"Caster triangles: accepted=%u rejected=%u\n"
 		"Targets: map=%dpx  receiver=%dx%d\n"
 		"Passes: depth=%s  receiver=%s  composite=%s",
@@ -715,6 +717,7 @@ void DrawFrameEffectsDiagnostics(UIContext *ctx, const Bounds &bounds) {
 		d.cameraPosition[0], d.cameraPosition[1], d.cameraPosition[2],
 		d.lightDirection[0], d.lightDirection[1], d.lightDirection[2],
 		d.lightBoundsMin[0], d.lightBoundsMax[0], d.lightBoundsMin[1], d.lightBoundsMax[1], d.lightBoundsMin[2], d.lightBoundsMax[2],
+		d.cameraGroup, d.cameraTriangleScore, d.cameraGroupCount, d.cameraGroupOverflow ? 1 : 0,
 		d.clippedTrianglesAccepted, d.clippedTrianglesRejected,
 		d.mapResolution, d.receiverWidth, d.receiverHeight,
 		d.depthPassSubmitted ? "OK" : "--", d.receiverPassSubmitted ? "OK" : "--", d.compositeSubmitted ? "OK" : "--");

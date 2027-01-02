@@ -521,7 +521,7 @@ bool HasStableViewProjection() const {
 	bool CameraGroupLimitExceeded() const { return cameraGroupLimitExceeded_; }
 	int SelectedCameraGroup() const { return selectedCameraSnapshot_; }
 	u32 CameraGroupCount() const { return (u32)cameraSnapshots_.size(); }
-	u32 SelectedCameraScore() const { return (u32)std::min<u64>(selectedCameraScore_, 0xFFFFFFFFu); }
+	u32 SelectedCameraScore() const { return selectedCameraScore_ > 0xFFFFFFFFull ? 0xFFFFFFFFu : (u32)selectedCameraScore_; }
 
 	u32 SubmittedDrawBatches() const { return submittedDrawBatches_; }
 	u32 ThreeDDrawBatches() const { return threeDDrawBatches_; }

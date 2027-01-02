@@ -676,13 +676,16 @@ static bool BuildShadowCasterGeometry(const GEFrameScene &scene,
 	const auto &vertices = scene.ShadowVertices();
 	const auto &indices = scene.ShadowIndices();
 	const auto &draws = scene.ShadowDraws();
+	const int selectedCameraGroup = scene.SelectedCameraGroup();
 	casterVertices.clear();
 	if (acceptedTriangles) *acceptedTriangles = 0;
 	if (rejectedTriangles) *rejectedTriangles = 0;
-	if (vertices.empty() || indices.empty() || draws.empty())
+	if (selectedCameraGroup < 0 || vertices.empty() || indices.empty() || draws.empty())
 		return false;
 	casterVertices.reserve(std::min(indices.size(), kMaxReplayVertices));
 	for (const GEFrameShadowDraw &batch : draws) {
+		if (batch.cameraGroup != (u32)selectedCameraGroup)
+			continue;
 		if (batch.vertexCount < 3 || batch.indexCount < 3 || batch.indexCount % 3 != 0 ||
 			batch.firstVertex > vertices.size() || batch.vertexCount > vertices.size() - batch.firstVertex ||
 			batch.firstIndex > indices.size() || batch.indexCount > indices.size() - batch.firstIndex) {
@@ -728,7 +731,7 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 	float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale, float shadowVerticalScale,
 	int shadowMapResolution, bool backendFlipY, std::vector<GEFrameShadowVertex> &clippedVertices,
 	float inverseCameraViewProj[16], FrameEffectsShadowDiagnostics *diagnostics) {
-	if (scene.ShadowGeometryOverflowed() || !scene.HasShadowGeometry() || !scene.HasStableViewProjection() || !scene.HasStableViewport() ||
+	if (scene.CameraGroupLimitExceeded() || scene.SelectedCameraGroup() < 0 || scene.ShadowGeometryOverflowed() || !scene.HasShadowGeometry() || !scene.HasStableViewProjection() || !scene.HasStableViewport() ||
 		!scene.HasStableRenderTarget() || !scene.HasStableDepthConvention() || !scene.HasStableRasterState())
 		return false;
 
@@ -1110,7 +1113,7 @@ bool FrameEffects::RenderShadowMap(Draw::Framebuffer *source, const GEFrameScene
 	virtualLight.geDirection[0] = std::cos(elevation) * std::sin(azimuth);
 	virtualLight.geDirection[1] = std::sin(elevation);
 	virtualLight.geDirection[2] = std::cos(elevation) * std::cos(azimuth);
-	if (scene.ShadowGeometryOverflowed() || !scene.HasShadowGeometry() || !scene.HasStableViewProjection() ||
+	if (scene.CameraGroupLimitExceeded() || scene.SelectedCameraGroup() < 0 || scene.ShadowGeometryOverflowed() || !scene.HasShadowGeometry() || !scene.HasStableViewProjection() ||
 		!scene.HasStableViewport() || !scene.HasStableRenderTarget() || !scene.HasStableDepthConvention() || !scene.HasStableRasterState())
 		return false;
 
@@ -1342,6 +1345,10 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		shadowDiagnostics_.capturedVertices = scene->ShadowGeometryVertices();
 		shadowDiagnostics_.capturedIndices = scene->ShadowGeometryIndices();
 		shadowDiagnostics_.captureBytes = scene->ShadowGeometryBytes();
+		shadowDiagnostics_.cameraGroup = scene->SelectedCameraGroup();
+		shadowDiagnostics_.cameraGroupCount = scene->CameraGroupCount();
+		shadowDiagnostics_.cameraTriangleScore = scene->SelectedCameraScore();
+		shadowDiagnostics_.cameraGroupOverflow = scene->CameraGroupLimitExceeded();
 		shadowDiagnostics_.replayCandidates = scene->ShadowReplayCandidates();
 		shadowDiagnostics_.rejectedSkinned = scene->ShadowReplayRejectedSkinned();
 		shadowDiagnostics_.rejectedClipped = scene->ShadowReplayRejectedClipped();
@@ -1419,6 +1426,8 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 			shadowDiagnostics_.status = FrameEffectsShadowStatus::INVALID_DEPTH_CONVENTION;
 		} else if (!scene->HasStableRasterState()) {
 			shadowDiagnostics_.status = FrameEffectsShadowStatus::MISSING_RASTER_STATE;
+		} else if (scene->CameraGroupLimitExceeded()) {
+			shadowDiagnostics_.status = FrameEffectsShadowStatus::CAMERA_GROUP_LIMIT;
 		} else if (scene->ShadowGeometryOverflowed()) {
 			shadowDiagnostics_.status = FrameEffectsShadowStatus::GEOMETRY_OVERFLOW;
 		} else if (!scene->HasShadowGeometry()) {
@@ -1426,7 +1435,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		}
 	}
 	bool useShadows = contactShadows && caps.fragmentShaderFullPrecisionFloat && caps.textureDepthSupported && source->HasDepthStencil() &&
-		scene && !scene->ShadowGeometryOverflowed() && scene->HasShadowGeometry() && scene->HasStableViewProjection() &&
+		scene && !scene->CameraGroupLimitExceeded() && !scene->ShadowGeometryOverflowed() && scene->HasShadowGeometry() && scene->HasStableViewProjection() &&
 		scene->HasStableViewport() && scene->HasStableRenderTarget() && scene->HasStableDepthConvention() && scene->HasStableRasterState();
 	const bool useTemporal = temporalAA || motionBlur;
 	if (useShadows && useTemporal) {
