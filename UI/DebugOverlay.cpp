@@ -659,6 +659,7 @@ static const char *FrameEffectsShadowStatusName(FrameEffectsShadowStatus status)
 	case FrameEffectsShadowStatus::MISSING_RASTER_STATE: return "RASTER/OFFSET/ROTATION NOT CAPTURED";
 	case FrameEffectsShadowStatus::INVALID_DEPTH_CONVENTION: return "DEPTH RANGE NOT STABLE";
 	case FrameEffectsShadowStatus::NO_GEOMETRY: return "NO REPLAYABLE GEOMETRY CAPTURED";
+	case FrameEffectsShadowStatus::GEOMETRY_OVERFLOW: return "GEOMETRY CAPTURE LIMIT REACHED - SHADOWS DISABLED";
 	case FrameEffectsShadowStatus::MATRIX_FAILURE: return "CAMERA/LIGHT MATRIX OR CLIPPING FAILED";
 	case FrameEffectsShadowStatus::PIPELINE_FAILURE: return "SHADOW PIPELINE CREATION FAILED";
 	case FrameEffectsShadowStatus::TARGET_FAILURE: return "SHADOW MAP/MASK ALLOCATION FAILED";
@@ -700,7 +701,7 @@ void DrawFrameEffectsDiagnostics(UIContext *ctx, const Bounds &bounds) {
 		"Camera world: X %.2f  Y %.2f  Z %.2f\n"
 		"Light direction: X %.2f  Y %.2f  Z %.2f\n"
 		"Light bounds: X[%.2f,%.2f] Y[%.2f,%.2f] Z[%.2f,%.2f]\n"
-		"Clip triangles: accepted=%u rejected=%u\n"
+		"Caster triangles: accepted=%u rejected=%u\n"
 		"Targets: map=%dpx  receiver=%dx%d\n"
 		"Passes: depth=%s  receiver=%s  composite=%s",
 		backend, FrameEffectsShadowStatusName(d.status),

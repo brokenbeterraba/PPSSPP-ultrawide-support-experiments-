@@ -297,7 +297,7 @@ public:
 	// Diagnostic summary for the virtual-light shadow path. The effect does not
 	// require a directional light from the emulated PSP game.
 	bool ShadowReplayPreflightReady() const {
-		return HasShadowGeometry() && HasStableViewProjection() &&
+		return HasShadowGeometry() && !ShadowGeometryOverflowed() && HasStableViewProjection() &&
 			HasStableViewport() && HasStableRenderTarget() && HasStableDepthConvention() && HasStableRasterState();
 	}
 

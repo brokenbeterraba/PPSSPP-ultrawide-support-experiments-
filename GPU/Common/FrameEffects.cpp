@@ -728,7 +728,7 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 	float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale, float shadowVerticalScale,
 	int shadowMapResolution, bool backendFlipY, std::vector<GEFrameShadowVertex> &clippedVertices,
 	float inverseCameraViewProj[16], FrameEffectsShadowDiagnostics *diagnostics) {
-	if (!scene.HasShadowGeometry() || !scene.HasStableViewProjection() || !scene.HasStableViewport() ||
+	if (scene.ShadowGeometryOverflowed() || !scene.HasShadowGeometry() || !scene.HasStableViewProjection() || !scene.HasStableViewport() ||
 		!scene.HasStableRenderTarget() || !scene.HasStableDepthConvention() || !scene.HasStableRasterState())
 		return false;
 
@@ -786,7 +786,7 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 			diagnostics->clippedTrianglesAccepted = (u32)acceptedTriangles;
 			diagnostics->clippedTrianglesRejected = (u32)rejectedTriangles;
 		}
-		WARN_LOG(Log::G3D, "FrameEffects shadows: camera clipping produced no usable triangles (accepted=%llu rejected=%llu)",
+		WARN_LOG(Log::G3D, "FrameEffects shadows: caster expansion produced no valid triangles (accepted=%llu rejected=%llu)",
 			(unsigned long long)acceptedTriangles, (unsigned long long)rejectedTriangles);
 		return false;
 	}
@@ -817,8 +817,6 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 	if (!light.directional || !light.direction3DValid || !Normalize3(lightDirection))
 		return false;
 // The virtual light vector already reflects the UI angles; do not rotate it twice.
-	if (!Normalize3(lightDirection))
-		return false;
 	if (diagnostics) {
 		for (int axis = 0; axis < 3; ++axis)
 			diagnostics->lightDirection[axis] = lightDirection[axis];
@@ -1112,7 +1110,7 @@ bool FrameEffects::RenderShadowMap(Draw::Framebuffer *source, const GEFrameScene
 	virtualLight.geDirection[0] = std::cos(elevation) * std::sin(azimuth);
 	virtualLight.geDirection[1] = std::sin(elevation);
 	virtualLight.geDirection[2] = std::cos(elevation) * std::cos(azimuth);
-	if (!scene.HasShadowGeometry() || !scene.HasStableViewProjection() ||
+	if (scene.ShadowGeometryOverflowed() || !scene.HasShadowGeometry() || !scene.HasStableViewProjection() ||
 		!scene.HasStableViewport() || !scene.HasStableRenderTarget() || !scene.HasStableDepthConvention() || !scene.HasStableRasterState())
 		return false;
 
@@ -1421,12 +1419,14 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 			shadowDiagnostics_.status = FrameEffectsShadowStatus::INVALID_DEPTH_CONVENTION;
 		} else if (!scene->HasStableRasterState()) {
 			shadowDiagnostics_.status = FrameEffectsShadowStatus::MISSING_RASTER_STATE;
+		} else if (scene->ShadowGeometryOverflowed()) {
+			shadowDiagnostics_.status = FrameEffectsShadowStatus::GEOMETRY_OVERFLOW;
 		} else if (!scene->HasShadowGeometry()) {
 			shadowDiagnostics_.status = FrameEffectsShadowStatus::NO_GEOMETRY;
 		}
 	}
 	bool useShadows = contactShadows && caps.fragmentShaderFullPrecisionFloat && caps.textureDepthSupported && source->HasDepthStencil() &&
-		scene && scene->HasShadowGeometry() && scene->HasStableViewProjection() &&
+		scene && !scene->ShadowGeometryOverflowed() && scene->HasShadowGeometry() && scene->HasStableViewProjection() &&
 		scene->HasStableViewport() && scene->HasStableRenderTarget() && scene->HasStableDepthConvention() && scene->HasStableRasterState();
 	const bool useTemporal = temporalAA || motionBlur;
 	if (useShadows && useTemporal) {

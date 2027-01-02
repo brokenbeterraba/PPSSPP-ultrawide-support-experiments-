@@ -54,7 +54,7 @@ require("GPU/Common/FrameEffects.cpp", [
     "shadowMaskTex", "occlusion * (1.0 / 9.0)",
     "shadowParams[3]", "shadowFilterRadius",
     "effectMode < 0.5", "effectMode > 0.5", "historyWeight",
-    "EnsureShadowTargets(width, height)", "shadowMapSize_",
+    "EnsureShadowTargets(width, height, requestedMapSize)", "shadowMapSize_",
     "kFrameEffectsMaxTargetBytes",
     "EnsureTargets(width, height, requiredTargets)", "MultiSampleLevel() != 0",
     "sizeof(FrameEffectsVertex) == 16", "sizeof(FrameEffectsUniforms) == 32",
@@ -79,7 +79,7 @@ require("GPU/Common/FrameEffects.cpp", [
     "receiverUniforms.shadowParams[2] = std::clamp(g_Config.fFrameEffectsShadowDepthBias, 0.0001f, 0.02f)",
     "cameraNdcDepth = (sceneDepth - cameraParams.y) / cameraParams.x",
     "lightProjection[10] = -1.0f / (farPlane - nearPlane)",
-    "backend-specific [-1, 1] depth conversion",
+    "GLES clips in -1..1; convert only the raster position",
     "depthDesc.depthCompare = Comparison::LESS",
 ])
 
@@ -102,7 +102,7 @@ require("GPU/Common/GEFrameScene.h", [
     "ShadowGeometryOverflowed()",
     "positionOffset > stride",
     "memcpy(position, decoded",
-    "Never render a silently truncated shadow map",
+    "shadowGeometryOverflow_ = true", "if (scene->ShadowGeometryOverflowed())",
 ])
 
 # The shadow-map replay begins with a deliberately conservative hardware-transform geometry capture.
@@ -143,7 +143,7 @@ require("GPU/Vulkan/DrawEngineVulkan.cpp", [
     "frameScene_.CaptureDraw(gstate.isModeThrough(), false, hasSkinning,",
     "gstate.isAlphaTestEnabled()", "gstate.isAlphaBlendEnabled()", "gstate.isColorTestEnabled()",
     "gstate.isStencilTestEnabled()", "gstate.isAntiAliasEnabled()", "GE_VTYPE_WEIGHT_MASK",
-    "cpuClip.active || clipInfoFlags_ != ClipInfoFlags::Empty", "result.drawIndexCount > 0",
+    "clipInfoFlags_ != ClipInfoFlags::Empty", "result.drawIndexCount > 0",
 ])
 require("GPU/GLES/DrawEngineGLES.cpp", [
     "const bool captureShadowCandidate = frameScene_.CapturesLights()",
