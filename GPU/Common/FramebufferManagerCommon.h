@@ -335,6 +335,7 @@ public:
 		return drawEngine_;
 	}
 	bool AreFrameEffectsSupported() const;
+	bool AreFrameEffectsContactShadowsSupported() const;
 	FrameEffectsShadowDiagnostics GetFrameEffectsShadowDiagnostics() const { return frameEffects_.GetShadowDiagnostics(); }
 
 	void Init(int msaaLevel);
