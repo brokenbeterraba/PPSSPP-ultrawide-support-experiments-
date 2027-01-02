@@ -96,10 +96,13 @@ public:
 
 	void CaptureDepthConvention(float viewportZScale, float viewportZCenter) {
 		const float absScale = std::fabs(viewportZScale);
-		if (!captureLights_ || !std::isfinite(viewportZScale) || !std::isfinite(viewportZCenter) || absScale < 1.0f) {
-			depthConventionValid_ = false;
+		// PSP titles may submit an early 3D draw before programming the Z
+		// viewport registers. Do not poison the frame snapshot with that
+		// uninitialized state: keep looking for the first finite, usable range.
+		// Once a valid range has been captured, conflicting valid ranges are
+		// still rejected below so the shadow pass never guesses a depth mapping.
+		if (!captureLights_ || !std::isfinite(viewportZScale) || !std::isfinite(viewportZCenter) || absScale < 1.0f)
 			return;
-		}
 		const bool reversed = viewportZScale < 0.0f;
 		const float scale = 32767.5f / absScale;
 		const float nearDepth = (viewportZCenter - viewportZScale) / 65536.0f;
