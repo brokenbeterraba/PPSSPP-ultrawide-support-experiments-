@@ -355,7 +355,7 @@ static_assert(sizeof(ShadowDepthUniforms) == 64);
 
 struct alignas(16) ShadowReceiverUniforms {
 	float cameraViewProj[16];
-	float cameraView[16];
+	float inverseCameraViewProj[16];
 	float lightViewProj[16];
 	float shadowParams[4];
 	float cameraParams[4];
@@ -382,7 +382,7 @@ static const UniformBufferDesc g_shadowDepthUniformDesc = {
 };
 static const UniformDef g_shadowReceiverUniforms[] = {
 	{ "mat4", "cameraViewProj", 0 },
-	{ "mat4", "cameraView", 1 },
+	{ "mat4", "inverseCameraViewProj", 1 },
 	{ "mat4", "lightViewProj", 2 },
 	{ "vec4", "shadowParams", 0 },
 	{ "vec4", "cameraParams", 1 },
@@ -391,14 +391,15 @@ static const UniformBufferDesc g_shadowReceiverUniformDesc = {
 	sizeof(ShadowReceiverUniforms),
 	{
 		{ "cameraViewProj", 0, -1, UniformType::MATRIX4X4, 0 },
-		{ "cameraView", 1, -1, UniformType::MATRIX4X4, 64 },
+		{ "inverseCameraViewProj", 1, -1, UniformType::MATRIX4X4, 64 },
 		{ "lightViewProj", 2, -1, UniformType::MATRIX4X4, 128 },
 		{ "shadowParams", -1, 0, UniformType::FLOAT4, 192 },
 		{ "cameraParams", -1, 1, UniformType::FLOAT4, 208 },
 	},
 };
 static const SamplerDef g_shadowReceiverSamplers[] = {
-	{ 0, "shadowMap", SamplerFlags::ARRAY_ON_VULKAN },
+	{ 0, "gameDepth", SamplerFlags::ARRAY_ON_VULKAN },
+	{ 1, "shadowMap", SamplerFlags::ARRAY_ON_VULKAN },
 };
 
 static bool BuildShadowDepthPipeline(Draw::DrawContext *draw, Draw::Pipeline **pipeline) {
@@ -486,48 +487,54 @@ static bool BuildShadowDepthPipeline(Draw::DrawContext *draw, Draw::Pipeline **p
 
 static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline **pipeline, bool depthReversed) {
 	using namespace Draw;
+	(void)depthReversed;
 	const ShaderLanguageDesc &language = draw->GetShaderLanguageDesc();
 	char vertexCode[4096];
 	ShaderWriter vertexWriter(vertexCode, language, ShaderStage::Vertex);
-	vertexWriter.BeginVSMain(g_shadowInputs, g_shadowReceiverUniforms, g_shadowReceiverVaryings);
-	vertexWriter.C("  vec4 worldPosition = vec4(a_position, 1.0);\n");
-	vertexWriter.C("  vec4 cameraClip = cameraViewProj * worldPosition;\n");
-	vertexWriter.C("  v_lightClip = lightViewProj * worldPosition;\n");
-	vertexWriter.C("  float cameraDepth = cameraClip.z * cameraParams.x + cameraClip.w * cameraParams.y;\n");
-	vertexWriter.C("  if (cameraClip.w <= 0.0001) {\n    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n  } else {\n");
-	if (language.depthMinusOneToOne && ShaderLanguageIsOpenGL(language.shaderLanguage)) {
-		vertexWriter.C("    gl_Position = vec4(cameraClip.xy, cameraDepth * 2.0 - cameraClip.w, cameraClip.w);\n");
-	} else {
-		vertexWriter.C("    gl_Position = vec4(cameraClip.xy, cameraDepth, cameraClip.w);\n");
-	}
-	vertexWriter.C("  }\n");
-	vertexWriter.EndVSMain(g_shadowReceiverVaryings);
+	vertexWriter.BeginVSMain(g_frameEffectsInputs, g_shadowReceiverUniforms, g_frameEffectsVaryings);
+	vertexWriter.C("  v_texcoord = a_texcoord0;\\n");
+	// Consume the dynamic UBO in the vertex stage for PowerVR driver compatibility.
+	vertexWriter.C("  float depthGuard = abs(cameraParams.x) > 0.00000001 ? 1.0 : 0.0;\\n");
+	vertexWriter.C("  gl_Position = vec4(a_position, 0.0, depthGuard);\\n");
+	vertexWriter.EndVSMain(g_frameEffectsVaryings);
 
-	char fragmentCode[4096];
+	char fragmentCode[8192];
 	ShaderWriter fragmentWriter(fragmentCode, language, ShaderStage::Fragment);
 	fragmentWriter.HighPrecisionFloat();
 	fragmentWriter.DeclareSamplers(g_shadowReceiverSamplers);
-	fragmentWriter.BeginFSMain(g_shadowReceiverUniforms, g_shadowReceiverVaryings);
-	fragmentWriter.C("  float shadowAmount = 0.0;\n");
-	fragmentWriter.C("  if (v_lightClip.w > 0.0001) {\n");
-	fragmentWriter.C("    vec3 lightNdc = v_lightClip.xyz / v_lightClip.w;\n");
-	fragmentWriter.C("    vec2 shadowUV = lightNdc.xy * 0.5 + vec2(0.5);\n");
-	if (language.viewportYSign[0] != '\0')
-		fragmentWriter.C("    shadowUV.y = 1.0 - shadowUV.y;\n");
-	fragmentWriter.C("    float receiverDepth = lightNdc.z * shadowParams.x + shadowParams.y;\n");
-	fragmentWriter.C("    if (shadowUV.x >= 0.0 && shadowUV.x <= 1.0 && shadowUV.y >= 0.0 && shadowUV.y <= 1.0 && receiverDepth >= 0.0 && receiverDepth <= 1.0) {\n");
-	fragmentWriter.C("      float occlusion = 0.0;\n");
-	fragmentWriter.C("      for (int y = -1; y <= 1; ++y) {\n");
-	fragmentWriter.C("        for (int x = -1; x <= 1; ++x) {\n");
-	fragmentWriter.C("          vec2 sampleUV = shadowUV + vec2(float(x), float(y)) * shadowParams.ww;\n");
-	fragmentWriter.C("          vec3 encodedMapDepth = ");
+	fragmentWriter.BeginFSMain(g_shadowReceiverUniforms, g_frameEffectsVaryings);
+	fragmentWriter.C("  float shadowAmount = 0.0;\\n");
+	fragmentWriter.C("  float sceneDepth = ");
+	fragmentWriter.SampleTexture2D("gameDepth", "v_texcoord");
+	fragmentWriter.C(".r;\\n");
+	// Reconstruct the actual visible receiver from the game's depth attachment.
+	fragmentWriter.C("  if (abs(sceneDepth - cameraParams.z) > 0.00001 && abs(cameraParams.x) > 0.00000001) {\\n");
+	fragmentWriter.C("    float cameraNdcDepth = (sceneDepth - cameraParams.y) / cameraParams.x;\\n");
+	fragmentWriter.C("    vec2 cameraNdcXY = v_texcoord * 2.0 - vec2(1.0);\\n");
+	fragmentWriter.C("    vec4 worldH = inverseCameraViewProj * vec4(cameraNdcXY, cameraNdcDepth, 1.0);\\n");
+	fragmentWriter.C("    if (abs(worldH.w) > 0.0000001) {\\n");
+	fragmentWriter.C("      vec3 worldPosition = worldH.xyz / worldH.w;\\n");
+	fragmentWriter.C("      vec4 lightClip = lightViewProj * vec4(worldPosition, 1.0);\\n");
+	fragmentWriter.C("      if (lightClip.w > 0.0001) {\\n");
+	fragmentWriter.C("        vec3 lightNdc = lightClip.xyz / lightClip.w;\\n");
+	fragmentWriter.C("        vec2 shadowUV = lightNdc.xy * 0.5 + vec2(0.5);\\n");
+	if (language.viewportYSign[0] != '\\0')
+		fragmentWriter.C("        shadowUV.y = 1.0 - shadowUV.y;\\n");
+	fragmentWriter.C("        float receiverDepth = lightNdc.z * shadowParams.x + shadowParams.y;\\n");
+	fragmentWriter.C("        if (shadowUV.x >= 0.0 && shadowUV.x <= 1.0 && shadowUV.y >= 0.0 && shadowUV.y <= 1.0 && receiverDepth >= 0.0 && receiverDepth <= 1.0) {\\n");
+	fragmentWriter.C("          float occlusion = 0.0;\\n");
+	fragmentWriter.C("          for (int y = -1; y <= 1; ++y) {\\n");
+	fragmentWriter.C("            for (int x = -1; x <= 1; ++x) {\\n");
+	fragmentWriter.C("              vec2 sampleUV = shadowUV + vec2(float(x), float(y)) * shadowParams.ww;\\n");
+	fragmentWriter.C("              vec3 encodedMapDepth = ");
 	fragmentWriter.SampleTexture2D("shadowMap", "sampleUV");
-	fragmentWriter.C(".rgb;\n");
-	fragmentWriter.C("          float mapDepth = dot(encodedMapDepth, vec3(1.0, 1.0 / 256.0, 1.0 / 65536.0));\n");
-	fragmentWriter.C("          occlusion += receiverDepth - shadowParams.z > mapDepth ? 1.0 : 0.0;\n");
-	fragmentWriter.C("        }\n      }\n");
-	fragmentWriter.C("      shadowAmount = occlusion * (1.0 / 9.0);\n    }\n  }\n");
-	fragmentWriter.C("  vec4 shadowMaskColor = vec4(shadowAmount, shadowAmount, shadowAmount, 1.0);\n");
+	fragmentWriter.C(".rgb;\\n");
+	fragmentWriter.C("              float mapDepth = dot(encodedMapDepth, vec3(1.0, 1.0 / 256.0, 1.0 / 65536.0));\\n");
+	fragmentWriter.C("              occlusion += receiverDepth - shadowParams.z > mapDepth ? 1.0 : 0.0;\\n");
+	fragmentWriter.C("            }\\n          }\\n");
+	fragmentWriter.C("          shadowAmount = occlusion * (1.0 / 9.0);\\n");
+	fragmentWriter.C("        }\\n      }\\n    }\\n  }\\n");
+	fragmentWriter.C("  vec4 shadowMaskColor = vec4(shadowAmount, shadowAmount, shadowAmount, 1.0);\\n");
 	fragmentWriter.EndFSMain("shadowMaskColor");
 
 	ShaderModule *vs = draw->CreateShaderModule(ShaderStage::Vertex, language.shaderLanguage,
@@ -540,18 +547,15 @@ static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline 
 		vs->Release();
 		return false;
 	}
-
 	const InputLayoutDesc inputDesc = {
-		sizeof(GEFrameShadowVertex),
+		sizeof(FrameEffectsVertex),
 		{
-			{ SEM_POSITION, DataFormat::R32G32B32_FLOAT, 0 },
+			{ SEM_POSITION, DataFormat::R32G32_FLOAT, 0 },
+			{ SEM_TEXCOORD0, DataFormat::R32G32_FLOAT, 8 },
 		},
 	};
 	InputLayout *inputLayout = draw->CreateInputLayout(inputDesc);
 	DepthStencilStateDesc depthDesc{};
-	depthDesc.depthTestEnabled = true;
-	depthDesc.depthWriteEnabled = true;
-	depthDesc.depthCompare = depthReversed ? Comparison::GREATER : Comparison::LESS;
 	DepthStencilState *depth = draw->CreateDepthStencilState(depthDesc);
 	BlendStateDesc blendDesc{};
 	blendDesc.colorMask = 0xF;
@@ -564,12 +568,11 @@ static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline 
 		if (raster) raster->Release();
 		vs->Release();
 		fs->Release();
-		ERROR_LOG(Log::G3D, "FrameEffects: failed to create shadow receiver pipeline state");
+		ERROR_LOG(Log::G3D, "FrameEffects: failed to create fullscreen shadow receiver pipeline state");
 		return false;
 	}
-
 	const PipelineDesc pipelineDesc{
-		Primitive::TRIANGLE_LIST, { vs, fs }, inputLayout, depth, blend, raster,
+		Primitive::TRIANGLE_STRIP, { vs, fs }, inputLayout, depth, blend, raster,
 		&g_shadowReceiverUniformDesc, g_shadowReceiverSamplers,
 	};
 	*pipeline = draw->CreateGraphicsPipeline(pipelineDesc, "shadow_map_receiver");
@@ -580,7 +583,7 @@ static bool BuildShadowReceiverPipeline(Draw::DrawContext *draw, Draw::Pipeline 
 	vs->Release();
 	fs->Release();
 	if (!*pipeline)
-		ERROR_LOG(Log::G3D, "FrameEffects: shadow receiver pipeline creation failed");
+		ERROR_LOG(Log::G3D, "FrameEffects: fullscreen shadow receiver pipeline creation failed");
 	return *pipeline != nullptr;
 }
 
@@ -593,6 +596,47 @@ static void MultiplyMatrix4(const float a[16], const float b[16], float out[16])
 		}
 	}
 	memcpy(out, result, sizeof(result));
+}
+
+static bool InvertMatrix4(const float input[16], float output[16]) {
+	double augmented[4][8]{};
+	for (int row = 0; row < 4; ++row) {
+		for (int column = 0; column < 4; ++column)
+			augmented[row][column] = input[column * 4 + row];
+		augmented[row][4 + row] = 1.0;
+	}
+	for (int column = 0; column < 4; ++column) {
+		int pivot = column;
+		for (int row = column + 1; row < 4; ++row) {
+			if (std::fabs(augmented[row][column]) > std::fabs(augmented[pivot][column]))
+				pivot = row;
+		}
+		if (!std::isfinite(augmented[pivot][column]) || std::fabs(augmented[pivot][column]) < 1.0e-12)
+			return false;
+		if (pivot != column) {
+			for (int k = 0; k < 8; ++k)
+				std::swap(augmented[pivot][k], augmented[column][k]);
+		}
+		const double divisor = augmented[column][column];
+		for (int k = 0; k < 8; ++k)
+			augmented[column][k] /= divisor;
+		for (int row = 0; row < 4; ++row) {
+			if (row == column)
+				continue;
+			const double factor = augmented[row][column];
+			for (int k = 0; k < 8; ++k)
+				augmented[row][k] -= factor * augmented[column][k];
+		}
+	}
+	for (int row = 0; row < 4; ++row) {
+		for (int column = 0; column < 4; ++column) {
+			const double value = augmented[row][4 + column];
+			if (!std::isfinite(value))
+				return false;
+			output[column * 4 + row] = (float)value;
+		}
+	}
+	return true;
 }
 
 static void BuildViewMatrix43(const float view43[12], float view[16]) {
@@ -623,155 +667,67 @@ static void Cross3(const float a[3], const float b[3], float out[3]) {
 	out[2] = a[0] * b[1] - a[1] * b[0];
 }
 
-struct ShadowClipVertex {
-	float world[3];
-	float clip[4];
-};
-
-static float ShadowClipPlaneDistance(const ShadowClipVertex &vertex, int plane, float margin) {
-	switch (plane) {
-	case 0: return vertex.clip[3] - 0.0001f;
-	case 1: return vertex.clip[0] + margin * vertex.clip[3];
-	case 2: return margin * vertex.clip[3] - vertex.clip[0];
-	case 3: return vertex.clip[1] + margin * vertex.clip[3];
-	case 4: return margin * vertex.clip[3] - vertex.clip[1];
-	case 5: return vertex.clip[2] + vertex.clip[3];
-	default: return vertex.clip[3] - vertex.clip[2];
-	}
-}
-
-static ShadowClipVertex InterpolateShadowClipVertex(const ShadowClipVertex &a, const ShadowClipVertex &b, float t) {
-	ShadowClipVertex result{};
-	for (int i = 0; i < 3; ++i)
-		result.world[i] = a.world[i] + (b.world[i] - a.world[i]) * t;
-	for (int i = 0; i < 4; ++i)
-		result.clip[i] = a.clip[i] + (b.clip[i] - a.clip[i]) * t;
-	return result;
-}
-
-// Clip each triangle against all seven homogeneous camera planes. Edge
-// intersections preserve triangles crossing the viewport and near/far planes.
-static bool ClipShadowGeometryToCamera(const GEFrameScene &scene, const float cameraViewProj[16],
-	std::vector<GEFrameShadowVertex> &clippedVertices,
-	size_t *acceptedTriangles, size_t *rejectedTriangles) {
-	constexpr float kCameraMargin = 1.15f;
+// Expand the canonical triangle indices without clipping by the current camera.
+// Objects outside the visible frustum may still cast into the visible receiver area.
+static bool BuildShadowCasterGeometry(const GEFrameScene &scene,
+	std::vector<GEFrameShadowVertex> &casterVertices, size_t *acceptedTriangles, size_t *rejectedTriangles) {
 	constexpr size_t kMaxReplayBytes = 16 * 1024 * 1024;
 	constexpr size_t kMaxReplayVertices = kMaxReplayBytes / sizeof(GEFrameShadowVertex);
 	const auto &vertices = scene.ShadowVertices();
 	const auto &indices = scene.ShadowIndices();
 	const auto &draws = scene.ShadowDraws();
-	clippedVertices.clear();
+	casterVertices.clear();
 	if (acceptedTriangles) *acceptedTriangles = 0;
 	if (rejectedTriangles) *rejectedTriangles = 0;
 	if (vertices.empty() || indices.empty() || draws.empty())
 		return false;
-
-	clippedVertices.reserve(std::min(indices.size(), kMaxReplayVertices));
+	casterVertices.reserve(std::min(indices.size(), kMaxReplayVertices));
 	for (const GEFrameShadowDraw &batch : draws) {
 		if (batch.vertexCount < 3 || batch.indexCount < 3 || batch.indexCount % 3 != 0 ||
 			batch.firstVertex > vertices.size() || batch.vertexCount > vertices.size() - batch.firstVertex ||
-			batch.firstIndex > indices.size() || batch.indexCount > indices.size() - batch.firstIndex)
+			batch.firstIndex > indices.size() || batch.indexCount > indices.size() - batch.firstIndex) {
+			if (rejectedTriangles) *rejectedTriangles += batch.indexCount / 3;
 			continue;
-
+		}
 		for (size_t index = 0; index < batch.indexCount; index += 3) {
-			const u16 sourceIndices[3] = {
-				indices[batch.firstIndex + index + 0],
-				indices[batch.firstIndex + index + 1],
-				indices[batch.firstIndex + index + 2],
-			};
-			if (sourceIndices[0] >= batch.vertexCount || sourceIndices[1] >= batch.vertexCount || sourceIndices[2] >= batch.vertexCount) {
+			const u16 a = indices[batch.firstIndex + index + 0];
+			const u16 b = indices[batch.firstIndex + index + 1];
+			const u16 c = indices[batch.firstIndex + index + 2];
+			if (a >= batch.vertexCount || b >= batch.vertexCount || c >= batch.vertexCount) {
 				if (rejectedTriangles) ++*rejectedTriangles;
 				continue;
 			}
-
-			ShadowClipVertex polygonA[16]{};
-			ShadowClipVertex polygonB[16]{};
-			bool validTriangle = true;
-			for (int v = 0; v < 3; ++v) {
-				const GEFrameShadowVertex &source = vertices[batch.firstVertex + sourceIndices[v]];
-				memcpy(polygonA[v].world, source.position, sizeof(polygonA[v].world));
-				const float *p = source.position;
-				polygonA[v].clip[0] = cameraViewProj[0] * p[0] + cameraViewProj[4] * p[1] + cameraViewProj[8] * p[2] + cameraViewProj[12];
-				polygonA[v].clip[1] = cameraViewProj[1] * p[0] + cameraViewProj[5] * p[1] + cameraViewProj[9] * p[2] + cameraViewProj[13];
-				polygonA[v].clip[2] = cameraViewProj[2] * p[0] + cameraViewProj[6] * p[1] + cameraViewProj[10] * p[2] + cameraViewProj[14];
-				polygonA[v].clip[3] = cameraViewProj[3] * p[0] + cameraViewProj[7] * p[1] + cameraViewProj[11] * p[2] + cameraViewProj[15];
-				for (int c = 0; c < 4; ++c) {
-					if (!std::isfinite(polygonA[v].clip[c]))
-						validTriangle = false;
-				}
-			}
-			if (!validTriangle) {
-				if (rejectedTriangles) ++*rejectedTriangles;
-				continue;
-			}
-
-			int polygonCount = 3;
-			ShadowClipVertex *input = polygonA;
-			ShadowClipVertex *output = polygonB;
-			for (int plane = 0; plane < 7 && polygonCount >= 3; ++plane) {
-				int outputCount = 0;
-				ShadowClipVertex previous = input[polygonCount - 1];
-				float previousDistance = ShadowClipPlaneDistance(previous, plane, kCameraMargin);
-				bool previousInside = previousDistance >= 0.0f;
-				for (int currentIndex = 0; currentIndex < polygonCount; ++currentIndex) {
-					const ShadowClipVertex &current = input[currentIndex];
-					const float currentDistance = ShadowClipPlaneDistance(current, plane, kCameraMargin);
-					const bool currentInside = currentDistance >= 0.0f;
-					if (currentInside != previousInside) {
-						const float denominator = previousDistance - currentDistance;
-						if (!std::isfinite(denominator) || std::fabs(denominator) <= 1.0e-12f) {
-							outputCount = 0;
-							break;
-						}
-						if (outputCount >= 16)
-							return false;
-						const float t = std::clamp(previousDistance / denominator, 0.0f, 1.0f);
-						output[outputCount++] = InterpolateShadowClipVertex(previous, current, t);
-					}
-					if (currentInside) {
-						if (outputCount >= 16)
-							return false;
-						output[outputCount++] = current;
-					}
-					previous = current;
-					previousDistance = currentDistance;
-					previousInside = currentInside;
-				}
-				polygonCount = outputCount;
-				ShadowClipVertex *swap = input;
-				input = output;
-				output = swap;
-			}
-
-			if (polygonCount < 3) {
-				if (rejectedTriangles) ++*rejectedTriangles;
-				continue;
-			}
-			const size_t addVertices = (size_t)(polygonCount - 2) * 3;
-			if (addVertices > kMaxReplayVertices - clippedVertices.size()) {
-				WARN_LOG(Log::G3D, "FrameEffects shadows: clipped geometry exceeded the %u MiB replay budget",
+			if (casterVertices.size() > kMaxReplayVertices - 3) {
+				WARN_LOG(Log::G3D, "FrameEffects shadows: caster geometry exceeded the %u MiB replay budget",
 					(unsigned)(kMaxReplayBytes / (1024 * 1024)));
-				clippedVertices.clear();
+				casterVertices.clear();
 				return false;
 			}
-			for (int fan = 1; fan + 1 < polygonCount; ++fan) {
-				const ShadowClipVertex *triangle[3] = { &input[0], &input[fan], &input[fan + 1] };
-				for (int v = 0; v < 3; ++v) {
-					GEFrameShadowVertex outputVertex{};
-					memcpy(outputVertex.position, triangle[v]->world, sizeof(outputVertex.position));
-					clippedVertices.push_back(outputVertex);
-				}
-				if (acceptedTriangles) ++*acceptedTriangles;
+			const GEFrameShadowVertex *triangle[3] = {
+				&vertices[batch.firstVertex + a], &vertices[batch.firstVertex + b], &vertices[batch.firstVertex + c],
+			};
+			bool finiteTriangle = true;
+			for (const GEFrameShadowVertex *vertex : triangle) {
+				for (float component : vertex->position)
+					finiteTriangle = finiteTriangle && std::isfinite(component);
 			}
+			if (!finiteTriangle) {
+				if (rejectedTriangles) ++*rejectedTriangles;
+				continue;
+			}
+			for (const GEFrameShadowVertex *vertex : triangle)
+				casterVertices.push_back(*vertex);
+			if (acceptedTriangles) ++*acceptedTriangles;
 		}
 	}
-	return clippedVertices.size() >= 3 && clippedVertices.size() % 3 == 0;
+	return casterVertices.size() >= 3 && casterVertices.size() % 3 == 0;
 }
 
 static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLight &light,
 	float cameraViewProj[16], float cameraView[16], float lightViewProj[16], float *cameraNear, float *cameraRange,
 	float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale, float shadowVerticalScale,
-	bool backendFlipY, std::vector<GEFrameShadowVertex> &clippedVertices, FrameEffectsShadowDiagnostics *diagnostics) {
+	int shadowMapResolution, bool backendFlipY, std::vector<GEFrameShadowVertex> &clippedVertices,
+	float inverseCameraViewProj[16], FrameEffectsShadowDiagnostics *diagnostics) {
 	if (!scene.HasShadowGeometry() || !scene.HasStableViewProjection() || !scene.HasStableViewport() ||
 		!scene.HasStableRenderTarget() || !scene.HasStableDepthConvention() || !scene.HasStableRasterState())
 		return false;
@@ -825,8 +781,7 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 
 	size_t acceptedTriangles = 0;
 	size_t rejectedTriangles = 0;
-if (!ClipShadowGeometryToCamera(scene, cameraViewProj, clippedVertices,
-		&acceptedTriangles, &rejectedTriangles)) {
+	if (!BuildShadowCasterGeometry(scene, clippedVertices, &acceptedTriangles, &rejectedTriangles)) {
 		if (diagnostics) {
 			diagnostics->clippedTrianglesAccepted = (u32)acceptedTriangles;
 			diagnostics->clippedTrianglesRejected = (u32)rejectedTriangles;
@@ -939,10 +894,16 @@ if (!ClipShadowGeometryToCamera(scene, cameraViewProj, clippedVertices,
 	const float halfWidth = std::max(0.05f, (lightMax[0] - lightMin[0]) * 0.5f + lightPadding) * rangeScale;
 	const float verticalScale = std::clamp(shadowVerticalScale, 0.1f, 3.0f);
 	const float halfHeight = std::max(0.05f, (lightMax[1] - lightMin[1]) * 0.5f + lightPadding) * rangeScale * verticalScale;
-	const float left = centerX - halfWidth;
-	const float rightBound = centerX + halfWidth;
-	const float bottom = centerY - halfHeight;
-	const float top = centerY + halfHeight;
+	// Snap the map center to texel increments to reduce projection shimmer.
+	const float mapResolution = (float)std::max(64, shadowMapResolution);
+	const float texelSizeX = (2.0f * halfWidth) / mapResolution;
+	const float texelSizeY = (2.0f * halfHeight) / mapResolution;
+	const float stableCenterX = std::floor(centerX / texelSizeX + 0.5f) * texelSizeX;
+	const float stableCenterY = std::floor(centerY / texelSizeY + 0.5f) * texelSizeY;
+	const float left = stableCenterX - halfWidth;
+	const float rightBound = stableCenterX + halfWidth;
+	const float bottom = stableCenterY - halfHeight;
+	const float top = stableCenterY + halfHeight;
 	const float depthNear = std::max(0.01f, -lightMax[2] - lightPadding);
 	const float depthFar = std::max(depthNear + 0.1f, -lightMin[2] + lightPadding);
 	const float depthCenter = (depthNear + depthFar) * 0.5f;
@@ -965,6 +926,8 @@ if (!ClipShadowGeometryToCamera(scene, cameraViewProj, clippedVertices,
 	const float cameraPadding = std::max(0.05f, radius * 0.025f);
 	*cameraNear = std::max(0.01f, minCameraDepth - cameraPadding);
 	*cameraRange = std::max(0.1f, maxCameraDepth - *cameraNear + cameraPadding);
+	if (!InvertMatrix4(cameraViewProj, inverseCameraViewProj))
+		return false;
 	if (diagnostics) {
 		diagnostics->cameraNear = *cameraNear;
 		diagnostics->cameraRange = *cameraRange;
@@ -1108,10 +1071,10 @@ bool FrameEffects::EnsureShadowTargets(int width, int height, int requestedMapSi
 
 	ReleaseShadowTargets();
 	Draw::FramebufferDesc mapDesc{ mapSize, mapSize, 1, 1, 0, true, "frame-effects-shadow-map" };
-	Draw::FramebufferDesc maskDesc{ width, height, 1, 1, 0, true, "frame-effects-shadow-mask" };
+	Draw::FramebufferDesc maskDesc{ width, height, 1, 1, 0, false, "frame-effects-shadow-mask" };
 	Draw::Framebuffer *newMap = draw_->CreateFramebuffer(mapDesc);
 	Draw::Framebuffer *newMask = newMap ? draw_->CreateFramebuffer(maskDesc) : nullptr;
-	if (!newMap || !newMask || !newMap->HasDepthStencil() || !newMask->HasDepthStencil()) {
+	if (!newMap || !newMask || !newMap->HasDepthStencil()) {
 		if (newMap)
 			newMap->Release();
 		if (newMask)
@@ -1133,13 +1096,14 @@ bool FrameEffects::EnsureShadowTargets(int width, int height, int requestedMapSi
 	return true;
 }
 
-bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int height, float filterRadius,
+bool FrameEffects::RenderShadowMap(Draw::Framebuffer *source, const GEFrameScene &scene, int width, int height, float filterRadius,
 	float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale, int requestedMapSize, float shadowVerticalScale) {
+	if (!source || !source->HasDepthStencil() || !draw_->GetDeviceCaps().textureDepthSupported)
+		return false;
 	GEFrameSceneLight virtualLight{};
 	virtualLight.enabled = true;
 	virtualLight.directional = true;
 	virtualLight.direction3DValid = true;
-	// Azimuth/elevation fully define the virtual light; avoid rotating a hidden base vector.
 	const float azimuth = shadowAzimuthDegrees * 0.017453292519943295f;
 	const float elevation = shadowElevationDegrees * 0.017453292519943295f;
 	virtualLight.geDirection[0] = std::cos(elevation) * std::sin(azimuth);
@@ -1149,33 +1113,33 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 		!scene.HasStableViewport() || !scene.HasStableRenderTarget() || !scene.HasStableDepthConvention() || !scene.HasStableRasterState())
 		return false;
 
-	ShadowDepthUniforms depthUniforms{};
-	ShadowReceiverUniforms receiverUniforms{};
-	float cameraNear = 0.0f;
-	float cameraRange = 0.0f;
-	shadowReplayVertices_.clear();
-	std::vector<GEFrameShadowVertex> &clippedGeometry = shadowReplayVertices_;
-	const ShaderLanguageDesc &language = draw_->GetShaderLanguageDesc();
-	if (!BuildShadowMatrices(scene, virtualLight,
-		receiverUniforms.cameraViewProj, receiverUniforms.cameraView,
-		receiverUniforms.lightViewProj, &cameraNear, &cameraRange,
-		shadowAzimuthDegrees, shadowElevationDegrees, shadowRangeScale, shadowVerticalScale,
-		language.viewportYSign[0] != '\0' && language.shaderLanguage != ShaderLanguage::HLSL_D3D11,
-		clippedGeometry, &shadowDiagnostics_)) {
-		shadowDiagnostics_.status = FrameEffectsShadowStatus::MATRIX_FAILURE;
-		return false;
-	}
-
-	// Delay shader creation and target allocation until a valid clipped scene
-	// exists, keeping optional GPU work out of game startup and empty frames.
-	if (!EnsureShadowPipelines()) {
-		shadowDiagnostics_.status = FrameEffectsShadowStatus::PIPELINE_FAILURE;
-		return false;
-	}
 	if (!EnsureShadowTargets(width, height, requestedMapSize)) {
 		shadowDiagnostics_.status = FrameEffectsShadowStatus::TARGET_FAILURE;
 		return false;
 	}
+	if (!EnsureShadowPipelines()) {
+		shadowDiagnostics_.status = FrameEffectsShadowStatus::PIPELINE_FAILURE;
+		return false;
+	}
+
+	ShadowDepthUniforms depthUniforms{};
+	ShadowReceiverUniforms receiverUniforms{};
+	float cameraView[16]{};
+	float cameraNear = 0.0f;
+	float cameraRange = 0.0f;
+	shadowReplayVertices_.clear();
+	std::vector<GEFrameShadowVertex> &casterGeometry = shadowReplayVertices_;
+	const ShaderLanguageDesc &language = draw_->GetShaderLanguageDesc();
+	if (!BuildShadowMatrices(scene, virtualLight,
+		receiverUniforms.cameraViewProj, cameraView, receiverUniforms.lightViewProj,
+		&cameraNear, &cameraRange, shadowAzimuthDegrees, shadowElevationDegrees,
+		shadowRangeScale, shadowVerticalScale, shadowMapSize_,
+		language.viewportYSign[0] != '\\0' && language.shaderLanguage != ShaderLanguage::HLSL_D3D11,
+		casterGeometry, receiverUniforms.inverseCameraViewProj, &shadowDiagnostics_)) {
+		shadowDiagnostics_.status = FrameEffectsShadowStatus::MATRIX_FAILURE;
+		return false;
+	}
+
 	shadowDiagnostics_.mapResolution = shadowMapSize_;
 	shadowDiagnostics_.receiverWidth = width;
 	shadowDiagnostics_.receiverHeight = height;
@@ -1186,10 +1150,11 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	receiverUniforms.shadowParams[3] = std::clamp(filterRadius, 1.0f, 5.0f) / (float)shadowMapSize_;
 	receiverUniforms.cameraParams[0] = scene.ViewportZScale() * (1.0f / 65536.0f);
 	receiverUniforms.cameraParams[1] = scene.ViewportZCenter() * (1.0f / 65536.0f);
+	receiverUniforms.cameraParams[2] = scene.DepthFar();
+	receiverUniforms.cameraParams[3] = scene.DepthReversed() ? 1.0f : 0.0f;
 
-	INFO_LOG(Log::G3D, "FrameEffects shadows: replayTriangles=%u replayVertices=%u map=%dx%d receiver=%dx%d",
-		(unsigned)(clippedGeometry.size() / 3), (unsigned)clippedGeometry.size(),
-		shadowMapSize_, width, height);
+	INFO_LOG(Log::G3D, "FrameEffects shadows: casterTriangles=%u casterVertices=%u map=%dx%d receiver=%dx%d depthSource=game",
+		(unsigned)(casterGeometry.size() / 3), (unsigned)casterGeometry.size(), shadowMapSize_, width, height);
 
 	Draw::RenderPassInfo depthPass{};
 	depthPass.color = Draw::RPAction::CLEAR;
@@ -1204,27 +1169,36 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 	draw_->SetScissorRect(0, 0, shadowMapSize_, shadowMapSize_);
 	draw_->BindPipeline(shadowDepthPipeline_);
 	draw_->UpdateDynamicUniformBuffer(&depthUniforms, sizeof(depthUniforms));
-	draw_->DrawUP(clippedGeometry.data(), (int)clippedGeometry.size());
+	draw_->DrawUP(casterGeometry.data(), (int)casterGeometry.size());
 	shadowDiagnostics_.depthPassSubmitted = true;
 	draw_->Invalidate(InvalidationFlags::CACHED_RENDER_STATE);
 
-	draw_->BindFramebufferAsTexture(shadowMap_, 0, Draw::Aspect::COLOR_BIT, -1);
-	Draw::SamplerState *shadowSamplers[1] = { shadowMapSampler_ };
-	draw_->BindSamplerStates(0, 1, shadowSamplers);
+	// Use the original depth attachment to shade every visible receiver, including
+	// characters and objects whose meshes are not included in the caster set.
+	draw_->BindFramebufferAsTexture(source, 0, Draw::Aspect::DEPTH_BIT, -1);
+	draw_->BindFramebufferAsTexture(shadowMap_, 1, Draw::Aspect::COLOR_BIT, -1);
+	Draw::SamplerState *shadowSamplers[2] = { shadowMapSampler_, shadowMapSampler_ };
+	draw_->BindSamplerStates(0, 2, shadowSamplers);
 	Draw::RenderPassInfo maskPass{};
 	maskPass.color = Draw::RPAction::CLEAR;
-	maskPass.depth = Draw::RPAction::CLEAR;
+	maskPass.depth = Draw::RPAction::DONT_CARE;
 	maskPass.stencil = Draw::RPAction::DONT_CARE;
 	maskPass.clearColor = 0;
-	maskPass.clearDepth = scene.DepthFar();
+	maskPass.clearDepth = 1.0f;
 	maskPass.clearStencil = 0;
-	maskPass.tag = "FrameEffectsShadowReceivers";
+	maskPass.tag = "FrameEffectsShadowReceiversFromGameDepth";
 	draw_->BindFramebufferAsRenderTarget(shadowMask_, maskPass, maskPass.tag);
 	draw_->SetViewport({ 0.0f, 0.0f, (float)width, (float)height, 0.0f, 1.0f });
 	draw_->SetScissorRect(0, 0, width, height);
-	draw_->BindPipeline(scene.DepthReversed() ? shadowReceiverReversePipeline_ : shadowReceiverPipeline_);
+	draw_->BindPipeline(shadowReceiverPipeline_);
 	draw_->UpdateDynamicUniformBuffer(&receiverUniforms, sizeof(receiverUniforms));
-	draw_->DrawUP(clippedGeometry.data(), (int)clippedGeometry.size());
+	const FrameEffectsVertex receiverQuad[4] = {
+		{ -1.0f, -1.0f, 0.0f, 0.0f },
+		{  1.0f, -1.0f, 1.0f, 0.0f },
+		{ -1.0f,  1.0f, 0.0f, 1.0f },
+		{  1.0f,  1.0f, 1.0f, 1.0f },
+	};
+	draw_->DrawUP(receiverQuad, 4);
 	shadowDiagnostics_.receiverPassSubmitted = true;
 	shadowDiagnostics_.status = FrameEffectsShadowStatus::SHADOW_MAP_READY;
 	draw_->Invalidate(InvalidationFlags::CACHED_RENDER_STATE);
@@ -1355,7 +1329,7 @@ void FrameEffects::Reset() {
 }
 
 Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contactShadows, bool temporalAA, bool motionBlur, bool videoPlaying, const GEFrameScene *scene, int frameNumber, float shadowStrength, float shadowDistancePixels, float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale, int shadowMapResolution, float shadowVerticalScale) {
-	const float shadowFilterRadius = 1.0f + (std::clamp(shadowDistancePixels, 5.0f, 80.0f) - 5.0f) / 18.75f;
+	const float shadowFilterRadius = std::clamp(shadowDistancePixels, 1.0f, 5.0f);
 	shadowDiagnostics_ = {};
 	shadowDiagnostics_.enabled = contactShadows;
 	shadowDiagnostics_.status = contactShadows ? FrameEffectsShadowStatus::WAITING_FOR_SCENE : FrameEffectsShadowStatus::DISABLED;
@@ -1420,6 +1394,10 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		return source;
 	}
 	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
+	if (contactShadows && (!source->HasDepthStencil() || !caps.textureDepthSupported)) {
+		shadowDiagnostics_.status = FrameEffectsShadowStatus::UNSUPPORTED_SOURCE;
+		contactShadows = false;
+	}
 	const int width = source->Width();
 	const int height = source->Height();
 	if (contactShadows) {
@@ -1443,7 +1421,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 			shadowDiagnostics_.status = FrameEffectsShadowStatus::NO_GEOMETRY;
 		}
 	}
-	bool useShadows = contactShadows && caps.fragmentShaderFullPrecisionFloat &&
+	bool useShadows = contactShadows && caps.fragmentShaderFullPrecisionFloat && caps.textureDepthSupported && source->HasDepthStencil() &&
 		scene && scene->HasShadowGeometry() && scene->HasStableViewProjection() &&
 		scene->HasStableViewport() && scene->HasStableRenderTarget() && scene->HasStableDepthConvention() && scene->HasStableRasterState();
 	const bool useTemporal = temporalAA || motionBlur;
@@ -1458,7 +1436,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 	} else {
 		shadowFallbackWidth_ = shadowFallbackHeight_ = 0;
 	}
-	if (useShadows && !RenderShadowMap(*scene, width, height, shadowFilterRadius,
+	if (useShadows && !RenderShadowMap(source, *scene, width, height, shadowFilterRadius,
 		shadowAzimuthDegrees, shadowElevationDegrees, shadowRangeScale, shadowMapResolution, shadowVerticalScale))
 		useShadows = false;
 	// Preserve a same-resolution allocation-failure latch so a low-memory device
