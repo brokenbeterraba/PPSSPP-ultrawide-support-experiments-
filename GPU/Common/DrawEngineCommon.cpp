@@ -120,10 +120,10 @@ void DrawEngineCommon::Init() {
 }
 
 void DrawEngineCommon::BeginFrame() {
-	// Capture only when a supported hardware renderer will use the geometry
-	// for the optional light-space shadow passes. OpenGL is GLES 3+ on Android.
-	const bool supportedBackend = g_Config.iGPUBackend == (int)GPUBackend::VULKAN ||
-		g_Config.iGPUBackend == (int)GPUBackend::OPENGL;
+	// Keep experimental scene capture disabled on the OpenGL backend while its
+	// driver-side crash is investigated. The Vulkan path remains available for
+	// shadow-pipeline development; the normal OpenGL renderer must stay untouched.
+	const bool supportedBackend = g_Config.iGPUBackend == (int)GPUBackend::VULKAN;
 	const bool captureScene = supportedBackend && g_Config.bFrameEffectsContactShadows &&
 		!g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0 &&
 		!FrameEffects::SafeModeActive();
