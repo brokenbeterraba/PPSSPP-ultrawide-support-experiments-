@@ -431,7 +431,7 @@ void DrawEngineVulkan::Flush() {
 		}
 		if (vertexCount > 0) {
 			CaptureShadowDraw(prim, vertexCount, true, hasSkinning, skinningResolved, replayMaterialEligible,
-				cpuClip.active || !CanReplayShadowGeometry(), captureShadowCandidate ? decoded_ : nullptr,
+				cpuClip.active || !CanReplayShadowGeometry(), captureShadowCandidate && useElements ? decoded_ : nullptr,
 				(u32)cpuClip.numVerts, cpuClip.fmt, decIndex_);
 		}
 		if (useDepthRaster_) {
