@@ -144,6 +144,7 @@ public:
 	virtual void NotifyConfigChanged();
 
 	bool DescribeCodePtr(const u8 *ptr, std::string &name) const;
+	GEFrameScene &GetFrameScene() { return frameScene_; }
 	const GEFrameScene &GetFrameScene() const { return frameScene_; }
 
 	int GetNumDrawCalls() const {
@@ -183,6 +184,12 @@ protected:
 	bool CheckClipFlags(bool useHwTransform) const;
 	bool IsShadowProjection3D() const;
 	bool CanReplayShadowGeometry() const;
+	// Called after a draw succeeds. The decoded source vertices are still in model
+	// space, so they can be replayed using the GE world matrix even when the normal
+	// draw was emitted by the software transform path.
+	void CaptureShadowDraw(GEPrimitiveType prim, int indexCount, bool hardwareTransform,
+		bool skinned, bool skinningResolved, bool materialEligible, bool clipSpecialState,
+		const u8 *decoded, u32 decodedVertexCount, const DecVtxFormat &fmt, const u16 *indices);
 
 	void DecodeVerts(const VertexDecoder *dec, u8 *dest);
 	int DecodeInds();
