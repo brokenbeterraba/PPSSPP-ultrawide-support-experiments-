@@ -1214,14 +1214,15 @@ bool FrameEffects::RenderShadowMap(Draw::Framebuffer *source, const GEFrameScene
 }
 
 void FrameEffects::Prepare(bool contactShadows, bool temporalAA, bool motionBlur) {
-	if (!draw_)
-		return;
-	// Do not compile the experimental shadow shaders during GPU/game startup.
-	// Some GLES drivers crash while creating an unused pipeline before the first
-	// scene is rendered. RenderShadowMap() creates these pipelines lazily, only
-	// after a valid 3D scene and compatible targets have been confirmed.
-	if (temporalAA || motionBlur)
-		EnsurePipeline();
+	// Keep startup and frame-boundary preparation free of optional shader creation.
+	// In particular, some mobile GLES drivers are sensitive to pipeline creation
+	// before a real game framebuffer is active. Process() already creates the shadow
+	// depth/receiver pipelines only after it has a valid scene, sampleable depth source,
+	// and bounded targets; temporal pipelines are likewise created only when requested
+	// for an actual presented frame.
+	(void)contactShadows;
+	(void)temporalAA;
+	(void)motionBlur;
 }
 
 bool FrameEffects::EnsureTargets(int width, int height, int targetCount) {
