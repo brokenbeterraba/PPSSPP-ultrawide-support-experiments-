@@ -363,7 +363,7 @@ require("GPU/GPUState.h", [
 ])
 require("GPU/Common/DrawEngineCommon.cpp", [
     "float renderProjection[16];",
-    "frameScene_.CaptureViewProjection(gstate.viewMatrix, GetRenderProjMatrix(renderProjection));",
+    "frameScene_.CaptureViewProjection(gstate.viewMatrix, GetRenderProjMatrix(renderProjection),",
 ])
 draw_engine_source = (ROOT / "GPU/Common/DrawEngineCommon.cpp").read_text(encoding="utf-8", errors="replace")
 checks += 1
@@ -371,7 +371,7 @@ if "GetRenderViewMatrix" in draw_engine_source:
     errors.append("Frame scene capture: removed GetRenderViewMatrix API must not be referenced")
 
 require("GPU/Common/GEFrameScene.h", [
-    "void CaptureViewProjection(const float *view, const float *projection)",
+    "void CaptureViewProjection(const float *view, const float *projection, int renderTargetWidth",
     "const float viewDet", "const float projDet",
     "HasStableViewProjection()", "HasInvertibleViewProjection()",
     "HasDirectional3DLight()", "ShadowReplayPreflightReady()",
