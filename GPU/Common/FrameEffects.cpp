@@ -408,7 +408,7 @@ static bool BuildShadowDepthPipeline(Draw::DrawContext *draw, Draw::Pipeline **p
 	vertexWriter.BeginVSMain(g_shadowInputs, g_shadowDepthUniforms, g_shadowDepthVaryings);
 	vertexWriter.C("  v_unused = 0.0;\n");
 	vertexWriter.C("  gl_Position = lightViewProj * vec4(a_position, 1.0);\n");
-	if (language.viewportYSign[0] != '\0')
+	if (language.viewportYSign[0] != '\0' && language.shaderLanguage != ShaderLanguage::HLSL_D3D11)
 		vertexWriter.C("  gl_Position.y *= -1.0;\n");
 	if (language.depthMinusOneToOne && ShaderLanguageIsOpenGL(language.shaderLanguage)) {
 		// The shadow matrix uses 0..1 depth. GLES clips in -1..1; convert only
@@ -1165,7 +1165,8 @@ bool FrameEffects::RenderShadowMap(const GEFrameScene &scene, int width, int hei
 		receiverUniforms.cameraViewProj, receiverUniforms.cameraView,
 		receiverUniforms.lightViewProj, &cameraNear, &cameraRange,
 		shadowAzimuthDegrees, shadowElevationDegrees, shadowRangeScale, shadowVerticalScale,
-		language.viewportYSign[0] != '\0', clippedGeometry, &shadowDiagnostics_)) {
+		language.viewportYSign[0] != '\0' && language.shaderLanguage != ShaderLanguage::HLSL_D3D11,
+		clippedGeometry, &shadowDiagnostics_)) {
 		shadowDiagnostics_.status = FrameEffectsShadowStatus::MATRIX_FAILURE;
 		return false;
 	}
