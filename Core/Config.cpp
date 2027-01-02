@@ -999,7 +999,7 @@ static constexpr ConfigSetting graphicsSettings[] = {
 	ConfigSetting("SkipBufferEffects", SETTING(g_Config, bSkipBufferEffects), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Skip Buffer Effects").OnChanged(&OnSkipBufferEffectsChanged),
 	ConfigSetting("FrameEffectsContactShadows", SETTING(g_Config, bFrameEffectsContactShadows), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
-		.Label(I18NCat::GRAPHICS, "Directional shadow maps (experimental)"),
+		.Label(I18NCat::GRAPHICS, "Sombras 3D reais (experimental)"),
 	ConfigSetting("FrameEffectsTemporalAA", SETTING(g_Config, bFrameEffectsTemporalAA), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Temporal AA-like stabilization (experimental)"),
 	ConfigSetting("FrameEffectsMotionBlur", SETTING(g_Config, bFrameEffectsMotionBlur), false, CfgFlag::PER_GAME | CfgFlag::REPORT)
