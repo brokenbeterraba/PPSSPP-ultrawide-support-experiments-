@@ -246,6 +246,35 @@ bool HasStableRenderTarget() const {
 		return renderTargetCaptured_ && renderTargetStable_;
 	}
 
+	// Queued GE draws must be flushed before changing cameras. CaptureShadowDraw is
+	// called by the backend when that queue is finally submitted, so changing the
+	// active camera earlier would otherwise attach old vertices to the new camera.
+	bool WouldChangeActiveCamera(const float *view, const float *projection, u32 colorAddress,
+		u32 depthAddress, int width, int height, int offsetX, int offsetY) const {
+		if (activeCameraSnapshot_ < 0 || activeCameraSnapshot_ >= (int)cameraSnapshots_.size())
+			return false;
+		const GEFrameSceneCameraSnapshot &camera = cameraSnapshots_[activeCameraSnapshot_];
+		if ((camera.renderTargetColorAddress & 0x3FFFFFFFu) != (colorAddress & 0x3FFFFFFFu) ||
+			(camera.renderTargetDepthAddress & 0x3FFFFFFFu) != (depthAddress & 0x3FFFFFFFu))
+			return true;
+		if (camera.renderTargetWidth > 0 && width > 0 &&
+			(camera.renderTargetWidth != width || camera.renderTargetHeight != height))
+			return true;
+		if (camera.renderTargetCaptured && (camera.renderTargetOffsetX != offsetX || camera.renderTargetOffsetY != offsetY))
+			return true;
+		if (!view || !projection)
+			return true;
+		for (int i = 0; i < 12; ++i) {
+			if (!std::isfinite(view[i]) || std::fabs(camera.viewMatrix[i] - view[i]) > 0.001f)
+				return true;
+		}
+		for (int i = 0; i < 16; ++i) {
+			if (!std::isfinite(projection[i]) || std::fabs(camera.projectionMatrix[i] - projection[i]) > 0.001f)
+				return true;
+		}
+		return false;
+	}
+
 	// Finalize dimensions after PPSSPP has selected the framebuffer that is actually
 	// presented. GE may submit draws before its current render-target size is known.
 	void CapturePresentedRenderTarget(u32 colorAddress, u32 depthAddress, int width, int height) {
