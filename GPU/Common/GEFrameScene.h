@@ -413,7 +413,7 @@ bool HasStableViewProjection() const {
 			++skinnedDrawBatches_;
 		if (submittedElements > 0)
 			submittedElements_ += (u32)submittedElements;
-		if (activeCameraSnapshot_ >= 0 && hardwareTransform && !throughMode && !clearMode && trianglePrimitive &&
+		if (activeCameraSnapshot_ >= 0 && !throughMode && !clearMode && trianglePrimitive &&
 			materialEligible && (!skinned || skinningResolved) && !clipSpecialState && submittedElements > 0) {
 			GEFrameSceneCameraSnapshot &camera = cameraSnapshots_[activeCameraSnapshot_];
 			camera.triangleScore += (u64)submittedElements;
@@ -423,7 +423,7 @@ bool HasStableViewProjection() const {
 		// Only admit opaque depth-writing meshes. Alpha-tested surfaces need original texture
 		// alpha in the light pass; until that exists, omit them rather than making solid
 		// blocks for fences, foliage, glass, and particles.
-		if (!throughMode && hardwareTransform) {
+		if (!throughMode) {
 			if (skinned && !skinningResolved) {
 				++shadowReplayRejectedSkinned_;
 			} else if (!materialEligible) {
