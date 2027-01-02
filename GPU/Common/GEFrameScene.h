@@ -251,8 +251,10 @@ bool HasStableRenderTarget() const {
 	// active camera earlier would otherwise attach old vertices to the new camera.
 	bool WouldChangeActiveCamera(const float *view, const float *projection, u32 colorAddress,
 		u32 depthAddress, int width, int height, int offsetX, int offsetY) const {
-		if (activeCameraSnapshot_ < 0 || activeCameraSnapshot_ >= (int)cameraSnapshots_.size())
-			return false;
+		if (activeCameraSnapshot_ < 0)
+			return !cameraSnapshots_.empty();
+		if (activeCameraSnapshot_ >= (int)cameraSnapshots_.size())
+			return true;
 		const GEFrameSceneCameraSnapshot &camera = cameraSnapshots_[activeCameraSnapshot_];
 		if ((camera.renderTargetColorAddress & 0x3FFFFFFFu) != (colorAddress & 0x3FFFFFFFu) ||
 			(camera.renderTargetDepthAddress & 0x3FFFFFFFu) != (depthAddress & 0x3FFFFFFFu))
@@ -287,9 +289,15 @@ bool HasStableRenderTarget() const {
 			if ((camera.renderTargetColorAddress & 0x3FFFFFFFu) != normalizedColor ||
 				(camera.renderTargetDepthAddress & 0x3FFFFFFFu) != normalizedDepth)
 				continue;
-			camera.renderTargetWidth = width;
-			camera.renderTargetHeight = height;
-			camera.renderTargetCaptured = true;
+			if (camera.renderTargetCaptured &&
+				(camera.renderTargetWidth != width || camera.renderTargetHeight != height)) {
+				// Do not silently mix two target sizes into one camera/depth snapshot.
+				camera.renderTargetStable = false;
+			} else {
+				camera.renderTargetWidth = width;
+				camera.renderTargetHeight = height;
+				camera.renderTargetCaptured = true;
+			}
 			matched = true;
 		}
 		if (matched)
