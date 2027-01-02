@@ -80,6 +80,31 @@ bool DrawEngineCommon::CanReplayShadowGeometry() const {
 	return !(clipInfoFlags_ & unsafeFlags);
 }
 
+void DrawEngineCommon::CaptureShadowDraw(GEPrimitiveType prim, int indexCount, bool hardwareTransform,
+	bool skinned, bool skinningResolved, bool materialEligible, bool clipSpecialState,
+	const u8 *decoded, u32 decodedVertexCount, const DecVtxFormat &fmt, const u16 *indices) {
+	if (!frameScene_.CapturesLights() || !IsShadowProjection3D())
+		return;
+
+	const bool throughMode = gstate.isModeThrough();
+	const bool clearMode = gstate.isModeClear();
+	frameScene_.CaptureDraw(throughMode, hardwareTransform, skinned, skinningResolved, materialEligible,
+		gstate.isAlphaTestEnabled(), gstate.isAlphaBlendEnabled(), gstate.isColorTestEnabled(), clearMode,
+		gstate.isStencilTestEnabled(), gstate.isAntiAliasEnabled(), clipSpecialState,
+		prim == GE_PRIM_TRIANGLES, indexCount);
+
+	// Capture only source-space triangle lists whose final bone pose is already in
+	// decoded_. GPU-side skinning stays excluded: its source vertices are still in
+	// bone space and must never be mistaken for their animated world-space pose.
+	if (throughMode || clearMode || !skinningResolved || !materialEligible || clipSpecialState ||
+		prim != GE_PRIM_TRIANGLES || indexCount < 3 || (indexCount % 3) != 0 ||
+		!decoded || decodedVertexCount < 3 || decodedVertexCount > 65535 || !indices)
+		return;
+
+	frameScene_.CaptureShadowGeometry(decoded, decodedVertexCount, fmt.stride, fmt.posoff,
+		indices, (u32)indexCount, gstate.worldMatrix, hardwareTransform);
+}
+
 DrawEngineCommon::DrawEngineCommon() : decoderMap_(32) {
 	if (g_Config.bVertexDecoderJit && PSP_CoreParameter().bUseVertexDecoderJit) {
 		decJitCache_ = new VertexDecoderJitCache();
@@ -123,7 +148,11 @@ void DrawEngineCommon::BeginFrame() {
 	// Keep experimental scene capture disabled on the OpenGL backend while its
 	// driver-side crash is investigated. The Vulkan path remains available for
 	// shadow-pipeline development; the normal OpenGL renderer must stay untouched.
-	const bool supportedBackend = g_Config.iGPUBackend == (int)GPUBackend::VULKAN;
+	// Scene capture is CPU-side and is safe on both supported hardware backends.
+	// FrameEffects still checks the actual shader language/depth capabilities before
+	// running any GPU pass, so GLES 2 and unsupported devices remain fail-closed.
+	const bool supportedBackend = g_Config.iGPUBackend == (int)GPUBackend::VULKAN ||
+		g_Config.iGPUBackend == (int)GPUBackend::OPENGL;
 	const bool captureScene = supportedBackend && g_Config.bFrameEffectsContactShadows &&
 		!g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects && g_Config.iMultiSampleLevel == 0 &&
 		!FrameEffects::SafeModeActive();
