@@ -286,9 +286,14 @@ bool HasStableRenderTarget() const {
 		const u32 normalizedDepth = depthAddress & 0x3FFFFFFFu;
 		bool matched = false;
 		for (GEFrameSceneCameraSnapshot &camera : cameraSnapshots_) {
-			if ((camera.renderTargetColorAddress & 0x3FFFFFFFu) != normalizedColor ||
-				(camera.renderTargetDepthAddress & 0x3FFFFFFFu) != normalizedDepth)
+			const bool sameTarget = (camera.renderTargetColorAddress & 0x3FFFFFFFu) == normalizedColor &&
+				(camera.renderTargetDepthAddress & 0x3FFFFFFFu) == normalizedDepth;
+			if (!sameTarget) {
+				// The receiver pass samples the depth attachment of the presented source.
+				// Never pair it with geometry recorded from another framebuffer/camera.
+				camera.renderTargetStable = false;
 				continue;
+			}
 			if (camera.renderTargetCaptured &&
 				(camera.renderTargetWidth != width || camera.renderTargetHeight != height)) {
 				// Do not silently mix two target sizes into one camera/depth snapshot.
@@ -300,8 +305,13 @@ bool HasStableRenderTarget() const {
 			}
 			matched = true;
 		}
-		if (matched)
-			UpdateSelectedCamera();
+		if (!matched) {
+			// A 3D scene was rendered to an auxiliary target and copied elsewhere, or
+			// its PSP addresses were not resolved to the output framebuffer this frame.
+			for (GEFrameSceneCameraSnapshot &camera : cameraSnapshots_)
+				camera.renderTargetStable = false;
+		}
+		UpdateSelectedCamera();
 	}
 	int RenderTargetWidth() const { return renderTargetWidth_; }
 	int RenderTargetHeight() const { return renderTargetHeight_; }
