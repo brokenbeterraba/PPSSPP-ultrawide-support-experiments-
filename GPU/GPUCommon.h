@@ -269,6 +269,7 @@ public:
 
 	virtual FramebufferManagerCommon *GetFramebufferManagerCommon() { return nullptr; }
 	virtual TextureCacheCommon *GetTextureCacheCommon() { return nullptr; }
+	DrawEngineCommon *GetDrawEngineCommon() { return drawEngineCommon_; }
 	const DrawEngineCommon *GetDrawEngineCommon() const { return drawEngineCommon_; }
 
 	virtual std::vector<std::string> DebugGetShaderIDs(DebugShaderType shader) { return std::vector<std::string>(); };
