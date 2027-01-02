@@ -1347,6 +1347,10 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		shadowDiagnostics_.depthFar = scene->DepthFar();
 		shadowDiagnostics_.geometryOverflow = scene->ShadowGeometryOverflowed();
 		shadowDiagnostics_.capturedDraws = scene->ShadowGeometryDraws();
+		shadowDiagnostics_.hardwareCaptureDraws = scene->ShadowGeometryHardwareDraws();
+		shadowDiagnostics_.softwareCaptureDraws = scene->ShadowGeometrySoftwareDraws();
+		shadowDiagnostics_.hardwareTransformDraws = scene->HardwareTransformDraws();
+		shadowDiagnostics_.softwareTransformBatches = scene->SoftwareTransformBatches();
 		shadowDiagnostics_.capturedVertices = scene->ShadowGeometryVertices();
 		shadowDiagnostics_.capturedIndices = scene->ShadowGeometryIndices();
 		shadowDiagnostics_.captureBytes = scene->ShadowGeometryBytes();
