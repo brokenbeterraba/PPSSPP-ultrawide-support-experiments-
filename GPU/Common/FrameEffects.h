@@ -127,7 +127,6 @@ private:
 	Draw::SamplerState *sampler_ = nullptr;
 	Draw::Pipeline *shadowDepthPipeline_ = nullptr;
 	Draw::Pipeline *shadowReceiverPipeline_ = nullptr;
-	Draw::Pipeline *shadowReceiverReversePipeline_ = nullptr;
 	Draw::SamplerState *shadowMapSampler_ = nullptr;
 	Draw::Framebuffer *shadowMap_ = nullptr;
 	Draw::Framebuffer *shadowMask_ = nullptr;
