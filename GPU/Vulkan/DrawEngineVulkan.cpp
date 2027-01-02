@@ -281,7 +281,7 @@ void DrawEngineVulkan::Flush() {
 	// Alpha-tested/blended meshes need texture alpha replay, not solid proxy casters.
 	const bool replayMaterialEligible = !gstate.isAlphaTestEnabled() && !gstate.isAlphaBlendEnabled() &&
 		!gstate.isColorTestEnabled() && !gstate.isStencilTestEnabled() && gstate.isDepthWriteEnabled();
-	const bool captureShadowCandidate = frameScene_.CapturesLights() && useHWTransform &&
+	const bool captureShadowCandidate = frameScene_.CapturesLights() &&
 		skinningResolved && !cpuClip.active && CanReplayShadowGeometry() &&
 		IsShadowProjection3D() && !gstate.isModeClear() && replayMaterialEligible;
 	// The shadow replay consumes a canonical triangle list, so force index expansion only
@@ -320,9 +320,6 @@ void DrawEngineVulkan::Flush() {
 			DecodeIndsAndGetData(&prim, &vertexCount, &maxIndex, &useElements, forceIndexed);
 		}
 		// GeneralPrim() expands strips and fans to a canonical triangle list here.
-		const bool trianglePrimitive = prim == GE_PRIM_TRIANGLES;
-		const bool captureShadowGeometry = captureShadowCandidate && trianglePrimitive && useElements &&
-			vertexCount >= 3 && (vertexCount % 3) == 0;
 		gpuStats.perFrame.numVertsDrawn += vertexCount;
 
 		VkBuffer cpuLitBuf = VK_NULL_HANDLE;
@@ -432,15 +429,10 @@ void DrawEngineVulkan::Flush() {
 		} else {
 			renderManager->Draw(descSetIndex, ARRAY_SIZE(dynamicUBOOffsets), dynamicUBOOffsets, vbuf, vbOffset, vertexCount, 0, cpuLitBuf, cpuLitOffset);
 		}
-		if (vertexCount > 0 && frameScene_.CapturesLights()) {
-			frameScene_.CaptureDraw(gstate.isModeThrough(), true, hasSkinning, skinningResolved, replayMaterialEligible,
-				gstate.isAlphaTestEnabled(), gstate.isAlphaBlendEnabled(), gstate.isColorTestEnabled(), gstate.isModeClear(),
-				gstate.isStencilTestEnabled(), gstate.isAntiAliasEnabled(),
-				cpuClip.active || !CanReplayShadowGeometry(), trianglePrimitive, vertexCount);
-			if (captureShadowGeometry && useElements) {
-				frameScene_.CaptureShadowGeometry(decoded_, (u32)cpuClip.numVerts, cpuClip.fmt.stride,
-					cpuClip.fmt.posoff, decIndex_, (u32)vertexCount, gstate.worldMatrix);
-			}
+		if (vertexCount > 0) {
+			CaptureShadowDraw(prim, vertexCount, true, hasSkinning, skinningResolved, replayMaterialEligible,
+				cpuClip.active || !CanReplayShadowGeometry(), captureShadowCandidate ? decoded_ : nullptr,
+				(u32)cpuClip.numVerts, cpuClip.fmt, decIndex_);
 		}
 		if (useDepthRaster_) {
 			DepthRasterSubmitHW(prim, vertexCount, cpuClip);
@@ -593,12 +585,9 @@ void DrawEngineVulkan::Flush() {
 			u32 vbOffset = (uint32_t)pushVertex_->Push(result.drawBuffer, result.drawVertexCount * sizeof(TransformedVertex), 4, &vbuf);
 			u32 ibOffset = (uint32_t)pushIndex_->Push(inds, sizeof(short) * result.drawIndexCount, 4, &ibuf);
 			renderManager->DrawIndexed(descSetIndex, ARRAY_SIZE(dynamicUBOOffsets), dynamicUBOOffsets, vbuf, vbOffset, ibuf, ibOffset, result.drawIndexCount, 1);
-			if (result.drawIndexCount > 0 && frameScene_.CapturesLights()) {
-				const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;
-				frameScene_.CaptureDraw(gstate.isModeThrough(), false, hasSkinning, skinningResolved, replayMaterialEligible,
-					gstate.isAlphaTestEnabled(), gstate.isAlphaBlendEnabled(), gstate.isColorTestEnabled(), gstate.isModeClear(),
-					gstate.isStencilTestEnabled(), gstate.isAntiAliasEnabled(),
-					clipInfoFlags_ != ClipInfoFlags::Empty, prim == GE_PRIM_TRIANGLES, vertexCount);
+			if (result.drawIndexCount > 0) {
+				CaptureShadowDraw(prim, vertexCount, false, hasSkinning, skinningResolved, replayMaterialEligible,
+					!CanReplayShadowGeometry(), decoded_, (u32)numDecodedVerts_, dec_->GetDecVtxFmt(), decIndex_);
 			}
 		} else if (action == SW_CLEAR) {
 			// Note: we won't get here if the clear is alpha but not color, or color but not alpha.
