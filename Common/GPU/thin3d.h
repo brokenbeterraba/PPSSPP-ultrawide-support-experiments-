@@ -459,6 +459,8 @@ public:
 	int Layers() const { return layers_; }
 	int MultiSampleLevel() const { return multiSampleLevel_; }
 	bool HasDepthStencil() const { return hasDepthStencil_; }
+	// True only when this framebuffer's depth attachment is exposed as a shader-sampleable texture.
+	bool CanSampleDepth() const { return canSampleDepth_; }
 
 	virtual void UpdateTag(const char *tag) {}
 	virtual const char *Tag() const { return "(no name)"; }
@@ -467,6 +469,7 @@ public:
 protected:
 	int width_ = -1, height_ = -1, layers_ = 1, multiSampleLevel_ = 0;
 	bool hasDepthStencil_ = false;
+	bool canSampleDepth_ = false;
 };
 
 // Something we present to other than the primary backbuffer, like a second window or an external display.

@@ -971,10 +971,11 @@ OpenGLTexture::~OpenGLTexture() {
 
 class OpenGLFramebuffer : public Framebuffer {
 public:
-	OpenGLFramebuffer(GLRenderManager *render, GLRFramebuffer *framebuffer) : render_(render), framebuffer_(framebuffer) {
+	OpenGLFramebuffer(GLRenderManager *render, GLRFramebuffer *framebuffer, bool canSampleDepth) : render_(render), framebuffer_(framebuffer) {
 		width_ = framebuffer->width;
 		height_ = framebuffer->height;
 		hasDepthStencil_ = framebuffer->z_stencil_;
+		canSampleDepth_ = canSampleDepth && hasDepthStencil_;
 	}
 	~OpenGLFramebuffer() {
 		render_->DeleteFramebuffer(framebuffer_);
@@ -1599,7 +1600,8 @@ Framebuffer *OpenGLContext::CreateFramebuffer(const FramebufferDesc &desc) {
 		ERROR_LOG(Log::G3D, "Failed to create OpenGL framebuffer '%s' (%dx%d)", desc.tag ? desc.tag : "untagged", desc.width, desc.height);
 		return nullptr;
 	}
-	OpenGLFramebuffer *fbo = new OpenGLFramebuffer(&renderManager_, framebuffer);
+	const bool canSampleDepth = desc.z_stencil && GetDeviceCaps().textureDepthSupported;
+	OpenGLFramebuffer *fbo = new OpenGLFramebuffer(&renderManager_, framebuffer, canSampleDepth);
 	return fbo;
 }
 

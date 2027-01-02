@@ -353,7 +353,7 @@ public:
 	float fFrameEffectsShadowDistance = 2.5f;  // PCF radius in shadow-map texels (1..5).
 	float fFrameEffectsShadowAzimuth = 45.0f;  // Horizontal light-direction rotation in degrees.
 	float fFrameEffectsShadowElevation = 55.0f;  // Vertical light-direction rotation in degrees.
-	float fFrameEffectsShadowRange = 1.0f;  // Multiplier for the light-space shadow coverage.
+	float fFrameEffectsShadowRange = 1.0f;  // Light-space coverage multiplier, from 0.01x to 100x for different game scales.
 	int iFrameEffectsShadowResolution = 512;  // Requested square shadow-map resolution, clamped to device limits.
 	float fFrameEffectsShadowVerticalScale = 1.0f;  // Compresses the vertical light-space coverage for corridor-like scenes.
 	float fFrameEffectsShadowDepthBias = 0.0025f;  // Receiver depth bias to reduce shadow acne.

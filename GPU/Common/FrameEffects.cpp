@@ -891,12 +891,13 @@ static bool BuildShadowMatrices(const GEFrameScene &scene, const GEFrameSceneLig
 	}
 
 	const float lightPadding = std::max(0.05f, radius * 0.04f);
-	const float rangeScale = std::clamp(shadowRangeScale, 0.1f, 10.0f);
+	const float rangeScale = std::clamp(shadowRangeScale, 0.01f, 100.0f);
 	const float centerX = (lightMin[0] + lightMax[0]) * 0.5f;
 	const float centerY = (lightMin[1] + lightMax[1]) * 0.5f;
-	const float halfWidth = std::max(0.05f, (lightMax[0] - lightMin[0]) * 0.5f + lightPadding) * rangeScale;
+	// Keep a small non-zero world-space footprint at extreme low scales to avoid degenerate projections.
+	const float halfWidth = std::max(0.05f, ((lightMax[0] - lightMin[0]) * 0.5f + lightPadding) * rangeScale);
 	const float verticalScale = std::clamp(shadowVerticalScale, 0.1f, 3.0f);
-	const float halfHeight = std::max(0.05f, (lightMax[1] - lightMin[1]) * 0.5f + lightPadding) * rangeScale * verticalScale;
+	const float halfHeight = std::max(0.05f, ((lightMax[1] - lightMin[1]) * 0.5f + lightPadding) * rangeScale * verticalScale);
 	// Snap the map center to texel increments to reduce projection shimmer.
 	const float mapResolution = (float)std::max(64, shadowMapResolution);
 	const float texelSizeX = (2.0f * halfWidth) / mapResolution;
@@ -1099,7 +1100,7 @@ bool FrameEffects::EnsureShadowTargets(int width, int height, int requestedMapSi
 
 bool FrameEffects::RenderShadowMap(Draw::Framebuffer *source, const GEFrameScene &scene, int width, int height, float filterRadius,
 	float shadowAzimuthDegrees, float shadowElevationDegrees, float shadowRangeScale, int requestedMapSize, float shadowVerticalScale) {
-	if (!source || !source->HasDepthStencil() || !draw_->GetDeviceCaps().textureDepthSupported)
+	if (!source || !source->CanSampleDepth() || !draw_->GetDeviceCaps().textureDepthSupported)
 		return false;
 	GEFrameSceneLight virtualLight{};
 	virtualLight.enabled = true;
@@ -1408,7 +1409,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 		return source;
 	}
 	const Draw::DeviceCaps &caps = draw_->GetDeviceCaps();
-	if (contactShadows && (!source->HasDepthStencil() || !caps.textureDepthSupported)) {
+	if (contactShadows && (!source->CanSampleDepth() || !caps.textureDepthSupported)) {
 		shadowDiagnostics_.status = FrameEffectsShadowStatus::UNSUPPORTED_SOURCE;
 		contactShadows = false;
 	}
@@ -1439,7 +1440,7 @@ Draw::Framebuffer *FrameEffects::Process(Draw::Framebuffer *source, bool contact
 			shadowDiagnostics_.status = FrameEffectsShadowStatus::NO_GEOMETRY;
 		}
 	}
-	bool useShadows = contactShadows && caps.fragmentShaderFullPrecisionFloat && caps.textureDepthSupported && source->HasDepthStencil() &&
+	bool useShadows = contactShadows && caps.fragmentShaderFullPrecisionFloat && caps.textureDepthSupported && source->CanSampleDepth() &&
 		scene && !scene->CameraGroupLimitExceeded() && !scene->ShadowGeometryOverflowed() && scene->HasShadowGeometry() && scene->HasStableViewProjection() &&
 		scene->HasStableViewport() && scene->HasStableRenderTarget() && scene->HasStableDepthConvention() && scene->HasStableRasterState();
 	const bool useTemporal = temporalAA || motionBlur;
