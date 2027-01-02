@@ -294,7 +294,7 @@ void DrawEngineGLES::Flush() {
 	// Alpha-tested/blended meshes need texture alpha replay, not solid proxy casters.
 	const bool replayMaterialEligible = !gstate.isAlphaTestEnabled() && !gstate.isAlphaBlendEnabled() &&
 		!gstate.isColorTestEnabled() && !gstate.isStencilTestEnabled() && gstate.isDepthWriteEnabled();
-	const bool captureShadowCandidate = frameScene_.CapturesLights() && useHWTransform &&
+	const bool captureShadowCandidate = frameScene_.CapturesLights() &&
 		skinningResolved && !cpuClip.active && CanReplayShadowGeometry() &&
 		IsShadowProjection3D() && !gstate.isModeClear() && replayMaterialEligible;
 	const bool forceIndexed = captureShadowCandidate;
@@ -337,9 +337,6 @@ void DrawEngineGLES::Flush() {
 			DecodeIndsAndGetData(&prim, &vertexCount, &maxIndex, &useElements, forceIndexed);
 		}
 		// GeneralPrim() expands strips and fans to a canonical triangle list here.
-		const bool trianglePrimitive = prim == GE_PRIM_TRIANGLES;
-		const bool captureShadowGeometry = captureShadowCandidate && trianglePrimitive && useElements &&
-			vertexCount >= 3 && (vertexCount % 3) == 0;
 		gpuStats.perFrame.numVertsDrawn += vertexCount;
 
 		if (useElements && vertexCount > 0) {
@@ -403,15 +400,10 @@ void DrawEngineGLES::Flush() {
 		if (useDepthRaster_) {
 			DepthRasterSubmitHW(prim, vertexCount, cpuClip);
 		}
-		if (vertexCount > 0 && frameScene_.CapturesLights()) {
-			frameScene_.CaptureDraw(gstate.isModeThrough(), true, hasSkinning, skinningResolved, replayMaterialEligible,
-				gstate.isAlphaTestEnabled(), gstate.isAlphaBlendEnabled(), gstate.isColorTestEnabled(), gstate.isModeClear(),
-				gstate.isStencilTestEnabled(), gstate.isAntiAliasEnabled(),
-				cpuClip.active || !CanReplayShadowGeometry(), trianglePrimitive, vertexCount);
-			if (captureShadowGeometry && useElements) {
-				frameScene_.CaptureShadowGeometry(decoded_, (u32)cpuClip.numVerts, cpuClip.fmt.stride,
-					cpuClip.fmt.posoff, decIndex_, (u32)vertexCount, gstate.worldMatrix);
-			}
+		if (vertexCount > 0) {
+			CaptureShadowDraw(prim, vertexCount, true, hasSkinning, skinningResolved, replayMaterialEligible,
+				cpuClip.active || !CanReplayShadowGeometry(), captureShadowCandidate ? decoded_ : nullptr,
+				(u32)cpuClip.numVerts, cpuClip.fmt, decIndex_);
 		}
 	} else {
 		PROFILE_LABEL("soft");
@@ -494,6 +486,10 @@ void DrawEngineGLES::Flush() {
 				softwareInputLayout_, vertexBuffer, vertexBufferOffset, indexBuffer, indexBufferOffset,
 				glprim[prim], result.drawIndexCount, GL_UNSIGNED_SHORT, 1, result.drawVertexCount - 1);
 			gpuStats.perFrame.numVertsDrawn += result.drawIndexCount;
+			if (result.drawIndexCount > 0) {
+				CaptureShadowDraw(prim, vertexCount, false, hasSkinning, skinningResolved, replayMaterialEligible,
+					!CanReplayShadowGeometry(), decoded_, (u32)numDecodedVerts_, dec_->GetDecVtxFmt(), decIndex_);
+			}
 		} else if (action == SW_CLEAR) {
 			u32 clearColor = result.color;
 			float clearDepth = result.depth;
