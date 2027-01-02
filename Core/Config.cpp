@@ -1006,7 +1006,7 @@ static constexpr ConfigSetting graphicsSettings[] = {
 		.Label(I18NCat::GRAPHICS, "Frame-blend motion blur (experimental)"),
 	ConfigSetting("FrameEffectsShadowStrength", SETTING(g_Config, fFrameEffectsShadowStrength), 0.35f, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Intensidade das sombras").Range(0.0f, 1.0f, 0.05f),
-	ConfigSetting("FrameEffectsShadowDistance", SETTING(g_Config, fFrameEffectsShadowDistance), 20.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
+	ConfigSetting("FrameEffectsShadowDistance", SETTING(g_Config, fFrameEffectsShadowDistance), 2.5f, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Suavidade das sombras (PCF)").Range(1.0f, 5.0f, 0.5f),
 	ConfigSetting("FrameEffectsShadowAzimuth", SETTING(g_Config, fFrameEffectsShadowAzimuth), 0.0f, CfgFlag::PER_GAME | CfgFlag::REPORT)
 		.Label(I18NCat::GRAPHICS, "Ângulo horizontal da luz").Range(-180.0f, 180.0f, 1.0f).Units("°"),

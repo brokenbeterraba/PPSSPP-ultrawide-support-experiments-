@@ -67,9 +67,8 @@ static bool FrameEffectsContactShadowsAvailable(SettingsPageHost *host) {
 	if (!currentDraw)
 		return false;
 	const Draw::DeviceCaps &caps = currentDraw->GetDeviceCaps();
-	// Shadow depth is encoded into an RGBA color target, so sampleable depth textures
-	// are not required. The receiver comparison still uses a hardware depth buffer.
-	return caps.fragmentShaderFullPrecisionFloat;
+	// Receiver reconstruction samples the original game's depth attachment.
+	return caps.textureDepthSupported && caps.fragmentShaderFullPrecisionFloat;
 }
 
 static std::string TextureTranslateName(std::string_view value) {
@@ -264,7 +263,7 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 	page->Header("Mapas de sombra");
 	page->Setting(&g_Config.bFrameEffectsContactShadows).EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && FrameEffectsContactShadowsAvailable(host);
-	}).Hint("Gera sombras 3D com uma luz virtual própria, independente da iluminação original. A captura inclui geometria opaca e transparente elegível; modelos que usam clipping especial ou transformação incompatível podem não participar.");
+	}).Hint("Gera sombras 3D com uma luz virtual própria. Casters opacos e com escrita de profundidade participam; transparências e recortes alpha ficam de fora até existir replay de material.");
 	page->Setting(&g_Config.fFrameEffectsShadowStrength).LiveUpdate().EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
 	});
@@ -286,6 +285,9 @@ void BuildEnhancementsSettings(SettingsPage *page) {
 	page->Setting(&g_Config.fFrameEffectsShadowVerticalScale).LiveUpdate().EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
 	}).Hint("Comprime ou amplia a altura da região de sombras. Valores baixos ajudam em corredores e pistas; valores altos cobrem cenários verticais.");
+	page->Setting(&g_Config.fFrameEffectsShadowDepthBias).LiveUpdate().EnabledFunc([host] {
+		return !FrameEffects::SafeModeActive() && g_Config.bFrameEffectsContactShadows && FrameEffectsContactShadowsAvailable(host);
+	}).Hint("Controla a tolerância de profundidade para reduzir acne e auto-sombreamento.");
 	page->Setting(&g_Config.bFrameEffectsTemporalAA).EnabledFunc([host] {
 		return !FrameEffects::SafeModeActive() && FrameEffectsBackendAvailable(host);
 	}).Hint("Disponível no Vulkan ou em OpenGL ES 3.0+ compatível. Estabilização temporal de imagem baseada no quadro anterior; não substitui um TAA com vetores de movimento.");

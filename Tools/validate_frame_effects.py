@@ -48,7 +48,9 @@ require("GPU/Common/FrameEffects.cpp", [
     "CreateShaderModule(ShaderStage::Vertex", "CreateShaderModule(ShaderStage::Fragment",
     "CreateGraphicsPipeline", "bool FrameEffects::RenderShadowMap(",
     "FrameEffectsShadowDepth", "FrameEffectsShadowReceivers",
-    "BindFramebufferAsTexture(shadowMap_, 0, Draw::Aspect::DEPTH_BIT, -1)",
+    "BindFramebufferAsTexture(source, 0, Draw::Aspect::DEPTH_BIT, -1)",
+    "BindFramebufferAsTexture(shadowMap_, 1, Draw::Aspect::COLOR_BIT, -1)",
+    "gameDepth", "inverseCameraViewProj", "BuildShadowCasterGeometry", "FrameEffectsShadowReceiversFromGameDepth",
     "shadowMaskTex", "occlusion * (1.0 / 9.0)",
     "shadowParams[3]", "shadowFilterRadius",
     "effectMode < 0.5", "effectMode > 0.5", "historyWeight",
@@ -75,7 +77,7 @@ require("GPU/Common/FrameEffects.cpp", [
     "virtualLight.geDirection[1] = std::sin(elevation)",
     "virtualLight.geDirection[2] = std::cos(elevation) * std::cos(azimuth)",
     "receiverUniforms.shadowParams[2] = std::clamp(g_Config.fFrameEffectsShadowDepthBias, 0.0001f, 0.02f)",
-    "float cameraDepth = clamp((cameraDistance - cameraParams.x) / cameraParams.y, 0.0, 1.0)",
+    "cameraNdcDepth = (sceneDepth - cameraParams.y) / cameraParams.x",
     "lightProjection[10] = -1.0f / (farPlane - nearPlane)",
     "backend-specific [-1, 1] depth conversion",
     "depthDesc.depthCompare = Comparison::LESS",
@@ -105,11 +107,11 @@ require("GPU/Common/GEFrameScene.h", [
 
 # The shadow-map replay begins with a deliberately conservative hardware-transform geometry capture.
 require("GPU/Common/GEFrameScene.h", [
-    "void CaptureDraw(bool throughMode, bool hardwareTransform, bool skinned, bool alphaTest, bool alphaBlend",
+    "void CaptureDraw(bool throughMode, bool hardwareTransform, bool skinned, bool skinningResolved, bool materialEligible",
     "bool colorTest, bool clearMode, bool stencilTest, bool antiAlias",
     "HardwareTransformDraws()", "ShadowReplayCandidates()", "SubmittedElements()",
     "ShadowReplayRejectedSkinned()", "ShadowReplayRejectedClipped()",
-    "ShadowReplayRejectedState()", "ShadowReplayRejectedPrimitive()",
+    "ShadowReplayRejectedState()", "ShadowReplayRejectedPrimitive()", "ShadowReplayRejectedMaterial()",
     "clipSpecialState", "trianglePrimitive",
 ])
 require("GPU/Common/DrawEngineCommon.cpp", [
@@ -129,12 +131,14 @@ require("GPU/Common/DrawEngineCommon.cpp", [
 ])
 require("GPU/Vulkan/DrawEngineVulkan.cpp", [
     "const bool hasSkinning = dec_->skinInDecode || (lastVType_ & GE_VTYPE_WEIGHT_MASK) != 0;",
-    "const bool captureShadowGeometry = frameScene_.CapturesLights()",
+    "const bool captureShadowCandidate = frameScene_.CapturesLights()",
+    "const bool skinningResolved = !hasSkinning || dec_->skinInDecode",
+    "const bool replayMaterialEligible = !gstate.isAlphaTestEnabled()",
     "IsShadowProjection3D() && !gstate.isModeClear()",
     "CanReplayShadowGeometry()",
-    "const bool forceIndexed = draw_->GetDeviceCaps().verySlowShaderCompiler || captureShadowGeometry",
+    "const bool forceIndexed = draw_->GetDeviceCaps().verySlowShaderCompiler || captureShadowCandidate",
     "DecodeIndsAndGetData(&prim, &vertexCount, &maxIndex, &useElements, forceIndexed)",
-    "frameScene_.CaptureShadowGeometry(decoded_, (u32)numDecodedVerts_",
+    "frameScene_.CaptureShadowGeometry(decoded_, (u32)cpuClip.numVerts",
     "frameScene_.CaptureDraw(gstate.isModeThrough(), true, hasSkinning,",
     "frameScene_.CaptureDraw(gstate.isModeThrough(), false, hasSkinning,",
     "gstate.isAlphaTestEnabled()", "gstate.isAlphaBlendEnabled()", "gstate.isColorTestEnabled()",
@@ -142,11 +146,13 @@ require("GPU/Vulkan/DrawEngineVulkan.cpp", [
     "cpuClip.active || clipInfoFlags_ != ClipInfoFlags::Empty", "result.drawIndexCount > 0",
 ])
 require("GPU/GLES/DrawEngineGLES.cpp", [
-    "const bool captureShadowGeometry = frameScene_.CapturesLights()",
+    "const bool captureShadowCandidate = frameScene_.CapturesLights()",
+    "const bool skinningResolved = !hasSkinning || dec_->skinInDecode",
+    "const bool replayMaterialEligible = !gstate.isAlphaTestEnabled()",
     "IsShadowProjection3D() && !gstate.isModeClear()",
-    "const bool forceIndexed = captureShadowGeometry",
+    "const bool forceIndexed = captureShadowCandidate",
     "DecodeIndsAndGetData(&prim, &vertexCount, &maxIndex, &useElements, forceIndexed)",
-    "frameScene_.CaptureShadowGeometry(decoded_, (u32)numDecodedVerts_",
+    "frameScene_.CaptureShadowGeometry(decoded_, (u32)cpuClip.numVerts",
 ])
 
 require("GPU/Common/FrameEffects.cpp", [
@@ -155,7 +161,7 @@ require("GPU/Common/FrameEffects.cpp", [
     "shadowGeometryVertices=%u", "shadowGeometryIndices=%u",
     "shadowGeometryBytes=%u", "geometryOverflow=%d", "capturedGeometry=%d",
     "viewportStable=%d", "shadowRejectSkinned=%u",
-    "shadowRejectClipped=%u", "shadowRejectState=%u", "shadowRejectPrimitive=%u",
+    "shadowRejectClipped=%u", "shadowRejectState=%u", "shadowRejectPrimitive=%u shadowRejectMaterial=%u",
     "softwareTransformBatches=%u", "throughModeBatches=%u",
     "viewProjStable=%d", "viewProjInvertible=%d", "directionalLight3D=%d", "shadowPreflightReady=%d", "elements=%u", "frameNumber < lastSceneStatsLogFrame_",
 ])
