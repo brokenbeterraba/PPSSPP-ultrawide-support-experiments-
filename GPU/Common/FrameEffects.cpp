@@ -13,6 +13,7 @@
 #include "Common/GPU/ShaderWriter.h"
 #include "Common/System/System.h"
 #include "Core/Instance.h"
+#include "Core/Config.h"
 #include "Core/Util/PathUtil.h"
 #include "Common/Log.h"
 #include "GPU/Common/FrameEffects.h"
