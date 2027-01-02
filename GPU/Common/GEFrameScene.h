@@ -70,16 +70,6 @@ struct GEFrameSceneCameraSnapshot {
 			renderTargetCaptured && renderTargetStable && depthConventionCaptured && depthConventionValid;
 	}
 };
-	float screenVector[2]{};
-	float geDirection[3]{};
-	float viewDirection[3]{};
-	bool direction3DValid = false;
-	bool enabled = false;
-	bool directional = false;
-	bool screenVectorIsPosition = false;
-	bool screenVectorValid = false;
-};
-
 class GEFrameScene {
 public:
 	static constexpr int MAX_LIGHTS = 4;
